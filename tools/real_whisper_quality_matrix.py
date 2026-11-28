@@ -6,9 +6,6 @@ import tempfile
 import time
 from pathlib import Path
 
-import numpy as np
-from faster_whisper import BatchedInferencePipeline, WhisperModel
-
 from real_whisper_quality_smoke import normalize
 from transcribe_local import SAMPLE_RATE, decode_bounded, render_srt, transcribe_segments
 
@@ -33,6 +30,11 @@ def canonical(text):
     return normalize(text.translate(SCRIPT_MAP))
 
 
+def equivalent(text):
+    # Only explicit numeric equivalents in this fixture, not fuzzy term matching.
+    return canonical(text.replace('一百八十', '180').replace('零', '0'))
+
+
 def edit_distance(reference, hypothesis):
     previous = list(range(len(hypothesis) + 1))
     for i, left in enumerate(reference, 1):
@@ -49,6 +51,8 @@ def quote_ps(value):
 
 
 def synthesize(folder, voice, rate, snr):
+    import numpy as np
+
     rng = np.random.default_rng(20261129)
     pieces, intervals = [], []
     cursor = 0
@@ -81,19 +85,37 @@ def evaluate(segments, intervals, cer_limit):
     hypothesis = canonical(''.join(s.text for s in segments))
     cer = edit_distance(reference, hypothesis) / len(reference)
     aligned = 0
+    equivalent_aligned = 0
+    phrase_coverage = 0
+    equivalent_reference = equivalent(''.join(PHRASES))
+    equivalent_hypothesis = equivalent(''.join(s.text for s in segments))
+    equivalent_cer = edit_distance(equivalent_reference, equivalent_hypothesis) / len(equivalent_reference)
     for phrase, (start, end) in zip(PHRASES, intervals):
         nearby = ''.join(s.text for s in segments
                          if s.start >= max(0, start - 1) and s.end <= end + 1)
         aligned += canonical(phrase) in canonical(nearby)
+        equivalent_aligned += equivalent(phrase) in equivalent(nearby)
+        phrase_coverage += equivalent(phrase) in equivalent_hypothesis
     arithmetic = '2+3=5' in hypothesis and '7-4=3' in hypothesis
+    term_hits = {term: equivalent(term) in equivalent_hypothesis
+                 for term in ('攝氏', '內角和', '光合作用', '公轉')}
     return {'cer': round(cer, 4), 'cer_limit': cer_limit,
             'arithmetic_correct': arithmetic, 'aligned': aligned,
+            'equivalent_cer': round(equivalent_cer, 4),
+            'equivalent_aligned': equivalent_aligned,
+            'phrase_coverage': phrase_coverage, 'term_hits': term_hits,
+            'equivalent_passed': bool(equivalent_cer <= cer_limit and arithmetic
+                                      and equivalent_aligned >= 5 and all(term_hits.values())),
+            'intervals': intervals,
+            'segments': [[s.start, s.end, s.text] for s in segments],
             'total_phrases': len(PHRASES), 'reference': reference,
             'hypothesis': hypothesis,
             'passed': bool(cer <= cer_limit and arithmetic and aligned >= 5)}
 
 
 def main():
+    from faster_whisper import BatchedInferencePipeline, WhisperModel
+
     model = WhisperModel('small', device='cpu', compute_type='int8',
                          cpu_threads=4, local_files_only=True)
     outcomes = []

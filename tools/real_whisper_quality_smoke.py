@@ -6,8 +6,6 @@ import time
 import unicodedata
 from pathlib import Path
 
-import numpy as np
-from faster_whisper import BatchedInferencePipeline, WhisperModel
 from transcribe_local import SAMPLE_RATE, decode_bounded, render_srt, transcribe_segments
 
 PHRASES = ('二加三等於五。七減四等於三。', '植物利用陽光進行光合作用。',
@@ -43,6 +41,9 @@ def measure(segments, intervals):
 
 
 def main():
+    import numpy as np
+    from faster_whisper import BatchedInferencePipeline, WhisperModel
+
     with tempfile.TemporaryDirectory(prefix='adaptive-quality-') as folder:
         pieces = []
         intervals = []
