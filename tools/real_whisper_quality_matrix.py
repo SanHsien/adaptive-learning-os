@@ -1,4 +1,5 @@
 """Compare Whisper modes across controlled synthetic educational speech conditions."""
+import argparse
 import base64
 import hashlib
 import json
@@ -125,11 +126,30 @@ def register_audio(audio, condition, seen):
     return digest
 
 
-def main():
+def parse_args(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--model', default='small')
+    parser.add_argument('--device', choices=('cpu', 'cuda'), default='cpu')
+    parser.add_argument('--compute-type', default='int8')
+    parser.add_argument('--standard-word-timestamps', action='store_true')
+    return parser.parse_args(argv)
+
+
+class WordTimestampRunner:
+    def __init__(self, model):
+        self.model = model
+
+    def transcribe(self, audio, **options):
+        return self.model.transcribe(audio, **dict(options, word_timestamps=True))
+
+
+def main(argv=None):
     from faster_whisper import BatchedInferencePipeline, WhisperModel
 
-    model = WhisperModel('small', device='cpu', compute_type='int8',
+    args = parse_args(argv)
+    model = WhisperModel(args.model, device=args.device, compute_type=args.compute_type,
                          cpu_threads=4, local_files_only=True)
+    standard = WordTimestampRunner(model) if args.standard_word_timestamps else model
     outcomes = []
     equivalent_outcomes = []
     seen_audio = {}
@@ -138,7 +158,7 @@ def main():
             audio, intervals = synthesize(Path(temp), voice, rate, snr)
             digest = register_audio(audio, name, seen_audio)
             for mode in ('standard', 'batch'):
-                runner = BatchedInferencePipeline(model=model) if mode == 'batch' else model
+                runner = BatchedInferencePipeline(model=model) if mode == 'batch' else standard
                 started = time.monotonic()
                 segments = list(transcribe_segments(runner, audio, 'zh', batched=mode == 'batch'))
                 render_srt(segments)
@@ -147,6 +167,9 @@ def main():
                 equivalent_outcomes.append(result['equivalent_passed'])
                 print(json.dumps({'condition': name, 'voice': voice, 'rate': rate,
                                   'snr_db': snr, 'mode': mode, 'audio_sha256': digest,
+                                  'model': args.model, 'device': args.device,
+                                  'compute_type': args.compute_type,
+                                  'word_timestamps': mode == 'batch' or args.standard_word_timestamps,
                                   'duration': len(audio) / SAMPLE_RATE,
                                   'seconds': round(time.monotonic() - started, 2),
                                   **result}, ensure_ascii=True), flush=True)

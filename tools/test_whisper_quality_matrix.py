@@ -6,10 +6,26 @@ import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 
-from real_whisper_quality_matrix import PHRASES, edit_distance, equivalent, evaluate, register_audio, synthesize
+from real_whisper_quality_matrix import PHRASES, edit_distance, equivalent, evaluate, register_audio, synthesize, parse_args, WordTimestampRunner
 
 
 class QualityMatrixTests(unittest.TestCase):
+    def test_matrix_configuration_defaults_and_overrides(self):
+        defaults = parse_args([])
+        self.assertEqual((defaults.model, defaults.device, defaults.compute_type),
+                         ('small', 'cpu', 'int8'))
+        self.assertFalse(defaults.standard_word_timestamps)
+        args = parse_args(['--model', 'medium', '--device', 'cuda',
+                           '--compute-type', 'int8_float16', '--standard-word-timestamps'])
+        self.assertEqual((args.model, args.device, args.compute_type),
+                         ('medium', 'cuda', 'int8_float16'))
+        self.assertTrue(args.standard_word_timestamps)
+
+    def test_word_timestamp_runner_preserves_other_options(self):
+        model = SimpleNamespace(transcribe=lambda audio, **kw: (audio, kw))
+        self.assertEqual(WordTimestampRunner(model).transcribe('audio', language='zh', vad_filter=True),
+                         ('audio', {'language': 'zh', 'vad_filter': True, 'word_timestamps': True}))
+
     def test_duplicate_audio_is_rejected(self):
         seen = {}
         audio = SimpleNamespace(tobytes=lambda: b'first fixture')
