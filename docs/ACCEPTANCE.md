@@ -269,3 +269,6 @@ WinRT 三個 zh-TW 聲線 Hanhan、Yating、Zhiwei 已合成兩句獨立音訊�
 
 2026-11-29：實際 loopback HTTP 分段慢速上傳（初始 WAV 檔頭、五次 128 bytes 分段、每次間隔 100 ms）期間以 DELETE 取消，回覆 200／409、工作槽釋放且未啟動轉錄 worker；專項 27 通過、1 POSIX 跳過（ee0151、58e206，exit 0）。此測試覆蓋慢速上傳取消，未證實持續傳送的總時限。P0 未完成。
 完整回歸 session 32882（06f405、0cc63e、a8e047、6d03d5，exit 0）：Node 36/36、Python 工具 62 通過／1 POSIX 跳過、freshness 19/19、JS 語法及 diff 檢查通過；npm ci audit 0（Tesseract postinstall 提示）。
+
+2026-11-29：新增 300 秒上傳總時限，保留 15 秒閒置時限與取消優先。實際 loopback HTTP 分段上傳以縮短至 1.5 秒的總時限驗證 HTTP 408、暫存目錄清除、工作槽釋放、未啟動 worker；專項 28 通過、1 POSIX 跳過（f572d9，exit 0）。P0 未完成。
+完整回歸 session 95963（244b86、17c902、0a357f，exit 0）：npm ci 42 套件、audit 0（Tesseract postinstall 提示）、Node 36/36、Python 工具 63 通過及 1 POSIX 跳過、freshness 19/19、JS 語法及 diff 檢查通過。

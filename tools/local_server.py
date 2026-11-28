@@ -20,6 +20,7 @@ from transcribe_local import LIMIT_EXIT_CODE, MAX_SRT_BYTES, MAX_SRT_CHARS
 
 ROOT = Path(__file__).resolve().parents[1]
 MAX_BYTES = 100 * 1024 * 1024
+MAX_UPLOAD_SECONDS = 300
 EXTENSIONS = {'.mp3', '.wav', '.m4a', '.mp4', '.webm'}
 SYSTEM_POPEN = subprocess.Popen
 
@@ -264,10 +265,13 @@ class Handler(SimpleHTTPRequestHandler):
                     source = Path(folder) / 'input.webm'
                 with source.open('xb') as stream:
                     remaining = size
+                    upload_deadline = time.monotonic() + MAX_UPLOAD_SECONDS
                     deadline = time.monotonic() + 15
                     while remaining:
                         if job['cancel'].is_set():
                             return self._json(409, {'error': '轉錄已取消'})
+                        if time.monotonic() >= min(deadline, upload_deadline):
+                            raise TimeoutError
                         # Nonblocking read1 also consumes bytes buffered during header parsing.
                         # Restore blocking mode before sending any response.
                         self.connection.setblocking(False)
@@ -285,13 +289,13 @@ class Handler(SimpleHTTPRequestHandler):
                                     pending = None
                         finally:
                             self.connection.settimeout(15)
+                        if job['cancel'].is_set():
+                            return self._json(409, {'error': '轉錄已取消'})
+                        if time.monotonic() >= min(deadline, upload_deadline):
+                            raise TimeoutError
                         if not chunk:
-                            if job['cancel'].is_set():
-                                return self._json(409, {'error': '轉錄已取消'})
                             if pending == b'':
                                 return self._json(400, {'error': '影音內容不完整'})
-                            if time.monotonic() >= deadline:
-                                raise TimeoutError
                             job['cancel'].wait(.05)
                             continue
                         deadline = time.monotonic() + 15

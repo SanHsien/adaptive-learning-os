@@ -382,6 +382,37 @@ class ServerTests(unittest.TestCase):
         finally:
             conn.close()
 
+    def test_slow_upload_has_absolute_deadline(self):
+        import tempfile
+        original = tempfile.TemporaryDirectory
+        folders = []
+        created = threading.Event()
+
+        def directory(*args, **kwargs):
+            folder = original(*args, **kwargs)
+            folders.append(Path(folder.name))
+            created.set()
+            return folder
+
+        conn = http.client.HTTPConnection('127.0.0.1', self.server.server_port, timeout=5)
+        try:
+            with patch('local_server.MAX_UPLOAD_SECONDS', 1.5), patch('local_server.tempfile.TemporaryDirectory', side_effect=directory), patch('local_server.launch_worker') as launch:
+                conn.request('POST', '/api/transcribe', body=WAV,
+                             headers={**self.auth(), 'Content-Length': '65536'})
+                self.assertTrue(created.wait(5))
+                self.assertTrue(folders[0].is_dir())
+                started = time.monotonic()
+                for _ in range(8):
+                    conn.send(b'\x00' * 128)
+                    time.sleep(.1)
+                self.assertEqual(conn.getresponse().status, 408)
+                self.assertLess(time.monotonic() - started, 3)
+                self.wait_for_available_slot()
+                self.assertFalse(folders[0].exists())
+                launch.assert_not_called()
+        finally:
+            conn.close()
+
     def test_server_close_signals_active_job(self):
         class FakeProcess:
             def __init__(self):
