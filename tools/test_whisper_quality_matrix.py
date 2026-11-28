@@ -108,6 +108,22 @@ class QualityMatrixTests(unittest.TestCase):
         segments[1].end += 2
         self.assertFalse(evaluate(segments, intervals, 0.15)['equivalent_passed'])
 
+    def test_heldout_script_variants_preserve_real_word_errors(self):
+        intervals = [(i * 5, i * 5 + 2) for i in range(len(HELDOUT_PHRASES))]
+        segments = [SimpleNamespace(start=start, end=end, text=phrase)
+                    for phrase, (start, end) in zip(HELDOUT_PHRASES, intervals)]
+        segments[2].text = segments[2].text.replace('\u5c0e', '\u5bfc')
+        segments[5].text = segments[5].text.replace('\u5169', '\u4e24')
+        result = evaluate(segments, intervals, 0.15, heldout=True)
+        self.assertEqual(result['cer'], 0)
+        self.assertEqual(result['aligned'], 6)
+        segments[1].text = segments[1].text.replace('\u6c23', '\u6c7d')
+        result = evaluate(segments, intervals, 0.15, heldout=True)
+        self.assertGreater(result['cer'], 0)
+        self.assertEqual(result['aligned'], 5)
+        segments[2].start -= 3
+        self.assertFalse(evaluate(segments, intervals, 0.15, heldout=True)['equivalent_passed'])
+
     def test_heldout_fixture_requires_correct_equations_terms_and_alignment(self):
         self.assertFalse(parse_args([]).heldout)
         self.assertTrue(parse_args(['--heldout']).heldout)

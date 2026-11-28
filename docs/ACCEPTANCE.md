@@ -256,3 +256,5 @@ WinRT 三個 zh-TW 聲線 Hanhan、Yating、Zhiwei 已合成兩句獨立音訊�
 2026-11-29：兩支 Whisper 評測共用完整算式比對，拒絕多位數誤命中、小數尾碼及延伸算式；保留空白與標點提供的邊界。專項 10/10（52f68e），完整回歸 session 92934（5f57db、60d364、5e788d、7594fa，exit 0）：npm ci 42 套件、audit 0（Tesseract postinstall 提示）、Node 36/36、JS 語法、Python 工具 56 通過及 1 POSIX 跳過、freshness 19/19。既有真模型品質結果仍須以修正評分重新驗證。P0 未完成。
 
 2026-11-29：修正獨立字幕算式無分隔串接造成誤判（原 GPU 重測 0/6，6c5aa3，exit 1）。兩支評測保留字幕空白，數值邊界與品質門檻不變。專項 11/11（e14695、8d2b02）；Medium CUDA INT8_FLOAT16、WinRT 三聲線、heldout 標準與批次共六組，原始及等價門檻均 6/6（session 6171，6befeb，exit 0），CER 0–1.37%、對齊 5–6/6、算式與四術語全部命中。完整回歸（b54467，exit 0）：npm ci 42 套件、audit 0（Tesseract postinstall 提示）、Node 36/36、JS 語法、Python 57 通過及 1 POSIX 跳過、freshness 19/19。仍為合成語音；原教材矩陣、自然人聲及跨硬體驗收待完成。
+
+2026-11-29：heldout 補足導/导、兩/两等價映射，保留氣/汽實際誤辨及時間戳門檻。RTX 3060 Turbo CUDA INT8_FLOAT16 三聲線標準/批次矩陣（session 9678，1d475c，exit 1）兩套門檻均 5/6，CER 0–1.37%、對齊 4–6/6、耗時 1.54–2.78 秒，Hanhan 標準模式未達標（涵蓋 5/6、對齊 4/6），其餘五組通過。完整回歸 session 14119（1dad3f、843109，exit 0）：npm ci 42 套件、audit 0（Tesseract postinstall 提示）、Node 36/36、JS 語法、Python 工具 58 通過及 1 POSIX 跳過、freshness 19/19。正式預設與門檻不變，原教材矩陣、自然人聲及跨硬體仍待驗收。
