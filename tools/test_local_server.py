@@ -20,6 +20,133 @@ WAV = b'RIFF\x24\x00\x00\x00WAVEfmt '
 
 
 class ServerTests(unittest.TestCase):
+    @unittest.skipUnless(os.name == 'nt', 'Windows cleanup watchdog')
+    def test_http_abrupt_host_exit_cleans_partial_upload(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            unrelated = root / 'adaptive-transcribe-unrelated'
+            unrelated.mkdir()
+            (unrelated / 'keep.txt').write_text('synthetic sentinel')
+            host_code = (
+                'import os,sys,tempfile,json; from local_server import LocalServer,Handler; '
+                'tempfile.tempdir=sys.argv[1]; server=LocalServer(("127.0.0.1",0),Handler); '
+                'print(json.dumps([os.getpid(),server.server_port,server.token]),flush=True); '
+                'server.serve_forever()'
+            )
+            host = subprocess.Popen([sys._base_executable, '-c', host_code, scratch],
+                                    cwd=Path(__file__).resolve().parent,
+                                    stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+            conn = None
+            try:
+                pid, port, token = json.loads(host.stdout.readline())
+                self.assertEqual(pid, host.pid)
+                conn = http.client.HTTPConnection('127.0.0.1', port, timeout=5)
+                conn.request('POST', '/api/transcribe', body=WAV + bytes(512 * 1024), headers={
+                    'Origin': f'http://127.0.0.1:{port}', 'X-Local-Token': token,
+                    'X-Job-ID': str(uuid.uuid4()), 'X-Media-Extension': '.wav',
+                    'Content-Length': '1048576',
+                })
+                deadline = time.monotonic() + 10
+                files = []
+                observed = b''
+                while time.monotonic() < deadline:
+                    files = list(root.glob('adaptive-transcribe-*/input.wav'))
+                    if files:
+                        with files[0].open('rb') as stream:
+                            observed = stream.read(len(WAV))
+                        if observed == WAV:
+                            break
+                    time.sleep(.05)
+                self.assertEqual(len(files), 1)
+                self.assertEqual(observed, WAV, 'partial material was not written to disk')
+                folder = files[0].parent
+                host.kill()
+                self.assertNotEqual(host.wait(timeout=10), 0)
+                deadline = time.monotonic() + 10
+                while folder.exists() and time.monotonic() < deadline:
+                    time.sleep(.05)
+                self.assertFalse(folder.exists(), 'partial material survived host exit')
+                self.assertEqual((unrelated / 'keep.txt').read_text(), 'synthetic sentinel')
+            finally:
+                if conn is not None:
+                    conn.close()
+                if host.poll() is None:
+                    host.kill()
+                host.wait(timeout=10)
+                host.stdout.close()
+
+    @unittest.skipUnless(os.name == 'nt', 'Windows Job Objects and cleanup watchdog')
+    def test_http_abrupt_host_exit_cleans_active_worker(self):
+        import tempfile
+        import _winapi
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            marker = root / 'ready.json'
+            sentinel = root / 'unrelated.txt'
+            sentinel.write_text('keep')
+            worker_code = (
+                'import json,os,pathlib,subprocess,sys,time; '
+                'source=open(sys.argv[1],"rb"); assert source.read(4)==b"RIFF"; '
+                'child=subprocess.Popen([sys.executable,"-c","import time;time.sleep(45)"]); '
+                'marker=pathlib.Path(sys.argv[2]); temporary=marker.with_suffix(".tmp"); '
+                'temporary.write_text(json.dumps([os.getpid(),child.pid])); temporary.replace(marker); '
+                'time.sleep(45)'
+            )
+            host_code = (
+                'import os,sys,tempfile,json,local_server as module; '
+                'tempfile.tempdir=sys.argv[1]; original=module.launch_worker; '
+                'module.launch_worker=lambda command: original([sys.executable,"-c",sys.argv[2],command[2],sys.argv[3]]); '
+                'server=module.LocalServer(("127.0.0.1",0),module.Handler); '
+                'print(json.dumps([os.getpid(),server.server_port,server.token]),flush=True); '
+                'server.serve_forever()'
+            )
+            host = subprocess.Popen([sys._base_executable, '-c', host_code, scratch, worker_code, str(marker)],
+                                    cwd=Path(__file__).resolve().parent,
+                                    stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+            handles = []
+            conn = None
+            try:
+                pid, port, token = json.loads(host.stdout.readline())
+                self.assertEqual(pid, host.pid)
+                conn = http.client.HTTPConnection('127.0.0.1', port, timeout=5)
+                conn.request('POST', '/api/transcribe', body=WAV + bytes(1024), headers={
+                    'Origin': f'http://127.0.0.1:{port}', 'X-Local-Token': token,
+                    'X-Job-ID': str(uuid.uuid4()), 'X-Media-Extension': '.wav',
+                })
+                deadline = time.monotonic() + 10
+                while not marker.exists() and host.poll() is None and time.monotonic() < deadline:
+                    time.sleep(.05)
+                self.assertTrue(marker.exists(), 'active worker did not start')
+                files = list(root.glob('adaptive-transcribe-*/input.wav'))
+                self.assertEqual(len(files), 1)
+                folder = files[0].parent
+                pids = json.loads(marker.read_text())
+                self.assertEqual(len(set(pids)), 2)
+                self.assertNotIn(host.pid, pids)
+                for pid in pids:
+                    handle = _winapi.OpenProcess(0x00100000, False, pid)
+                    handles.append(handle)
+                    self.assertEqual(_winapi.WaitForSingleObject(handle, 0), _winapi.WAIT_TIMEOUT)
+                host.kill()
+                self.assertNotEqual(host.wait(timeout=10), 0)
+                for handle in handles:
+                    self.assertEqual(_winapi.WaitForSingleObject(handle, 5000), _winapi.WAIT_OBJECT_0)
+                deadline = time.monotonic() + 10
+                while folder.exists() and time.monotonic() < deadline:
+                    time.sleep(.05)
+                self.assertFalse(folder.exists(), 'active worker material survived host exit')
+                self.assertEqual(sentinel.read_text(), 'keep')
+            finally:
+                if conn is not None:
+                    conn.close()
+                if host.poll() is None:
+                    host.kill()
+                host.wait(timeout=10)
+                host.stdout.close()
+                for handle in handles:
+                    _winapi.CloseHandle(handle)
+
     @unittest.skipUnless(os.name == 'posix', 'POSIX process groups')
     def test_posix_group_cleanup_after_parent_exit(self):
         import fcntl

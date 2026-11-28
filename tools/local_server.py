@@ -12,6 +12,7 @@ import tempfile
 import threading
 import time
 import uuid
+from contextlib import contextmanager
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
@@ -23,6 +24,46 @@ MAX_BYTES = 100 * 1024 * 1024
 MAX_UPLOAD_SECONDS = 300
 EXTENSIONS = {'.mp3', '.wav', '.m4a', '.mp4', '.webm'}
 SYSTEM_POPEN = subprocess.Popen
+
+
+@contextmanager
+def transcription_directory():
+    """Give Windows a separate cleanup owner before accepting material bytes."""
+    watcher = None
+    try:
+        with tempfile.TemporaryDirectory(prefix='adaptive-transcribe-') as folder:
+            if os.name == 'nt':
+                watcher = SYSTEM_POPEN(
+                    [sys._base_executable, '-I', str(ROOT / 'tools' / 'temp_cleanup.py'), folder],
+                    stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                    close_fds=True, creationflags=subprocess.CREATE_NO_WINDOW,
+                )
+                # Wait for the cleanup process to capture the directory identity.
+                ready = threading.Event()
+                response = []
+
+                def read_ready():
+                    try:
+                        response.append(watcher.stdout.read(1))
+                    finally:
+                        ready.set()
+
+                reader = threading.Thread(target=read_ready, daemon=True)
+                reader.start()
+                if not ready.wait(5) or response != [b'1']:
+                    raise OSError('Temporary directory cleanup process did not initialize')
+                reader.join()
+            yield folder
+    finally:
+        if watcher is not None:
+            watcher.stdin.close()
+            try:
+                if watcher.wait(timeout=35) != 0:
+                    raise OSError('Temporary directory cleanup not confirmed')
+            except subprocess.TimeoutExpired as exc:
+                raise OSError('Temporary directory cleanup not confirmed') from exc
+            finally:
+                watcher.stdout.close()
 
 
 def close_worker_job(process):
@@ -251,7 +292,7 @@ class Handler(SimpleHTTPRequestHandler):
                 job['cancel'].set()
             self.server.active = job
         try:
-            with tempfile.TemporaryDirectory(prefix='adaptive-transcribe-') as folder:
+            with transcription_directory() as folder:
                 # Select a server-owned literal filename; never concatenate request data.
                 if ext == '.mp3':
                     source = Path(folder) / 'input.mp3'

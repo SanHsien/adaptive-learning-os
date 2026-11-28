@@ -272,3 +272,6 @@ WinRT 三個 zh-TW 聲線 Hanhan、Yating、Zhiwei 已合成兩句獨立音訊�
 
 2026-11-29：新增 300 秒上傳總時限，保留 15 秒閒置時限與取消優先。實際 loopback HTTP 分段上傳以縮短至 1.5 秒的總時限驗證 HTTP 408、暫存目錄清除、工作槽釋放、未啟動 worker；專項 28 通過、1 POSIX 跳過（f572d9，exit 0）。P0 未完成。
 完整回歸 session 95963（244b86、17c902、0a357f，exit 0）：npm ci 42 套件、audit 0（Tesseract postinstall 提示）、Node 36/36、Python 工具 63 通過及 1 POSIX 跳過、freshness 19/19、JS 語法及 diff 檢查通過。
+
+
+2026-11-29：Windows HTTP 服務新增獨立暫存清理程序，接受教材前確認目錄識別，宿主退出後以管線 EOF 觸發清理及有限重試。部分 WAV 上傳及活動合成 worker（含子程序）強制終止宿主測試均確認暫存目錄清除、無關檔案保留；專項 3/3（63125d、657826，exit 0）。完整回歸 session 16160（232719、b78764，exit 0）：npm ci 42 套件、audit 0（Tesseract postinstall 提示）、Node 36/36、Python 工具 65 通過及 1 POSIX 跳過、freshness 19/19、JS 語法及 diff 檢查通過。使用合成 worker，斷電、清理程序自身被終止、實際 OS 拒絕清理及 POSIX 等價治理仍待驗收。P0 未完成。

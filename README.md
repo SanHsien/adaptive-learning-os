@@ -83,3 +83,6 @@ OCR 資源診斷：`python -u tools/browser_ocr_resource_smoke.py --cycles 100`�
 
 CPU 批次轉錄目前為選用功能：啟動服務時加上 `--batched`（`python tools/local_server.py --batched`）。短合成語音已通過真實瀏覽器流程驗收；M4A、MP4、WebM 的 60 分鐘合成語音 HTTP 測試已通過；多樣教材辨識品質與長影音瀏覽器流程仍在驗收中。一般推論維持預設。
 長影音 HTTP 驗收可執行 `.venv/Scripts/python.exe -u tools/real_whisper_http_smoke.py --duration-seconds 3600`（Windows 合成語音；加 `--format mp4` 或 `--format webm` 需本機 FFmpeg）；檢查正式服務回傳的字幕時間軸及工作槽釋放。
+
+
+Windows 宿主強制終止時，獨立清理程序會嘗試移除該工作專屬暫存目錄，並在有限時間內重試。部分上傳及活動合成轉錄程序的 HTTP 測試已有清理證據；此機制無法保證斷電、清理程序自身被終止或 OS 拒絕刪除時清除資料。
