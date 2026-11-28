@@ -205,24 +205,46 @@ def transcribe_segments(model, audio, language, *, batched=False):
         chunk = audio[offset:offset + chunk_samples]
         options = {'language': language, 'vad_filter': True}
         if batched:
-            options.update(batch_size=2, vad_parameters={
-                'min_silence_duration_ms': 100,
-                'max_speech_duration_s': 30,
-                'speech_pad_ms': 200,
-            })
+            from faster_whisper.vad import VadOptions, get_speech_timestamps
+            spans = get_speech_timestamps(chunk, VadOptions(
+                min_silence_duration_ms=1000, max_speech_duration_s=30, speech_pad_ms=200))
+            clips = []
+            for span in spans:
+                for start_sample in range(span['start'], span['end'], 30 * SAMPLE_RATE):
+                    end_sample = min(span['end'], start_sample + 30 * SAMPLE_RATE)
+                    clips.append({'start': start_sample / SAMPLE_RATE, 'end': end_sample / SAMPLE_RATE})
+            if not clips:
+                continue
+            options.update(batch_size=2, clip_timestamps=clips,
+                           word_timestamps=True, without_timestamps=False)
         segments, _ = model.transcribe(chunk, **options)
         offset_seconds = offset / SAMPLE_RATE
         chunk_end = (offset + len(chunk)) / SAMPLE_RATE
         previous_end = offset_seconds
+        pending = None
         for segment in segments:
             if not segment.text.strip():
                 continue
             start = max(previous_end, offset_seconds + segment.start)
             end = min(chunk_end, offset_seconds + segment.end)
             if round(end * 1000) <= round(start * 1000):
+                # Word alignment can emit text with a zero-duration timestamp.
+                # Retain it in the adjacent cue rather than inventing a time range.
+                if (batched and pending is not None and
+                        0 <= segment.start <= segment.end <= len(chunk) / SAMPLE_RATE and
+                        round((offset_seconds + segment.start) * 1000) == round(end * 1000) and
+                        round(end * 1000) >= round(previous_end * 1000)):
+                    pending.text += ' ' + segment.text
+                    pending.end = max(pending.end, end)
+                    previous_end = pending.end
+                    continue
                 raise ValueError('辨識結果超出音訊區間或字幕時間碼無效')
-            yield SimpleNamespace(start=start, end=end, text=segment.text)
+            if pending is not None:
+                yield pending
+            pending = SimpleNamespace(start=start, end=end, text=segment.text)
             previous_end = end
+        if pending is not None:
+            yield pending
 
 
 def transcribe(input_path, output_path, model_name='small', language='zh', device='cpu', *, batched=False):

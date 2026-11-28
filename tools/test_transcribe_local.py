@@ -361,12 +361,23 @@ class TranscriptionTests(unittest.TestCase):
 
         model = Mock()
         model.transcribe.return_value = iter([SimpleNamespace(start=0, end=1, text='speech')]), None
-        list(transcribe_segments(model, [0] * 16000, 'zh', batched=True))
+        vad = ModuleType('faster_whisper.vad')
+        vad.VadOptions = Mock()
+        vad.get_speech_timestamps = Mock(return_value=[{'start': 0, 'end': 496000}])
+        with patch.dict(sys.modules, {'faster_whisper.vad': vad}):
+            list(transcribe_segments(model, [0] * 496000, 'zh', batched=True))
         self.assertEqual(model.transcribe.call_args.kwargs, {
             'language': 'zh', 'vad_filter': True, 'batch_size': 2,
-            'vad_parameters': {'min_silence_duration_ms': 100,
-                               'max_speech_duration_s': 30, 'speech_pad_ms': 200},
+            'clip_timestamps': [{'start': 0, 'end': 30}, {'start': 30, 'end': 31}],
+            'word_timestamps': True, 'without_timestamps': False,
         })
+        vad.VadOptions.assert_called_once_with(
+            min_silence_duration_ms=1000, max_speech_duration_s=30, speech_pad_ms=200)
+        model.reset_mock()
+        vad.get_speech_timestamps.return_value = []
+        with patch.dict(sys.modules, {'faster_whisper.vad': vad}):
+            self.assertEqual(list(transcribe_segments(model, [0] * 16000, 'zh', batched=True)), [])
+        model.transcribe.assert_not_called()
 
     def test_chunk_boundary_and_overlapping_model_cues(self):
         from transcribe_local import transcribe_segments
@@ -383,6 +394,26 @@ class TranscriptionTests(unittest.TestCase):
         self.assertEqual([(s.start, s.end) for s in segments],
                          [(0, 1), (1, 2), (2, 3), (3, 4)])
         self.assertEqual(render_srt(segments).count('-->'), 4)
+
+    def test_batched_zero_duration_word_alignment_preserves_text(self):
+        from unittest.mock import Mock
+        from transcribe_local import transcribe_segments
+
+        model = Mock()
+        model.transcribe.return_value = iter([
+            SimpleNamespace(start=0, end=1, text='first'),
+            SimpleNamespace(start=1, end=1, text='second'),
+            SimpleNamespace(start=1.3, end=1.3, text='after gap'),
+            SimpleNamespace(start=.9, end=2, text='third'),
+        ]), None
+        vad = ModuleType('faster_whisper.vad')
+        vad.VadOptions = Mock()
+        vad.get_speech_timestamps = Mock(return_value=[{'start': 0, 'end': 32000}])
+        with patch.dict(sys.modules, {'faster_whisper.vad': vad}):
+            segments = list(transcribe_segments(model, [0] * 32000, 'zh', batched=True))
+        self.assertEqual([(s.start, s.end, s.text) for s in segments],
+                         [(0, 1.3, 'first second after gap'), (1.3, 2, 'third')])
+        self.assertEqual(render_srt(segments).count('-->'), 2)
 
     def test_srt_rejects_overlap_and_submillisecond_cues(self):
         for segments in (
