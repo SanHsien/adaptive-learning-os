@@ -42,7 +42,7 @@ def measure(segments, intervals):
         aligned.append(normalize(phrase) in normalize(nearby))
     return {
         'exact_normalized_match': transcript == expected,
-        'arithmetic_correct': equations_correct(''.join(s.text for s in segments), ('2+3=5', '7-4=3')),
+        'arithmetic_correct': equations_correct(' '.join(s.text for s in segments), ('2+3=5', '7-4=3')),
         'phrase_coverage': sum(coverage),
         'aligned_phrases': sum(aligned),
         'total_phrases': len(PHRASES),

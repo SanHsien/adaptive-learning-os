@@ -154,7 +154,7 @@ def evaluate(segments, intervals, cer_limit, *, heldout=False):
         aligned += normalize_fixture(phrase) in normalize_fixture(nearby)
         equivalent_aligned += equivalent_fixture(phrase) in equivalent_fixture(nearby)
         phrase_coverage += equivalent_fixture(phrase) in equivalent_hypothesis
-    arithmetic_text = ''.join(s.text for s in segments)
+    arithmetic_text = ' '.join(s.text for s in segments)
     if heldout:
         arithmetic_text = arithmetic_text.translate(HELDOUT_MAP)
     arithmetic = equations_correct(arithmetic_text, equations)

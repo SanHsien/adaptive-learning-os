@@ -19,6 +19,21 @@ class QualityMatrixTests(unittest.TestCase):
             with self.subTest(wrong=wrong):
                 self.assertFalse(equations_correct(wrong + '. 7-3=4.', expected))
 
+    def test_arithmetic_preserves_segment_boundaries(self):
+        intervals = [(i * 5, i * 5 + 2) for i in range(len(HELDOUT_PHRASES))]
+        segments = [SimpleNamespace(start=start, end=end, text=phrase)
+                    for phrase, (start, end) in zip(HELDOUT_PHRASES, intervals)]
+        segments[:1] = [SimpleNamespace(start=0, end=1, text='4+5=9'),
+                        SimpleNamespace(start=1, end=2, text='7-3=4')]
+        self.assertTrue(evaluate(segments, intervals, 0.15, heldout=True)['arithmetic_correct'])
+        for wrong in ('4+5=90', '4+5=9.5', '4+5=9+1', '4+5=97-3=4', '4+5=9. 4+5=9'):
+            with self.subTest(wrong=wrong):
+                segments[0].text = wrong
+                self.assertFalse(evaluate(segments, intervals, 0.15, heldout=True)['arithmetic_correct'])
+        segments[0].text = '4+5='
+        segments[1].text = '9. 7-3=4'
+        self.assertTrue(evaluate(segments, intervals, 0.15, heldout=True)['arithmetic_correct'])
+
     def test_matrix_configuration_defaults_and_overrides(self):
         defaults = parse_args([])
         self.assertEqual((defaults.model, defaults.device, defaults.compute_type),
