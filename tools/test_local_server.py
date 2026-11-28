@@ -60,6 +60,53 @@ class ServerTests(unittest.TestCase):
                 parent.wait(timeout=10)
 
     @unittest.skipUnless(os.name == 'nt', 'Windows Job Objects')
+    def test_job_owner_abrupt_exit_terminates_descendants(self):
+        """A separately owned Job must die with its host, even without cleanup."""
+        import tempfile
+        import _winapi
+        with tempfile.TemporaryDirectory() as directory:
+            marker = Path(directory) / 'ready.json'
+            worker_code = (
+                'import json,os,pathlib,subprocess,sys,time; '
+                'child=subprocess.Popen([sys.executable,"-c","import time;time.sleep(45)"]); '
+                'marker=pathlib.Path(sys.argv[1]); temporary=marker.with_suffix(".tmp"); '
+                'temporary.write_text(json.dumps([os.getpid(),child.pid])); temporary.replace(marker); '
+                'time.sleep(45)'
+            )
+            host_code = (
+                'import sys,time; from local_server import launch_worker; '
+                'worker=launch_worker([sys.executable,"-c",sys.argv[1],sys.argv[2]]); '
+                'time.sleep(45)'
+            )
+            host = subprocess.Popen([sys._base_executable, '-c', host_code, worker_code, str(marker)],
+                                    cwd=Path(__file__).resolve().parent)
+            handles = []
+            try:
+                deadline = time.monotonic() + 10
+                while not marker.exists() and host.poll() is None and time.monotonic() < deadline:
+                    time.sleep(.05)
+                self.assertTrue(marker.exists(), 'Job descendants did not start')
+                pids = json.loads(marker.read_text())
+                self.assertEqual(len(pids), 2)
+                self.assertEqual(len(set(pids)), 2)
+                self.assertNotIn(host.pid, pids)
+                for pid in pids:
+                    handle = _winapi.OpenProcess(0x00100000, False, pid)  # SYNCHRONIZE only
+                    handles.append(handle)
+                    self.assertEqual(_winapi.WaitForSingleObject(handle, 0), _winapi.WAIT_TIMEOUT)
+                host.kill()
+                self.assertNotEqual(host.wait(timeout=10), 0)
+                for handle in handles:
+                    self.assertEqual(_winapi.WaitForSingleObject(handle, 5000), _winapi.WAIT_OBJECT_0,
+                                     'Job descendant survived abrupt host termination')
+            finally:
+                if host.poll() is None:
+                    host.kill()
+                host.wait(timeout=10)
+                for handle in handles:
+                    _winapi.CloseHandle(handle)
+
+    @unittest.skipUnless(os.name == 'nt', 'Windows Job Objects')
     def test_job_cpu_time_limit_terminates_worker(self):
         from windows_job import attach_job, close_job, resume_process
         process = subprocess.Popen([sys._base_executable, '-c', 'while True: pass'],
