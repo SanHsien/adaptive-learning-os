@@ -266,3 +266,6 @@ WinRT 三個 zh-TW 聲線 Hanhan、Yating、Zhiwei 已合成兩句獨立音訊�
 2026-11-29：正常 HTTP 服務關閉時，等待活動請求釋放程序、工作槽與暫存目錄，等待上限 16 秒，超時輸出未確認清理提示；關閉期間拒絕新工作。新增實際 HTTP 合成 WAV 與真 Python 子程序回歸，原測試失敗（12a6df，exit 1），修復後專項 25 通過、1 POSIX 跳過（7244b7，exit 0）。完整回歸 session 43072（171590、cdb327，exit 0）：npm ci 42 套件、audit 0（Tesseract postinstall 提示），Node 36/36、JS 語法、Python 工具 60 通過、1 POSIX 跳過、freshness 19/19，diff 檢查通過。此測試覆蓋正常關閉中的活動子程序；尚未驗收持續慢速上傳、強制終止宿主時的暫存檔清理或實際 OS 拒絕終止。P0 未完成。
 
 2026-11-29：正常服務關閉可中斷停滯的 HTTP 上傳，使用非阻塞 buffered read1、EOF 判定與取消旗標輪詢，保留 15 秒無資料逾時；合成 WAV 部分上傳測試確認 5 秒內關閉、HTTP 409、工作槽與暫存目錄清除、未啟動 worker。專項 26 通過、1 POSIX 跳過（011e94、0e7658，exit 0）。完整回歸 session 52468（d9fd3b、f208d8、b71bb6、915426，exit 0）：npm ci 42 套件、audit 0（Tesseract postinstall 提示），Node 36/36、JS 語法、Python 工具 61 通過及 1 POSIX 跳過、freshness 19/19、diff 檢查通過。持續慢速傳輸與宿主強制退出仍待驗收。P0 未完成。
+
+2026-11-29：實際 loopback HTTP 分段慢速上傳（初始 WAV 檔頭、五次 128 bytes 分段、每次間隔 100 ms）期間以 DELETE 取消，回覆 200／409、工作槽釋放且未啟動轉錄 worker；專項 27 通過、1 POSIX 跳過（ee0151、58e206，exit 0）。此測試覆蓋慢速上傳取消，未證實持續傳送的總時限。P0 未完成。
+完整回歸 session 32882（06f405、0cc63e、a8e047、6d03d5，exit 0）：Node 36/36、Python 工具 62 通過／1 POSIX 跳過、freshness 19/19、JS 語法及 diff 檢查通過；npm ci audit 0（Tesseract postinstall 提示）。

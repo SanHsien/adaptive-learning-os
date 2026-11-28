@@ -361,6 +361,27 @@ class ServerTests(unittest.TestCase):
             time.sleep(.01)
         self.assertIsNone(self.server.active)
 
+    def test_slow_upload_can_be_cancelled_before_worker_launch(self):
+        headers = self.auth()
+        conn = http.client.HTTPConnection('127.0.0.1', self.server.server_port, timeout=5)
+        try:
+            with patch('local_server.launch_worker') as launch:
+                conn.request('POST', '/api/transcribe', body=WAV,
+                             headers={**headers, 'Content-Length': '65536'})
+                deadline = time.monotonic() + 5
+                while self.server.active is None and time.monotonic() < deadline:
+                    time.sleep(.02)
+                self.assertIsNotNone(self.server.active)
+                for _ in range(5):
+                    conn.send(b'\x00' * 128)
+                    time.sleep(.1)
+                self.assertEqual(self.request('DELETE', '/api/transcribe', headers=headers)[0], 200)
+                self.assertEqual(conn.getresponse().status, 409)
+                self.wait_for_available_slot()
+                launch.assert_not_called()
+        finally:
+            conn.close()
+
     def test_server_close_signals_active_job(self):
         class FakeProcess:
             def __init__(self):
