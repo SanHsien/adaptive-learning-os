@@ -579,6 +579,45 @@ class ServerTests(unittest.TestCase):
                 stop_process_tree(process)
                 process.communicate(timeout=10)
 
+    def test_http_shutdown_interrupts_stalled_upload(self):
+        import tempfile
+        isolated = LocalServer(('127.0.0.1', 0), Handler)
+        serving = threading.Thread(target=isolated.serve_forever, daemon=True)
+        serving.start()
+        created = threading.Event()
+        folders = []
+        original = tempfile.TemporaryDirectory
+
+        def directory(*args, **kwargs):
+            folder = original(*args, **kwargs)
+            folders.append(Path(folder.name))
+            created.set()
+            return folder
+
+        conn = http.client.HTTPConnection('127.0.0.1', isolated.server_port, timeout=5)
+        try:
+            with patch('local_server.tempfile.TemporaryDirectory', side_effect=directory), patch('local_server.launch_worker') as launch:
+                conn.request('POST', '/api/transcribe', body=WAV, headers={
+                    'Origin': f'http://127.0.0.1:{isolated.server_port}',
+                    'X-Local-Token': isolated.token, 'X-Job-ID': str(uuid.uuid4()),
+                    'X-Media-Extension': '.wav', 'Content-Length': '65536',
+                })
+                self.assertTrue(created.wait(5))
+                self.assertTrue(folders[0].is_dir())
+                isolated.shutdown()
+                started = time.monotonic()
+                isolated.server_close()
+                self.assertLess(time.monotonic() - started, 5)
+                self.assertIsNone(isolated.active)
+                self.assertFalse(folders[0].exists())
+                launch.assert_not_called()
+                self.assertEqual(conn.getresponse().status, 409)
+        finally:
+            conn.close()
+            isolated.shutdown()
+            isolated.server_close()
+            serving.join(5)
+
     def test_http_shutdown_releases_active_worker_and_temp_folder(self):
         isolated = LocalServer(('127.0.0.1', 0), Handler)
         serving = threading.Thread(target=isolated.serve_forever, daemon=True)

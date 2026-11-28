@@ -264,12 +264,39 @@ class Handler(SimpleHTTPRequestHandler):
                     source = Path(folder) / 'input.webm'
                 with source.open('xb') as stream:
                     remaining = size
+                    deadline = time.monotonic() + 15
                     while remaining:
                         if job['cancel'].is_set():
                             return self._json(409, {'error': '轉錄已取消'})
-                        chunk = self.rfile.read(min(65536, remaining))
+                        # Nonblocking read1 also consumes bytes buffered during header parsing.
+                        # Restore blocking mode before sending any response.
+                        self.connection.setblocking(False)
+                        try:
+                            try:
+                                chunk = self.rfile.read1(min(65536, remaining))
+                            except BlockingIOError:
+                                chunk = None
+                            if not chunk:
+                                # read1 returns empty for both EOF and would-block. A raw
+                                # peek distinguishes them once buffered data is exhausted.
+                                try:
+                                    pending = self.connection.recv(1, socket.MSG_PEEK)
+                                except BlockingIOError:
+                                    pending = None
+                        finally:
+                            self.connection.settimeout(15)
                         if not chunk:
-                            return self._json(400, {'error': '影音內容不完整'})
+                            if job['cancel'].is_set():
+                                return self._json(409, {'error': '轉錄已取消'})
+                            if pending == b'':
+                                return self._json(400, {'error': '影音內容不完整'})
+                            if time.monotonic() >= deadline:
+                                raise TimeoutError
+                            job['cancel'].wait(.05)
+                            continue
+                        deadline = time.monotonic() + 15
+                        if job['cancel'].is_set():
+                            return self._json(409, {'error': '轉錄已取消'})
                         stream.write(chunk)
                         remaining -= len(chunk)
                 with source.open('rb') as stream:
