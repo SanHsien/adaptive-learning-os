@@ -105,6 +105,7 @@ class LocalServer(ThreadingHTTPServer):
         self.batched = batched
         self.lock = threading.Lock()
         self.active = None
+        self.closing = False
         self.recovery_required = False
         self.recovery_process = None
         self.early_cancellations = {}
@@ -112,6 +113,7 @@ class LocalServer(ThreadingHTTPServer):
     def server_close(self):
         # Stop the child before closing the server; request threads own temp cleanup.
         with self.lock:
+            self.closing = True
             job = self.active
             # An active handler owns communicate(); never drain its pipes concurrently.
             if self.recovery_process is not None and (
@@ -134,6 +136,10 @@ class LocalServer(ThreadingHTTPServer):
                         self.recovery_process = process
                         print('轉錄程序終止未確認，請檢查殘留程序及暫存資料。', file=sys.stderr)
         super().server_close()
+        # The handler owns its pipes and temporary directory. Wait outside the lock.
+        if job is not None and job.get('finished') is not None:
+            if not job['finished'].wait(timeout=16):
+                print('轉錄請求清理未確認，請檢查殘留程序及暫存資料。', file=sys.stderr)
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -232,11 +238,14 @@ class Handler(SimpleHTTPRequestHandler):
         with self.server.lock:
             now = time.monotonic()
             self.server.early_cancellations = {key: expiry for key, expiry in self.server.early_cancellations.items() if expiry > now}
+            if self.server.closing:
+                return self._json(503, {'error': '本機服務正在關閉'})
             if self.server.recovery_required:
                 return self._json(503, {'error': '轉錄程序終止狀態未確認，請重新啟動本機服務'})
             if self.server.active is not None:
                 return self._json(409, {'error': '已有轉錄進行中'})
-            job = {'id': job_id, 'cancel': threading.Event(), 'process': None}
+            job = {'id': job_id, 'cancel': threading.Event(), 'process': None,
+                   'finished': threading.Event()}
             if self.server.early_cancellations.pop(job_id, 0) > now:
                 job['cancel'].set()
             self.server.active = job
@@ -318,6 +327,7 @@ class Handler(SimpleHTTPRequestHandler):
                     self.server.recovery_process = job['process']
                 if self.server.active is job:
                     self.server.active = None
+                job['finished'].set()
 
     def do_DELETE(self):
         if urlsplit(self.path).path != '/api/transcribe' or not self._authorized():

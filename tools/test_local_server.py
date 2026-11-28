@@ -579,6 +579,61 @@ class ServerTests(unittest.TestCase):
                 stop_process_tree(process)
                 process.communicate(timeout=10)
 
+    def test_http_shutdown_releases_active_worker_and_temp_folder(self):
+        isolated = LocalServer(('127.0.0.1', 0), Handler)
+        serving = threading.Thread(target=isolated.serve_forever, daemon=True)
+        serving.start()
+        started = threading.Event()
+        captured = {}
+        result = {}
+
+        def launch(command):
+            captured['folder'] = Path(command[command.index('--output') + 1]).parent
+            process = launch_worker([sys.executable, '-c', 'import time; time.sleep(60)'])
+            captured['process'] = process
+            started.set()
+            return process
+
+        def upload():
+            conn = http.client.HTTPConnection('127.0.0.1', isolated.server_port, timeout=10)
+            try:
+                conn.request('POST', '/api/transcribe', body=WAV, headers={
+                    'Origin': f'http://127.0.0.1:{isolated.server_port}',
+                    'X-Local-Token': isolated.token, 'X-Job-ID': str(uuid.uuid4()),
+                    'X-Media-Extension': '.wav', 'Content-Type': 'application/octet-stream',
+                })
+                response = conn.getresponse()
+                result['status'] = response.status
+                response.read()
+            except OSError as error:
+                result['error'] = error
+            finally:
+                conn.close()
+
+        worker = threading.Thread(target=upload, daemon=True)
+        with patch('local_server.launch_worker', side_effect=launch):
+            worker.start()
+            try:
+                self.assertTrue(started.wait(10), 'worker did not start')
+                self.assertTrue(captured['folder'].is_dir())
+                isolated.shutdown()
+                isolated.server_close()
+                # Closing the service must include the active handler's cleanup.
+                self.assertIsNone(isolated.active)
+                self.assertFalse(captured['folder'].exists())
+                self.assertIsNotNone(captured['process'].poll())
+                worker.join(10)
+                self.assertFalse(worker.is_alive())
+                self.assertEqual(result.get('status'), 409, result)
+            finally:
+                isolated.shutdown()
+                isolated.server_close()
+                serving.join(5)
+                worker.join(10)
+                if 'process' in captured:
+                    stop_process_tree(captured['process'])
+                    captured['process'].wait(timeout=10)
+
     def test_real_worker_failed_stop_recovered_on_shutdown(self):
         isolated = LocalServer(('127.0.0.1', 0), Handler)
         process = launch_worker([sys.executable, '-c', 'import time; time.sleep(60)'])
