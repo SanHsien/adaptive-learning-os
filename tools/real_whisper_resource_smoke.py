@@ -105,6 +105,25 @@ def sample_process_tree(root_pid, cpu_by_pid):
     return memory, count
 
 
+def gpu_memory_sample(pids):
+    pattern = '^pid_(' + '|'.join(str(int(pid)) for pid in pids) + ')_'
+    command = (
+        "Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUProcessMemory "
+        "-ErrorAction Stop | Where-Object {$_.Name -match '" + pattern + "'} | "
+        "Select-Object DedicatedUsage,SharedUsage,TotalCommitted | ConvertTo-Json -Compress"
+    )
+    result = subprocess.run(
+        ['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', command],
+        capture_output=True, text=True, timeout=15, check=True)
+    rows = json.loads(result.stdout) if result.stdout.strip() else []
+    if isinstance(rows, dict):
+        rows = [rows]
+    if not rows:
+        return None
+    return {key: sum(int(row[key]) for row in rows)
+            for key in ('DedicatedUsage', 'SharedUsage', 'TotalCommitted')}
+
+
 def long_audio(target, duration_seconds):
     """Encode exact-duration repeated synthetic speech as lossless M4A."""
     import av
@@ -158,8 +177,12 @@ def main():
     parser = argparse.ArgumentParser(description='Sample real Whisper process-tree resources')
     parser.add_argument('--duration-seconds', type=int, default=45, choices=range(30, MAX_AUDIO_SECONDS + 1), metavar='30..3600')
     parser.add_argument('--device', choices=('cpu', 'cuda'), default='cpu')
+    parser.add_argument('--model', choices=('small', 'medium', 'large-v3-turbo'), default='small')
+    parser.add_argument('--gpu-memory', action='store_true', help='Sample Windows GPU process memory')
     parser.add_argument('--batched', action='store_true')
     options = parser.parse_args()
+    if options.gpu_memory and options.device != 'cuda':
+        parser.error('--gpu-memory requires --device cuda')
     if os.name != 'nt':
         raise RuntimeError('Windows process counters required')
     interpreter = ROOT / '.venv' / 'Scripts' / 'python.exe'
@@ -174,7 +197,7 @@ def main():
             dll_dirs = list((ROOT / '.venv' / 'Lib' / 'site-packages' / 'nvidia').glob('*/bin'))
             os.environ['PATH'] = os.pathsep.join([*(str(p) for p in dll_dirs), os.environ['PATH']])
         command = [str(interpreter), str(ROOT / 'tools' / 'transcribe_local.py'),
-                   str(source), '--output', str(target), '--model', 'small', '--device', options.device]
+                   str(source), '--output', str(target), '--model', options.model, '--device', options.device]
         if options.batched:
             command.append('--batched')
         process = launch_worker(command)
@@ -183,6 +206,10 @@ def main():
         peak_processes = 0
         cpu_by_pid = {}
         samples = 0
+        gpu_samples = 0
+        gpu_present = 0
+        gpu_peaks = {}
+        next_gpu_sample = start
         try:
             while process.poll() is None:
                 if time.monotonic() - start > 1800:
@@ -191,12 +218,22 @@ def main():
                 peak_bytes = max(peak_bytes, memory_bytes)
                 peak_processes = max(peak_processes, count)
                 samples += 1
+                if options.gpu_memory and time.monotonic() >= next_gpu_sample:
+                    gpu_samples += 1
+                    values = gpu_memory_sample(descendant_pids(process.pid))
+                    if values is not None:
+                        gpu_present += 1
+                        for key, value in values.items():
+                            gpu_peaks[key] = max(gpu_peaks.get(key, 0), value)
+                    next_gpu_sample = time.monotonic() + 1
                 time.sleep(.25)
             _, error = process.communicate(timeout=15)
             sample_process_tree(process.pid, cpu_by_pid)
             assert process.returncode == 0, f'Whisper exited with {process.returncode}: {error[-400:]!r}'
             assert target.is_file() and target.stat().st_size > 0, 'No SRT produced'
             cues, last_cue = validate_timeline(target, options.duration_seconds)
+            if options.gpu_memory and not gpu_present:
+                raise RuntimeError('No GPU process memory counter rows observed')
             print(json.dumps({
                 'result': 'PASS', 'workload': 'synthetic repeated Chinese speech',
                 'requested_audio_seconds': options.duration_seconds,
@@ -207,6 +244,13 @@ def main():
                 'sampled_peak_tree_working_set_mib': round(peak_bytes / 1048576, 1),
                 'max_sampled_processes': peak_processes,
                 'samples': samples,
+                'model': options.model,
+                'compute_type': 'int8',
+                'gpu_memory_samples': gpu_samples,
+                'gpu_memory_samples_with_rows': gpu_present,
+                'sampled_peak_gpu_memory_mib': {
+                    key: round(value / 1048576, 2) for key, value in gpu_peaks.items()
+                },
             }, ensure_ascii=False), flush=True)
         finally:
             stop_process_tree(process)
