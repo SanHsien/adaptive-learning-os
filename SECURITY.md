@@ -12,7 +12,7 @@
 
 2026-11-28: CodeQL #2, #3, #10: request extensions select server-owned literal filenames in a temporary directory. #4, #5: preview uses validated MIME types and browser-generated blob URLs. #6: malformed subtitle markup cannot retain literal angle brackets. Regression: Node 35 passed; Python 29 passed, 1 POSIX skip; both Chromium synthetic browser suites passed. GitHub reports all six original alerts fixed on 2bc8199. Follow-up #11 flagged the subtitle regex; the revised parser splits and filters delimiters before joining, including removal of literal mathematical angle signs. Node 35 passed and Chromium browser smoke passed for the revised parser; GitHub CI and CodeQL succeeded on da692fb; all 11 historical alerts are fixed.
 
-本機轉錄逾時後若無法確認程序終止，服務會拒絕後續轉錄；請檢查殘留程序及暫存資料，再重新啟動服務。
+本機轉錄逾時、取消或清理後若無法確認程序終止，服務會拒絕後續轉錄，保留程序參照並於服務關閉時重試回收；請檢查殘留程序及暫存資料，再重新啟動服務。受控失敗的回歸測試不代表實際 OS 拒絕終止時必能回收。
 
 
 POSIX 本機轉錄使用獨立程序群組，正常結束、取消及逾時會清理仍在該群組內的程序；尚無整組資源硬上限或程序群組逃逸防護。

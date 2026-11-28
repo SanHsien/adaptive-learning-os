@@ -5,6 +5,7 @@ import json
 import os
 import secrets
 import signal
+import socket
 import subprocess
 import sys
 import tempfile
@@ -28,16 +29,16 @@ def close_worker_job(process):
         return
     handle = getattr(process, '_transcription_job', None)
     if handle is not None:
-        process._transcription_job = None
         from windows_job import close_job
         close_job(handle)
+        process._transcription_job = None
     group = getattr(process, '_transcription_group', None)
     if group is not None:
-        process._transcription_group = None
         try:
             os.killpg(group, signal.SIGKILL)
         except ProcessLookupError:
             pass
+        process._transcription_group = None
 
 
 def launch_worker(command):
@@ -105,11 +106,20 @@ class LocalServer(ThreadingHTTPServer):
         self.lock = threading.Lock()
         self.active = None
         self.recovery_required = False
+        self.recovery_process = None
         self.early_cancellations = {}
 
     def server_close(self):
         # Stop the child before closing the server; request threads own temp cleanup.
         with self.lock:
+            if self.recovery_process is not None:
+                try:
+                    stop_process_tree(self.recovery_process)
+                    self.recovery_process.communicate(timeout=10)
+                except (OSError, subprocess.TimeoutExpired):
+                    pass
+                else:
+                    self.recovery_process = None
             job = self.active
             if job is not None:
                 job['cancel'].set()
@@ -183,6 +193,26 @@ class Handler(SimpleHTTPRequestHandler):
             return self.send_error(404)
         return super().do_GET()
 
+    def finish(self):
+        # Deliver the final response before closing a socket with unread upload data.
+        # Bound the drain independently of the advertised Content-Length.
+        try:
+            super().finish()
+        finally:
+            if getattr(self, 'command', None) == 'POST':
+                try:
+                    self.connection.shutdown(socket.SHUT_WR)
+                    self.connection.settimeout(.05)
+                    deadline = time.monotonic() + .2
+                    remaining = 65536
+                    while remaining and time.monotonic() < deadline:
+                        data = self.connection.recv(min(remaining, 8192))
+                        if not data:
+                            break
+                        remaining -= len(data)
+                except OSError:
+                    pass
+
     def do_POST(self):
         if urlsplit(self.path).path != '/api/transcribe' or not self._authorized():
             return self._json(403, {'error': '來源或授權不符'})
@@ -254,6 +284,7 @@ class Handler(SimpleHTTPRequestHandler):
                     except (OSError, subprocess.TimeoutExpired):
                         with self.server.lock:
                             self.server.recovery_required = True
+                            self.server.recovery_process = process
                         return self._json(504, {'error': '轉錄逾時，未能確認程序已終止，請重新啟動本機服務'})
                     return self._json(504, {'error': '轉錄逾時，已終止'})
                 with self.server.lock:
@@ -276,7 +307,11 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json(500, {'error': '本機轉錄處理失敗'})
         finally:
             with self.server.lock:
-                close_worker_job(job['process'])
+                try:
+                    close_worker_job(job['process'])
+                except OSError:
+                    self.server.recovery_required = True
+                    self.server.recovery_process = job['process']
                 if self.server.active is job:
                     self.server.active = None
 
@@ -296,7 +331,9 @@ class Handler(SimpleHTTPRequestHandler):
                     try:
                         stop_process_tree(job['process'])
                     except (OSError, subprocess.TimeoutExpired):
-                        job['process'].terminate()
+                        self.server.recovery_required = True
+                        self.server.recovery_process = job['process']
+                        return self._json(503, {'error': '未能確認轉錄程序已終止，請重新啟動本機服務'})
             else:
                 now = time.monotonic()
                 self.server.early_cancellations = {key: expiry for key, expiry in self.server.early_cancellations.items() if expiry > now}

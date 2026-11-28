@@ -86,8 +86,8 @@ def attach_job(process, *, memory_bytes=JOB_MEMORY_BYTES, active_processes=JOB_A
 
 
 def close_job(handle):
-    if handle:
-        kernel32.CloseHandle(handle)
+    if handle and not kernel32.CloseHandle(handle):
+        raise ctypes.WinError(ctypes.get_last_error())
 
 
 def resume_process(process):

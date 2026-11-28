@@ -510,6 +510,56 @@ class ServerTests(unittest.TestCase):
                 stop_process_tree(process)
                 process.communicate(timeout=10)
 
+    def test_real_worker_failed_stop_recovered_on_shutdown(self):
+        isolated = LocalServer(('127.0.0.1', 0), Handler)
+        process = launch_worker([sys.executable, '-c', 'import time; time.sleep(60)'])
+        try:
+            isolated.recovery_required = True
+            isolated.recovery_process = process
+            with patch('local_server.stop_process_tree', side_effect=PermissionError):
+                isolated.server_close()
+            self.assertIs(isolated.recovery_process, process)
+            self.assertIsNone(process.poll())
+            isolated.server_close()
+            self.assertIsNone(isolated.recovery_process)
+            self.assertIsNotNone(process.poll())
+        finally:
+            stop_process_tree(process)
+            process.wait(timeout=10)
+            isolated.server_close()
+
+    def test_cleanup_failure_preserves_group(self):
+        from types import SimpleNamespace
+        from local_server import close_worker_job
+        process = SimpleNamespace(_transcription_group=12345)
+        with patch('local_server.signal.SIGKILL', 9, create=True), patch(
+                'local_server.os.killpg', create=True, side_effect=PermissionError):
+            with self.assertRaises(PermissionError):
+                close_worker_job(process)
+        self.assertEqual(process._transcription_group, 12345)
+        with patch('local_server.signal.SIGKILL', 9, create=True), patch('local_server.os.killpg', create=True):
+            close_worker_job(process)
+        self.assertIsNone(process._transcription_group)
+
+    def test_cleanup_failure_blocks_next_request(self):
+        from unittest.mock import Mock
+        process = Mock(spec=['communicate', 'returncode'])
+        process.communicate.return_value = (b'', b'')
+        process.returncode = 0
+        try:
+            with patch('local_server.launch_worker', return_value=process) as launch, patch(
+                    'local_server.close_worker_job', side_effect=PermissionError):
+                self.assertEqual(self.request('POST', '/api/transcribe', WAV, self.auth())[0], 500)
+                self.wait_for_available_slot()
+                self.assertTrue(self.server.recovery_required)
+                self.assertIs(self.server.recovery_process, process)
+                self.assertEqual(self.request('POST', '/api/transcribe', WAV, self.auth())[0], 503)
+                launch.assert_called_once()
+        finally:
+            with self.server.lock:
+                self.server.recovery_required = False
+                self.server.recovery_process = None
+
     def test_timeout_recovery_wait_is_bounded(self):
         from unittest.mock import Mock
         process = Mock(spec=['communicate', 'kill', 'returncode'])
@@ -526,6 +576,7 @@ class ServerTests(unittest.TestCase):
         finally:
             with self.server.lock:
                 self.server.recovery_required = False
+                self.server.recovery_process = None
 
     def test_success_mock_transcription_and_cleanup(self):
         class FakeProcess:

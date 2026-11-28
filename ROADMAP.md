@@ -12,7 +12,7 @@
 | 11/24–25 | HTTP 任務取消、逾時與工作槽清理；真 Whisper 三輪取消、受控異常退出與服務關閉測試通過；最長 180 秒合成音訊真模型 smoke 通過。 |
 | 11/25–26 | Windows Job Object 程序樹清理及資源限制（4 GiB、8 程序、14400 秒 user CPU）；POSIX 獨立程序群組清理；1800 秒 wall-clock 逾時。 |
 | 11/26–27 | 實際音訊樣本上限 60 分鐘、SRT 字元及位元組限制；五種影音格式解碼、多音軌選擇、3600/3601 秒解碼邊界回歸。 |
-| 11/27–28 | 逾時後回收失敗時拒絕新任務；損毀封包／影格及 WAV、MP4/M4A、WebM、MP3 宣告長度檢查。 |
+| 11/27–28 | 逾時、取消或清理失敗時拒絕新任務，保留程序識別供關閉時重試；損毀封包／影格及 WAV、MP4/M4A、WebM、MP3 宣告長度檢查。 |
 | 11/24–28 | CI、CodeQL、相依安全更新及 freshness 檢查；11 項歷史 CodeQL 警示已修復；統一 main 分支，停用定期版本更新 PR。 |
 
 ## 近期：P0 與本機版驗收
@@ -20,10 +20,10 @@
 | 工作 | 狀態與剩餘驗收 | 證據 |
 | --- | --- | --- |
 | **P0：多格式教材匯入** | 功能已實作；修正版 CPU 批次 60 分鐘及短中文品質測試通過。舊版批次 HTTP／瀏覽器與 GPU 長影音已有證據；修正版 60 分鐘 WebM、M4A、MP4 瀏覽器與跨人跨科隔離通過；代表性品質與跨硬體負載待驗收。 | `docs/ACCEPTANCE.md` |
-| 影音完整性與資源治理 | 五種格式已加入截斷檢查；無可信總長度的截斷仍可能漏判。POSIX 整組 CPU／記憶體限制、程序群組逃逸、宿主異常退出及實際終止失敗清理仍待驗收。 | `SECURITY.md`、`docs/ACCEPTANCE.md` |
+| 影音完整性與資源治理 | 五種格式已加入截斷檢查；無可信總長度的截斷仍可能漏判。POSIX 整組 CPU／記憶體限制、程序群組逃逸、宿主異常退出及實際 OS 終止失敗清理仍待驗收；受控失敗後關閉重試已有真子程序回歸。 | `SECURITY.md`、`docs/ACCEPTANCE.md` |
 | OCR 與瀏覽器穩定性 | 跨科及跨學習者取消已驗證；修正終止後辨識 Promise 懸置，Chromium E2E 正常退出；1000 輪真 OCR（2000 個 Worker 全數銷毀）通過；瀏覽器 Private Bytes 112.55→225.00 MiB，程序別及控制組診斷顯示增量主要位於 renderer，Tesseract 初始化／終止已有顯著增量，長期穩定性待證、大型掃描 20 頁成功及 21 頁拒絕通過；主動釋放 Canvas 與 PDF 頁面資源後，20 頁大型掃描連續 10 輪成功（200 頁），Private Bytes 活動取樣峰值 331.04 MiB、GC 後 136.55–146.03 MiB；長期穩定性與 Chrome 關閉相容性待驗收。 | `docs/ACCEPTANCE.md` |
 | 教材來源與版本模型 | 本機版完成；仍需更多瀏覽器格式測試。 | `docs/ARCHITECTURE.md` |
-| CI 穩定性 | 最新本機 Node 36 項、Python 工具 39 項及 freshness 19 項通過、1 項 POSIX 跳過；安裝、JS 語法及 diff 檢查通過。f64fcc9 遠端 CI／CodeQL 通過。 | `docs/ACCEPTANCE.md`、GitHub Actions |
+| CI 穩定性 | 最新本機 Node 36 項、Python 工具 42 項及 freshness 19 項通過、1 項 POSIX 跳過；安裝、JS 語法及 diff 檢查通過。f64fcc9 遠端 CI／CodeQL 通過。 | `docs/ACCEPTANCE.md`、GitHub Actions |
 
 **資料界線：** IndexedDB 僅提供邏輯隔離，尚無帳號級授權、加密或跨裝置同步。公開原始碼不代表授權公開部署；測試僅使用合成資料。
 
