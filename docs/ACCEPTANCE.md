@@ -218,3 +218,5 @@ RTX 3060（12 GiB）、CTranslate2 4.9.1、faster-whisper 1.2.1：首次 GPU 推
 2026-11-29：修正版 CPU 批次 3600 秒 WebM 真 Whisper 瀏覽器測試（`python -u tools/browser_real_transcription_smoke.py --batched --format webm --duration-seconds 3600`）PASS，session 68557、chunk 84eadd、exit 0。17759601 bytes、1444 段字幕、末段 3599.92 秒、11915 字元、wall 1403.55 秒；校對儲存、同一學習者跨科目與不同學習者同科目隔離、工作槽釋放通過。合成語音，未證明代表性辨識品質、播放相容性或修正版 M4A/MP4 長影音。
 
 2026-11-29：修正版 CPU 批次 3600 秒 M4A 真 Whisper 瀏覽器測試（`python -u tools/browser_real_transcription_smoke.py --batched --format m4a --duration-seconds 3600`）PASS，session 17161、chunk 4acee7、exit 0。104493653 bytes、1437 段字幕、末段 3599.92 秒、11839 字元、wall 1115.47 秒；校對儲存、同一學習者跨科目與不同學習者同科目隔離、工作槽釋放通過。合成語音；代表性品質、播放相容性與修正版 MP4 長影音仍待驗收。
+
+2026-11-29：修正版 CPU 批次 3600 秒 MP4 真 Whisper 瀏覽器測試（`python -u tools/browser_real_transcription_smoke.py --batched --format mp4 --duration-seconds 3600`）PASS，session 33541、chunk a91c21、exit 0。104636873 bytes、1437 段字幕、末段 3599.92 秒、11839 字元、wall 1005.36 秒；校對儲存、跨學習者及跨科目隔離通過。合成語音；代表性品質、跨硬體負載及播放相容性仍待驗收。
