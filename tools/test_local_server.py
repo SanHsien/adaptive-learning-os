@@ -333,6 +333,28 @@ class ServerTests(unittest.TestCase):
         self.assertTrue(cancel.is_set())
         self.assertTrue(process.terminated)
 
+    def test_server_close_retains_failed_active_worker(self):
+        from unittest.mock import Mock
+        isolated = LocalServer(('127.0.0.1', 0), Handler)
+        process = Mock()
+        cancel = threading.Event()
+        isolated.active = {'cancel': cancel, 'process': process}
+        with patch('local_server.stop_process_tree', side_effect=PermissionError), patch('builtins.print'):
+            isolated.server_close()
+        self.assertTrue(cancel.is_set())
+        self.assertTrue(isolated.recovery_required)
+        self.assertIs(isolated.recovery_process, process)
+        with patch('local_server.stop_process_tree') as stop:
+            isolated.server_close()
+        stop.assert_called_once_with(process)
+        process.communicate.assert_not_called()
+        isolated.active = None
+        with patch('local_server.stop_process_tree') as stop:
+            isolated.server_close()
+        stop.assert_called_once_with(process)
+        process.communicate.assert_called_once_with(timeout=10)
+        self.assertIsNone(isolated.recovery_process)
+
     def test_real_child_cancel_cleanup_and_next_job(self):
         """Exercise a real OS child, not a mock Whisper process."""
         started = threading.Event()

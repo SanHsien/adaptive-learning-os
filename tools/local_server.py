@@ -112,15 +112,17 @@ class LocalServer(ThreadingHTTPServer):
     def server_close(self):
         # Stop the child before closing the server; request threads own temp cleanup.
         with self.lock:
-            if self.recovery_process is not None:
+            job = self.active
+            # An active handler owns communicate(); never drain its pipes concurrently.
+            if self.recovery_process is not None and (
+                    job is None or job['process'] is not self.recovery_process):
                 try:
                     stop_process_tree(self.recovery_process)
                     self.recovery_process.communicate(timeout=10)
                 except (OSError, subprocess.TimeoutExpired):
-                    pass
+                    print('轉錄程序回收未確認，請檢查殘留程序及暫存資料。', file=sys.stderr)
                 else:
                     self.recovery_process = None
-            job = self.active
             if job is not None:
                 job['cancel'].set()
                 process = job['process']
@@ -128,7 +130,9 @@ class LocalServer(ThreadingHTTPServer):
                     try:
                         stop_process_tree(process)
                     except (OSError, subprocess.TimeoutExpired):
-                        pass  # Already exited or inaccessible; still close the listener.
+                        self.recovery_required = True
+                        self.recovery_process = process
+                        print('轉錄程序終止未確認，請檢查殘留程序及暫存資料。', file=sys.stderr)
         super().server_close()
 
 
