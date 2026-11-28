@@ -6,7 +6,7 @@ import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 
-from real_whisper_quality_matrix import PHRASES, edit_distance, equivalent, evaluate, register_audio, synthesize, parse_args, WordTimestampRunner
+from real_whisper_quality_matrix import PHRASES, HELDOUT_PHRASES, edit_distance, equivalent, evaluate, register_audio, synthesize, parse_args, WordTimestampRunner
 
 
 class QualityMatrixTests(unittest.TestCase):
@@ -83,3 +83,24 @@ class QualityMatrixTests(unittest.TestCase):
         segments[0].end += 2
         segments[1].end += 2
         self.assertFalse(evaluate(segments, intervals, 0.15)['equivalent_passed'])
+
+    def test_heldout_fixture_requires_correct_equations_terms_and_alignment(self):
+        self.assertFalse(parse_args([]).heldout)
+        self.assertTrue(parse_args(['--heldout']).heldout)
+        intervals = [(i * 5, i * 5 + 2) for i in range(len(HELDOUT_PHRASES))]
+        segments = [SimpleNamespace(start=start, end=end, text=phrase)
+                    for phrase, (start, end) in zip(HELDOUT_PHRASES, intervals)]
+        result = evaluate(segments, intervals, 0.15, heldout=True)
+        self.assertEqual(result['cer'], 0)
+        self.assertTrue(result['equivalent_passed'])
+        segments[0].text = '四加五等於八。七減三等於四。'
+        self.assertFalse(evaluate(segments, intervals, 0.15, heldout=True)['equivalent_passed'])
+        segments[0].text = HELDOUT_PHRASES[0]
+        segments[2].text = segments[2].text.replace('磁場', '市場')
+        self.assertFalse(evaluate(segments, intervals, 0.15, heldout=True)['equivalent_passed'])
+        segments[2].text = HELDOUT_PHRASES[2]
+        segments[0].end += 2
+        segments[1].end += 2
+        self.assertFalse(evaluate(segments, intervals, 0.15, heldout=True)['equivalent_passed'])
+        with self.assertRaisesRegex(ValueError, 'one interval'):
+            evaluate(segments, intervals[:-1], 0.15, heldout=True)

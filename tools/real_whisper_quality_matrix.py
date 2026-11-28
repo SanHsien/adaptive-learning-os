@@ -20,6 +20,21 @@ PHRASES = (
     '地球繞著太陽公轉。',
     '請先閱讀題目，再寫下你的答案。',
 )
+HELDOUT_PHRASES = (
+    '四加五等於九。七減三等於四。',
+    '蒸發會使液態水變成水蒸氣。',
+    '電流通過導體會產生磁場。',
+    '分母相同的分數可以直接相加分子。',
+    '月球的引力會影響海洋潮汐。',
+    '請比較兩種方法的優點與缺點。',
+)
+HELDOUT_TERMS = ('蒸發', '磁場', '分母', '潮汐')
+HELDOUT_MAP = str.maketrans({
+    '九': '9', '發': '发', '會': '会', '態': '态', '變': '变',
+    '氣': '气', '電': '电', '過': '过', '體': '体', '產': '产',
+    '場': '场', '數': '数', '響': '响', '優': '优', '點': '点',
+    '與': '与', '種': '种', '較': '较',
+})
 CONDITIONS = (
     ('clean', 'Microsoft Hanhan Desktop', 0, None, 0.15),
     ('fast', 'Microsoft Hanhan Desktop', 3, None, 0.15),
@@ -75,13 +90,13 @@ def winrt_script(path, voice, phrase):
     )
 
 
-def synthesize(folder, voice, rate, snr, engine='sapi'):
+def synthesize(folder, voice, rate, snr, engine='sapi', phrases=PHRASES):
     import numpy as np
 
     rng = np.random.default_rng(20261129)
     pieces, intervals = [], []
     cursor = 0
-    for index, phrase in enumerate(PHRASES):
+    for index, phrase in enumerate(phrases):
         path = folder / f'{index}.wav'
         script = (
             "$ErrorActionPreference = 'Stop'; "
@@ -112,25 +127,36 @@ def synthesize(folder, voice, rate, snr, engine='sapi'):
     return np.concatenate(pieces), intervals
 
 
-def evaluate(segments, intervals, cer_limit):
-    reference = canonical(''.join(PHRASES))
-    hypothesis = canonical(''.join(s.text for s in segments))
+def evaluate(segments, intervals, cer_limit, *, heldout=False):
+    phrases = HELDOUT_PHRASES if heldout else PHRASES
+    terms = HELDOUT_TERMS if heldout else ('攝氏', '內角和', '光合作用', '公轉')
+    equations = ('4+5=9', '7-3=4') if heldout else ('2+3=5', '7-4=3')
+    def normalize_fixture(text):
+        return canonical(text.translate(HELDOUT_MAP)) if heldout else canonical(text)
+
+    def equivalent_fixture(text):
+        return normalize_fixture(text) if heldout else equivalent(text)
+
+    if len(intervals) != len(phrases):
+        raise ValueError('Expected one interval per reference phrase')
+    reference = normalize_fixture(''.join(phrases))
+    hypothesis = normalize_fixture(''.join(s.text for s in segments))
     cer = edit_distance(reference, hypothesis) / len(reference)
     aligned = 0
     equivalent_aligned = 0
     phrase_coverage = 0
-    equivalent_reference = equivalent(''.join(PHRASES))
-    equivalent_hypothesis = equivalent(''.join(s.text for s in segments))
+    equivalent_reference = equivalent_fixture(''.join(phrases))
+    equivalent_hypothesis = equivalent_fixture(''.join(s.text for s in segments))
     equivalent_cer = edit_distance(equivalent_reference, equivalent_hypothesis) / len(equivalent_reference)
-    for phrase, (start, end) in zip(PHRASES, intervals):
+    for phrase, (start, end) in zip(phrases, intervals):
         nearby = ''.join(s.text for s in segments
                          if s.start >= max(0, start - 1) and s.end <= end + 1)
-        aligned += canonical(phrase) in canonical(nearby)
-        equivalent_aligned += equivalent(phrase) in equivalent(nearby)
-        phrase_coverage += equivalent(phrase) in equivalent_hypothesis
-    arithmetic = '2+3=5' in hypothesis and '7-4=3' in hypothesis
-    term_hits = {term: equivalent(term) in equivalent_hypothesis
-                 for term in ('攝氏', '內角和', '光合作用', '公轉')}
+        aligned += normalize_fixture(phrase) in normalize_fixture(nearby)
+        equivalent_aligned += equivalent_fixture(phrase) in equivalent_fixture(nearby)
+        phrase_coverage += equivalent_fixture(phrase) in equivalent_hypothesis
+    arithmetic = all(equation in hypothesis for equation in equations)
+    term_hits = {term: equivalent_fixture(term) in equivalent_hypothesis
+                 for term in terms}
     return {'cer': round(cer, 4), 'cer_limit': cer_limit,
             'arithmetic_correct': arithmetic, 'aligned': aligned,
             'equivalent_cer': round(equivalent_cer, 4),
@@ -140,7 +166,7 @@ def evaluate(segments, intervals, cer_limit):
                                       and equivalent_aligned >= 5 and all(term_hits.values())),
             'intervals': intervals,
             'segments': [[s.start, s.end, s.text] for s in segments],
-            'total_phrases': len(PHRASES), 'reference': reference,
+            'total_phrases': len(phrases), 'reference': reference,
             'hypothesis': hypothesis,
             'passed': bool(cer <= cer_limit and arithmetic and aligned >= 5)}
 
@@ -161,6 +187,7 @@ def parse_args(argv=None):
     parser.add_argument('--standard-word-timestamps', action='store_true')
     parser.add_argument('--winrt-voices', action='store_true',
                         help='Compare three independent zh-TW WinRT voices at default rate')
+    parser.add_argument('--heldout', action='store_true', help='Use independent educational phrases')
     return parser.parse_args(argv)
 
 
@@ -190,17 +217,19 @@ def main(argv=None):
             conditions = tuple((voice, f'Microsoft {voice}', 0, None, 0.15)
                                for voice in ('Hanhan', 'Yating', 'Zhiwei'))
         for name, voice, rate, snr, cer_limit in conditions:
-            audio, intervals = synthesize(Path(temp), voice, rate, snr, engine=engine)
+            audio, intervals = synthesize(Path(temp), voice, rate, snr, engine=engine,
+                                          phrases=HELDOUT_PHRASES if args.heldout else PHRASES)
             digest = register_audio(audio, name, seen_audio)
             for mode in ('standard', 'batch'):
                 runner = BatchedInferencePipeline(model=model) if mode == 'batch' else standard
                 started = time.monotonic()
                 segments = list(transcribe_segments(runner, audio, 'zh', batched=mode == 'batch'))
                 render_srt(segments)
-                result = evaluate(segments, intervals, cer_limit)
+                result = evaluate(segments, intervals, cer_limit, heldout=args.heldout)
                 outcomes.append(result['passed'])
                 equivalent_outcomes.append(result['equivalent_passed'])
-                print(json.dumps({'condition': name, 'voice': voice, 'rate': rate,
+                print(json.dumps({'fixture': 'heldout' if args.heldout else 'baseline',
+                                  'condition': name, 'voice': voice, 'rate': rate,
                                   'snr_db': snr, 'engine': engine, 'mode': mode, 'audio_sha256': digest,
                                   'model': args.model, 'device': args.device,
                                   'compute_type': args.compute_type,
