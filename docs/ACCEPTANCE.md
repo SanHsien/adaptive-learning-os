@@ -214,3 +214,5 @@ RTX 3060（12 GiB）、CTranslate2 4.9.1、faster-whisper 1.2.1：首次 GPU 推
 
 
 2026-11-28：修正版 CPU 批次使用明確 VAD 區段、1000 ms 最短靜音、30 秒切片、200 ms padding 與 word timestamps。首次一小時回歸因零長度字幕失敗（9f029b，exit 1）；診斷定位第 14 個 120 秒視窗，前段 27.88 秒、零長度段 28.62 秒（6801be）。保留文字並將前段延伸至模型回傳時間點後，3600 秒正式 worker PASS（3892da，exit 0）：1437 段、末段 3599.92 秒、wall 1024.15 秒、程序樹 CPU 3379.83 秒、Working Set 991.7 MiB、最多 2 程序、3426 次取樣。短中文品質測試（7adcc7，同程序 exit 0）：標準與批次均正規化文字完全相符、算式正確、4/4 語句涵蓋；時間對齊 2/4 與 4/4，耗時 7.88 與 13.35 秒。僅為合成語音，批次仍 opt-in；修正版瀏覽器長影音、代表性品質與跨硬體待驗收。完整回歸（37f52f，exit 0）：Node 36/36、Python 工具 39 通過及 1 POSIX 跳過、freshness 19/19、npm ci 42 套件且 0 已知漏洞（Tesseract postinstall 警告）、JS 語法與 diff 檢查成功。
+
+2026-11-29：修正版 CPU 批次 3600 秒 WebM 真 Whisper 瀏覽器測試（`python -u tools/browser_real_transcription_smoke.py --batched --format webm --duration-seconds 3600`）PASS，session 68557、chunk 84eadd、exit 0。17759601 bytes、1444 段字幕、末段 3599.92 秒、11915 字元、wall 1403.55 秒；校對儲存、同一學習者跨科目與不同學習者同科目隔離、工作槽釋放通過。合成語音，未證明代表性辨識品質、播放相容性或修正版 M4A/MP4 長影音。

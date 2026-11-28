@@ -101,6 +101,12 @@ def run(*, batched=False, duration=30, media_format='wav'):
                         page.locator('#material').fill('已校對：二加三等於五')
                         page.locator('#materialForm button').click()
                         page.get_by_text('這個科目的教材已儲存', exact=False).wait_for()
+                        page.locator('#subjectName').fill('自然')
+                        page.locator('#addSubject button').click()
+                        page.locator('#subject').select_option(label='自然')
+                        page.wait_for_function("() => document.querySelector('#material').value === ''")
+                        page.locator('#subject').select_option(label='數學')
+                        page.wait_for_function("() => document.querySelector('#material').value === '已校對：二加三等於五'")
                         page.locator('#learnerName').fill('合成乙')
                         page.locator('#addLearner button').click()
                         page.locator('#learner').select_option(label='合成乙')
@@ -113,7 +119,7 @@ def run(*, batched=False, duration=30, media_format='wav'):
                         page.wait_for_function("() => document.querySelector('#material').value === '已校對：二加三等於五'")
                         assert not errors, errors
                         assert server.active is None, 'transcription task not released'
-                        print('PASS: real Whisper browser flow, corrected material, learner isolation', flush=True)
+                        print('PASS: real Whisper browser flow, corrected material, learner and subject isolation', flush=True)
                         print(json.dumps({'format': media_format, 'source_bytes': audio.stat().st_size, 'recognized_characters': len(recognized), 'wall_seconds': round(time.monotonic() - started, 2)}), flush=True)
                     finally:
                         browser.close()
