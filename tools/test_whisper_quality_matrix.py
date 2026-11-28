@@ -8,8 +8,17 @@ from types import SimpleNamespace
 
 from real_whisper_quality_matrix import PHRASES, HELDOUT_PHRASES, edit_distance, equivalent, evaluate, register_audio, synthesize, parse_args, WordTimestampRunner
 
+from real_whisper_quality_smoke import equations_correct
+
 
 class QualityMatrixTests(unittest.TestCase):
+    def test_equation_boundaries(self):
+        expected = ('4+5=9', '7-3=4')
+        self.assertTrue(equations_correct('4 + 5 = 9. 7 - 3 = 4.', expected))
+        for wrong in ('4+5=90', '14+5=9', '4+5=9.5', '4+5=9+1'):
+            with self.subTest(wrong=wrong):
+                self.assertFalse(equations_correct(wrong + '. 7-3=4.', expected))
+
     def test_matrix_configuration_defaults_and_overrides(self):
         defaults = parse_args([])
         self.assertEqual((defaults.model, defaults.device, defaults.compute_type),

@@ -8,7 +8,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from real_whisper_quality_smoke import normalize
+from real_whisper_quality_smoke import equations_correct, normalize
 from transcribe_local import SAMPLE_RATE, decode_bounded, render_srt, transcribe_segments
 
 # Fixed before inference: assess arithmetic, science and classroom language.
@@ -154,7 +154,10 @@ def evaluate(segments, intervals, cer_limit, *, heldout=False):
         aligned += normalize_fixture(phrase) in normalize_fixture(nearby)
         equivalent_aligned += equivalent_fixture(phrase) in equivalent_fixture(nearby)
         phrase_coverage += equivalent_fixture(phrase) in equivalent_hypothesis
-    arithmetic = all(equation in hypothesis for equation in equations)
+    arithmetic_text = ''.join(s.text for s in segments)
+    if heldout:
+        arithmetic_text = arithmetic_text.translate(HELDOUT_MAP)
+    arithmetic = equations_correct(arithmetic_text, equations)
     term_hits = {term: equivalent_fixture(term) in equivalent_hypothesis
                  for term in terms}
     return {'cer': round(cer, 4), 'cer_limit': cer_limit,

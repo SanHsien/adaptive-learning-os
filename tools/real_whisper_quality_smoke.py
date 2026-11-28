@@ -1,5 +1,6 @@
 """Compare real CPU Whisper modes on synthetic educational speech."""
 import json
+import re
 import subprocess
 import tempfile
 import time
@@ -12,14 +13,22 @@ PHRASES = ('二加三等於五。七減四等於三。', '植物利用陽光進�
            '地球繞著太陽公轉。', '請先閱讀題目，再寫下你的答案。')
 
 
-def normalize(text):
+def normalize(text, *, preserve_boundaries=False):
     text = unicodedata.normalize('NFKC', text).translate(str.maketrans({
         '二': '2', '三': '3', '四': '4', '五': '5', '七': '7',
         '加': '+', '減': '-', '减': '-', '於': '于', '陽': '阳',
         '進': '进', '繞': '绕', '著': '着', '轉': '转',
         '請': '请', '閱': '阅', '讀': '读', '題': '题', '寫': '写',
     })).replace('等于', '=')
+    if preserve_boundaries:
+        return re.sub(r'\s*([+=-])\s*', r'\1', text)
     return ''.join(c for c in text if c.isalnum() or c in '+-=')
+
+
+def equations_correct(text, equations):
+    normalized = normalize(text, preserve_boundaries=True)
+    matches = re.findall(r'(?<![\d+\-=])\d+[+\-]\d+=\d+(?![\d+\-=]|\.\d)', normalized)
+    return matches == list(equations)
 
 
 def measure(segments, intervals):
@@ -33,7 +42,7 @@ def measure(segments, intervals):
         aligned.append(normalize(phrase) in normalize(nearby))
     return {
         'exact_normalized_match': transcript == expected,
-        'arithmetic_correct': '2+3=5' in transcript and '7-4=3' in transcript,
+        'arithmetic_correct': equations_correct(''.join(s.text for s in segments), ('2+3=5', '7-4=3')),
         'phrase_coverage': sum(coverage),
         'aligned_phrases': sum(aligned),
         'total_phrases': len(PHRASES),
