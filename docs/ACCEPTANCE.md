@@ -224,3 +224,5 @@ RTX 3060（12 GiB）、CTranslate2 4.9.1、faster-whisper 1.2.1：首次 GPU 推
 2026-11-29：修正版 CPU 批次 3600 秒 M4A 真 Whisper 瀏覽器測試（`python -u tools/browser_real_transcription_smoke.py --batched --format m4a --duration-seconds 3600`）PASS，session 17161、chunk 4acee7、exit 0。104493653 bytes、1437 段字幕、末段 3599.92 秒、11839 字元、wall 1115.47 秒；校對儲存、同一學習者跨科目與不同學習者同科目隔離、工作槽釋放通過。合成語音；代表性品質、播放相容性與修正版 MP4 長影音仍待驗收。
 
 2026-11-29：修正版 CPU 批次 3600 秒 MP4 真 Whisper 瀏覽器測試（`python -u tools/browser_real_transcription_smoke.py --batched --format mp4 --duration-seconds 3600`）PASS，session 33541、chunk a91c21、exit 0。104636873 bytes、1437 段字幕、末段 3599.92 秒、11839 字元、wall 1005.36 秒；校對儲存、跨學習者及跨科目隔離通過。合成語音；代表性品質、跨硬體負載及播放相容性仍待驗收。
+
+2026-11-29：新增合成教材品質矩陣，執行 `.venv/Scripts/python.exe -u tools/real_whisper_quality_matrix.py`（session 60677，chunks 3cb1f5、c01a2d、bce2c3，exit 1）。Windows Hanhan Desktop 單一聲線，6 句、3 秒間隔，CPU small INT8、4 threads，正常語速／快速／慢速加 15 dB 白噪音，各比較標準及批次。原始正規化 CER 分別為 9.38/10.94%、10.94/10.94%、12.50/12.50%；算式均正確，完整語句與時間對齊（±1 秒）分別為 2/4、1/4、4/4 句（每組共 6 句）。預設 CER 門檻 15/15/25%、對齊至少 5/6，六組均未達聯合門檻。原評分將「一百八十」與「180」、「零」與「0」視為不同，且整句命中同時受詞彙與時間碼影響；這些限制須獨立量測。實際術語錯誤仍包括攝氏誤辨為設施／涉室，以及內角和漏字或誤辨。未完成代表性品質驗收，不據此改預設。

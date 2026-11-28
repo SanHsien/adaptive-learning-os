@@ -1,0 +1,120 @@
+"""Compare Whisper modes across controlled synthetic educational speech conditions."""
+import base64
+import json
+import subprocess
+import tempfile
+import time
+from pathlib import Path
+
+import numpy as np
+from faster_whisper import BatchedInferencePipeline, WhisperModel
+
+from real_whisper_quality_smoke import normalize
+from transcribe_local import SAMPLE_RATE, decode_bounded, render_srt, transcribe_segments
+
+# Fixed before inference: assess arithmetic, science and classroom language.
+PHRASES = (
+    '二加三等於五。七減四等於三。',
+    '植物利用陽光進行光合作用。',
+    '水在攝氏零度結冰。',
+    '三角形的內角和是一百八十度。',
+    '地球繞著太陽公轉。',
+    '請先閱讀題目，再寫下你的答案。',
+)
+CONDITIONS = (
+    ('clean', 'Microsoft Hanhan Desktop', 0, None, 0.15),
+    ('fast', 'Microsoft Hanhan Desktop', 3, None, 0.15),
+    ('noise', 'Microsoft Hanhan Desktop', -2, 15, 0.25),
+)
+SCRIPT_MAP = str.maketrans({'攝': '摄', '內': '内', '結': '结'})
+
+
+def canonical(text):
+    return normalize(text.translate(SCRIPT_MAP))
+
+
+def edit_distance(reference, hypothesis):
+    previous = list(range(len(hypothesis) + 1))
+    for i, left in enumerate(reference, 1):
+        current = [i]
+        for j, right in enumerate(hypothesis, 1):
+            current.append(min(current[-1] + 1, previous[j] + 1,
+                               previous[j - 1] + (left != right)))
+        previous = current
+    return previous[-1]
+
+
+def quote_ps(value):
+    return "'" + str(value).replace("'", "''") + "'"
+
+
+def synthesize(folder, voice, rate, snr):
+    rng = np.random.default_rng(20261129)
+    pieces, intervals = [], []
+    cursor = 0
+    for index, phrase in enumerate(PHRASES):
+        path = folder / f'{index}.wav'
+        script = (
+            'Add-Type -AssemblyName System.Speech; '
+            '$v = New-Object System.Speech.Synthesis.SpeechSynthesizer; '
+            f'$v.SelectVoice({quote_ps(voice)}); $v.Rate={rate}; '
+            f'$v.SetOutputToWaveFile({quote_ps(path)}); '
+            f'$v.Speak({quote_ps(phrase)}); $v.Dispose()'
+        )
+        encoded = base64.b64encode(script.encode('utf-16-le')).decode('ascii')
+        subprocess.run(['powershell', '-NoProfile', '-EncodedCommand', encoded],
+                       check=True, capture_output=True, timeout=40)
+        speech = decode_bounded(path)
+        if snr is not None:
+            noise = rng.standard_normal(len(speech)).astype(np.float32)
+            scale = np.sqrt(np.mean(speech ** 2) / np.mean(noise ** 2))
+            speech = np.clip(speech + noise * scale * 10 ** (-snr / 20), -1, 1)
+        intervals.append((cursor / SAMPLE_RATE, (cursor + len(speech)) / SAMPLE_RATE))
+        gap = np.zeros(3 * SAMPLE_RATE, dtype=np.float32)
+        pieces.extend((speech, gap))
+        cursor += len(speech) + len(gap)
+    return np.concatenate(pieces), intervals
+
+
+def evaluate(segments, intervals, cer_limit):
+    reference = canonical(''.join(PHRASES))
+    hypothesis = canonical(''.join(s.text for s in segments))
+    cer = edit_distance(reference, hypothesis) / len(reference)
+    aligned = 0
+    for phrase, (start, end) in zip(PHRASES, intervals):
+        nearby = ''.join(s.text for s in segments
+                         if s.start >= max(0, start - 1) and s.end <= end + 1)
+        aligned += canonical(phrase) in canonical(nearby)
+    arithmetic = '2+3=5' in hypothesis and '7-4=3' in hypothesis
+    return {'cer': round(cer, 4), 'cer_limit': cer_limit,
+            'arithmetic_correct': arithmetic, 'aligned': aligned,
+            'total_phrases': len(PHRASES), 'reference': reference,
+            'hypothesis': hypothesis,
+            'passed': bool(cer <= cer_limit and arithmetic and aligned >= 5)}
+
+
+def main():
+    model = WhisperModel('small', device='cpu', compute_type='int8',
+                         cpu_threads=4, local_files_only=True)
+    outcomes = []
+    with tempfile.TemporaryDirectory(prefix='adaptive-quality-matrix-') as temp:
+        for name, voice, rate, snr, cer_limit in CONDITIONS:
+            audio, intervals = synthesize(Path(temp), voice, rate, snr)
+            for mode in ('standard', 'batch'):
+                runner = BatchedInferencePipeline(model=model) if mode == 'batch' else model
+                started = time.monotonic()
+                segments = list(transcribe_segments(runner, audio, 'zh', batched=mode == 'batch'))
+                render_srt(segments)
+                result = evaluate(segments, intervals, cer_limit)
+                outcomes.append(result['passed'])
+                print(json.dumps({'condition': name, 'voice': voice, 'rate': rate,
+                                  'snr_db': snr, 'mode': mode,
+                                  'duration': len(audio) / SAMPLE_RATE,
+                                  'seconds': round(time.monotonic() - started, 2),
+                                  **result}, ensure_ascii=True), flush=True)
+    print(f'Quality gates: {sum(outcomes)}/{len(outcomes)}', flush=True)
+    return 0 if all(outcomes) else 1
+
+
+if __name__ == '__main__':
+    raise SystemExit(main())
