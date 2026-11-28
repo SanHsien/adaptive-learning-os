@@ -1,10 +1,33 @@
 import unittest
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
 from types import SimpleNamespace
 
-from real_whisper_quality_matrix import PHRASES, edit_distance, equivalent, evaluate
+from real_whisper_quality_matrix import PHRASES, edit_distance, equivalent, evaluate, register_audio, synthesize
 
 
 class QualityMatrixTests(unittest.TestCase):
+    def test_duplicate_audio_is_rejected(self):
+        seen = {}
+        audio = SimpleNamespace(tobytes=lambda: b'first fixture')
+        digest = register_audio(audio, 'first', seen)
+        self.assertEqual(seen[digest], 'first')
+        with self.assertRaisesRegex(ValueError, 'Duplicate audio: second and first'):
+            register_audio(audio, 'second', seen)
+        distinct = SimpleNamespace(tobytes=lambda: b'different fixture')
+        self.assertNotEqual(register_audio(distinct, 'third', seen), digest)
+
+    @unittest.skipUnless(sys.platform == 'win32' and shutil.which('powershell'),
+                         'requires Windows PowerShell speech engine')
+    def test_unavailable_voice_stops_before_audio_is_written(self):
+        with tempfile.TemporaryDirectory() as folder:
+            with self.assertRaises(subprocess.CalledProcessError):
+                synthesize(Path(folder), 'AdaptiveLearningMissingVoice-20261129', 0, None)
+            self.assertEqual(list(Path(folder).iterdir()), [])
+
     def test_numeric_equivalence_preserves_wrong_values_and_terms(self):
         self.assertEqual(equivalent('攝氏零度'), equivalent('摄氏0度'))
         self.assertEqual(equivalent('一百八十度'), equivalent('180度'))

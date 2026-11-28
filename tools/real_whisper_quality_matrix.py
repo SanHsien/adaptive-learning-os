@@ -1,5 +1,6 @@
 """Compare Whisper modes across controlled synthetic educational speech conditions."""
 import base64
+import hashlib
 import json
 import subprocess
 import tempfile
@@ -59,9 +60,12 @@ def synthesize(folder, voice, rate, snr):
     for index, phrase in enumerate(PHRASES):
         path = folder / f'{index}.wav'
         script = (
+            "$ErrorActionPreference = 'Stop'; "
             'Add-Type -AssemblyName System.Speech; '
             '$v = New-Object System.Speech.Synthesis.SpeechSynthesizer; '
-            f'$v.SelectVoice({quote_ps(voice)}); $v.Rate={rate}; '
+            f'$v.SelectVoice({quote_ps(voice)}); '
+            f'if ($v.Voice.Name -cne {quote_ps(voice)}) {{ throw "Unexpected voice" }}; '
+            f'$v.Rate={rate}; '
             f'$v.SetOutputToWaveFile({quote_ps(path)}); '
             f'$v.Speak({quote_ps(phrase)}); $v.Dispose()'
         )
@@ -113,15 +117,26 @@ def evaluate(segments, intervals, cer_limit):
             'passed': bool(cer <= cer_limit and arithmetic and aligned >= 5)}
 
 
+def register_audio(audio, condition, seen):
+    digest = hashlib.sha256(audio.tobytes()).hexdigest()
+    if digest in seen:
+        raise ValueError(f'Duplicate audio: {condition} and {seen[digest]}')
+    seen[digest] = condition
+    return digest
+
+
 def main():
     from faster_whisper import BatchedInferencePipeline, WhisperModel
 
     model = WhisperModel('small', device='cpu', compute_type='int8',
                          cpu_threads=4, local_files_only=True)
     outcomes = []
+    equivalent_outcomes = []
+    seen_audio = {}
     with tempfile.TemporaryDirectory(prefix='adaptive-quality-matrix-') as temp:
         for name, voice, rate, snr, cer_limit in CONDITIONS:
             audio, intervals = synthesize(Path(temp), voice, rate, snr)
+            digest = register_audio(audio, name, seen_audio)
             for mode in ('standard', 'batch'):
                 runner = BatchedInferencePipeline(model=model) if mode == 'batch' else model
                 started = time.monotonic()
@@ -129,13 +144,15 @@ def main():
                 render_srt(segments)
                 result = evaluate(segments, intervals, cer_limit)
                 outcomes.append(result['passed'])
+                equivalent_outcomes.append(result['equivalent_passed'])
                 print(json.dumps({'condition': name, 'voice': voice, 'rate': rate,
-                                  'snr_db': snr, 'mode': mode,
+                                  'snr_db': snr, 'mode': mode, 'audio_sha256': digest,
                                   'duration': len(audio) / SAMPLE_RATE,
                                   'seconds': round(time.monotonic() - started, 2),
                                   **result}, ensure_ascii=True), flush=True)
     print(f'Quality gates: {sum(outcomes)}/{len(outcomes)}', flush=True)
-    return 0 if all(outcomes) else 1
+    print(f'Equivalent quality gates: {sum(equivalent_outcomes)}/{len(equivalent_outcomes)}', flush=True)
+    return 0 if all(outcomes) and all(equivalent_outcomes) else 1
 
 
 if __name__ == '__main__':
