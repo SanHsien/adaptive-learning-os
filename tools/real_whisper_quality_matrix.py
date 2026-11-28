@@ -52,7 +52,30 @@ def quote_ps(value):
     return "'" + str(value).replace("'", "''") + "'"
 
 
-def synthesize(folder, voice, rate, snr):
+def winrt_script(path, voice, phrase):
+    return (
+        "$ErrorActionPreference = 'Stop'; "
+        "Add-Type -AssemblyName System.Runtime.WindowsRuntime; "
+        "$null = [Windows.Media.SpeechSynthesis.SpeechSynthesizer,Windows.Media.SpeechSynthesis,ContentType=WindowsRuntime]; "
+        "$streamType = [Windows.Media.SpeechSynthesis.SpeechSynthesisStream,Windows.Media.SpeechSynthesis,ContentType=WindowsRuntime]; "
+        "$asTask = [System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { "
+        "$_.Name -eq 'AsTask' -and $_.IsGenericMethod -and $_.GetParameters().Count -eq 1 "
+        "} | Select-Object -First 1; "
+        "$v = New-Object Windows.Media.SpeechSynthesis.SpeechSynthesizer; "
+        f"$voices = @([Windows.Media.SpeechSynthesis.SpeechSynthesizer]::AllVoices | Where-Object {{ $_.DisplayName -ceq {quote_ps(voice)} -and $_.Language -eq 'zh-TW' }}); "
+        "if ($voices.Count -ne 1) { throw 'Expected one matching zh-TW voice' }; "
+        "$v.Voice = $voices[0]; "
+        "if ($v.Voice.Id -cne $voices[0].Id) { throw 'Unexpected voice' }; "
+        f"$op = $v.SynthesizeTextToStreamAsync({quote_ps(phrase)}); "
+        "$task = $asTask.MakeGenericMethod($streamType).Invoke($null,@($op)); "
+        "$task.Wait(); "
+        "$stream = [System.IO.WindowsRuntimeStreamExtensions]::AsStreamForRead($task.Result); "
+        f"$file = [IO.File]::Create({quote_ps(path)}); "
+        "try { $stream.CopyTo($file) } finally { $file.Dispose(); $stream.Dispose(); $v.Dispose() }"
+    )
+
+
+def synthesize(folder, voice, rate, snr, engine='sapi'):
     import numpy as np
 
     rng = np.random.default_rng(20261129)
@@ -70,6 +93,10 @@ def synthesize(folder, voice, rate, snr):
             f'$v.SetOutputToWaveFile({quote_ps(path)}); '
             f'$v.Speak({quote_ps(phrase)}); $v.Dispose()'
         )
+        if engine == 'winrt':
+            if rate != 0:
+                raise ValueError('WinRT fixtures currently require default speech rate')
+            script = winrt_script(path, voice, phrase)
         encoded = base64.b64encode(script.encode('utf-16-le')).decode('ascii')
         subprocess.run(['powershell', '-NoProfile', '-EncodedCommand', encoded],
                        check=True, capture_output=True, timeout=40)
@@ -132,6 +159,8 @@ def parse_args(argv=None):
     parser.add_argument('--device', choices=('cpu', 'cuda'), default='cpu')
     parser.add_argument('--compute-type', default='int8')
     parser.add_argument('--standard-word-timestamps', action='store_true')
+    parser.add_argument('--winrt-voices', action='store_true',
+                        help='Compare three independent zh-TW WinRT voices at default rate')
     return parser.parse_args(argv)
 
 
@@ -154,8 +183,14 @@ def main(argv=None):
     equivalent_outcomes = []
     seen_audio = {}
     with tempfile.TemporaryDirectory(prefix='adaptive-quality-matrix-') as temp:
-        for name, voice, rate, snr, cer_limit in CONDITIONS:
-            audio, intervals = synthesize(Path(temp), voice, rate, snr)
+        conditions = CONDITIONS
+        engine = 'sapi'
+        if args.winrt_voices:
+            engine = 'winrt'
+            conditions = tuple((voice, f'Microsoft {voice}', 0, None, 0.15)
+                               for voice in ('Hanhan', 'Yating', 'Zhiwei'))
+        for name, voice, rate, snr, cer_limit in conditions:
+            audio, intervals = synthesize(Path(temp), voice, rate, snr, engine=engine)
             digest = register_audio(audio, name, seen_audio)
             for mode in ('standard', 'batch'):
                 runner = BatchedInferencePipeline(model=model) if mode == 'batch' else standard
@@ -166,7 +201,7 @@ def main(argv=None):
                 outcomes.append(result['passed'])
                 equivalent_outcomes.append(result['equivalent_passed'])
                 print(json.dumps({'condition': name, 'voice': voice, 'rate': rate,
-                                  'snr_db': snr, 'mode': mode, 'audio_sha256': digest,
+                                  'snr_db': snr, 'engine': engine, 'mode': mode, 'audio_sha256': digest,
                                   'model': args.model, 'device': args.device,
                                   'compute_type': args.compute_type,
                                   'word_timestamps': mode == 'batch' or args.standard_word_timestamps,

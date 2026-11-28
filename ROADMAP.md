@@ -23,9 +23,9 @@
 | 影音完整性與資源治理 | 五種格式已加入截斷檢查；無可信總長度的截斷仍可能漏判。POSIX 整組 CPU／記憶體限制、程序群組逃逸、宿主異常退出及實際 OS 終止失敗清理仍待驗收；受控失敗後關閉重試已有真子程序回歸，並避免與活動請求並行回收。 | `SECURITY.md`、`docs/ACCEPTANCE.md` |
 | OCR 與瀏覽器穩定性 | 跨科及跨學習者取消已驗證；修正終止後辨識 Promise 懸置，Chromium E2E 正常退出；1000 輪真 OCR（2000 個 Worker 全數銷毀）通過；瀏覽器 Private Bytes 112.55→225.00 MiB，程序別及控制組診斷顯示增量主要位於 renderer，Tesseract 初始化／終止已有顯著增量，長期穩定性待證、大型掃描 20 頁成功及 21 頁拒絕通過；主動釋放 Canvas 與 PDF 頁面資源後，20 頁大型掃描連續 10 輪成功（200 頁），Private Bytes 活動取樣峰值 331.04 MiB、GC 後 136.55–146.03 MiB；長期穩定性與 Chrome 關閉相容性待驗收。 | `docs/ACCEPTANCE.md` |
 | 教材來源與版本模型 | 本機版完成；仍需更多瀏覽器格式測試。 | `docs/ARCHITECTURE.md` |
-| CI 穩定性 | 最新本機 Node 36 項、Python 工具 49 項及 freshness 19 項通過、1 項 POSIX 跳過；安裝、JS 語法及 diff 檢查通過。遠端 CI／CodeQL 待本次推送後確認。 | `docs/ACCEPTANCE.md`、GitHub Actions |
+| CI 穩定性 | 最新本機 Node 36 項、Python 工具 51 項及 freshness 19 項通過、1 項 POSIX 跳過；安裝、JS 語法及 diff 檢查通過。遠端 CI／CodeQL 待本次推送後確認。 | `docs/ACCEPTANCE.md`、GitHub Actions |
 
-多聲線評測已修正語音選取失敗時靜默回退及重複音訊問題；WinRT 三個獨立中文聲線已完成兩句探查，代表性品質仍待驗收。
+多聲線評測已修正語音選取失敗時靜默回退及重複音訊問題；WinRT 三聲線六組品質矩陣原始門檻 3/6、等價門檻 0/6；獨立語句與代表性品質仍待驗收。
 
 **資料界線：** IndexedDB 僅提供邏輯隔離，尚無帳號級授權、加密或跨裝置同步。公開原始碼不代表授權公開部署；測試僅使用合成資料。
 

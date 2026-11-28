@@ -15,6 +15,8 @@ class QualityMatrixTests(unittest.TestCase):
         self.assertEqual((defaults.model, defaults.device, defaults.compute_type),
                          ('small', 'cpu', 'int8'))
         self.assertFalse(defaults.standard_word_timestamps)
+        self.assertFalse(defaults.winrt_voices)
+        self.assertTrue(parse_args(["--winrt-voices"]).winrt_voices)
         args = parse_args(['--model', 'medium', '--device', 'cuda',
                            '--compute-type', 'int8_float16', '--standard-word-timestamps'])
         self.assertEqual((args.model, args.device, args.compute_type),
@@ -42,6 +44,21 @@ class QualityMatrixTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             with self.assertRaises(subprocess.CalledProcessError):
                 synthesize(Path(folder), 'AdaptiveLearningMissingVoice-20261129', 0, None)
+            self.assertEqual(list(Path(folder).iterdir()), [])
+
+    @unittest.skipUnless(sys.platform == 'win32' and shutil.which('powershell'),
+                         'requires Windows PowerShell speech engine')
+    def test_unavailable_winrt_voice_stops_before_audio_is_written(self):
+        with tempfile.TemporaryDirectory() as folder:
+            with self.assertRaises(subprocess.CalledProcessError):
+                synthesize(Path(folder), 'AdaptiveLearningMissingVoice-20261129',
+                           0, None, engine='winrt')
+            self.assertEqual(list(Path(folder).iterdir()), [])
+
+    def test_winrt_rejects_unsupported_rate(self):
+        with tempfile.TemporaryDirectory() as folder:
+            with self.assertRaisesRegex(ValueError, 'default speech rate'):
+                synthesize(Path(folder), 'Microsoft Hanhan', 3, None, engine='winrt')
             self.assertEqual(list(Path(folder).iterdir()), [])
 
     def test_numeric_equivalence_preserves_wrong_values_and_terms(self):
