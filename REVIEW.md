@@ -1,5 +1,7 @@
 # Security review
 
+2026-11-28：修正批次 Whisper 零長度字幕造成長影音轉錄失敗；保留辨識文字並延伸至模型回傳時間點。60 分鐘正式 worker 與短合成中文品質測試通過，代表性品質及修正版瀏覽器長影音仍待驗收。修復 commit：481db1b6e3aa7935a4652f2bc2f112129e227cbd。
+
 2026-11-28：修復 OCR Bitmap、Canvas 與 PDF 頁面資源未及時釋放的問題，取消時等待 PDF render 結束再清理。Node 36/36、Chromium E2E 及同一 context 三輪 20 頁合成掃描匯入通過；活動峰值與更長期穩定性待驗收。修復 commit：766391d8bfa5625189f772a587ee30c5d6677178。
 
 2026-11-28：OCR Worker 終止時原辨識 Promise 可能懸置；以取消訊號結束等待並於 finally 清理，回歸測試模擬永不結束的辨識 Promise。Node 35/35、Chromium 完整 E2E exit 0。修復 commit：943737924e78593bbb35250333aab7f5ac5ce8e2。
