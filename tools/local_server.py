@@ -69,6 +69,12 @@ def transcription_directory():
 def close_worker_job(process):
     if process is None:
         return
+    cgroup = getattr(process, '_transcription_cgroup', None)
+    if cgroup is not None:
+        cgroup.close()
+        process._transcription_cgroup = None
+        if cgroup.cpu_limit_exceeded:
+            process._transcription_cpu_limit_exceeded = True
     handle = getattr(process, '_transcription_job', None)
     if handle is not None:
         from windows_job import close_job
@@ -84,6 +90,17 @@ def close_worker_job(process):
 
 
 def launch_worker(command):
+    if sys.platform.startswith('linux'):
+        from posix_cgroup import PosixCgroupJob
+        cgroup = PosixCgroupJob.create()
+        try:
+            process = cgroup.launch(command)
+        except BaseException:
+            cgroup.close()
+            raise
+        process._transcription_cgroup = cgroup
+        return process
+
     flags = (subprocess.CREATE_NEW_PROCESS_GROUP | 0x00000004) if os.name == 'nt' else 0  # CREATE_SUSPENDED
     # POSIX descendants must not keep the server waiting on an inherited pipe.
     stderr = subprocess.DEVNULL if os.name == 'posix' else subprocess.PIPE
@@ -114,6 +131,7 @@ def stop_process_tree(process):
     if process is None:
         return
     if (getattr(process, '_transcription_job', None) is not None
+            or getattr(process, '_transcription_cgroup', None) is not None
             or getattr(process, '_transcription_group', None) is not None):
         close_worker_job(process)
         return
@@ -374,6 +392,8 @@ class Handler(SimpleHTTPRequestHandler):
                     return self._json(504, {'error': '轉錄逾時，已終止'})
                 with self.server.lock:
                     close_worker_job(process)
+                if getattr(process, '_transcription_cpu_limit_exceeded', False):
+                    return self._json(504, {'error': '轉錄 CPU 使用時間超過限制'})
                 if job['cancel'].is_set():
                     return self._json(409, {'error': '轉錄已取消'})
                 if process.returncode == LIMIT_EXIT_CODE:

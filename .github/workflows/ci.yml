@@ -42,3 +42,18 @@ jobs:
           "$RUNNER_TEMP/media-venv/bin/python" -c 'import av, numpy; print(av.__version__, numpy.__version__)'
       - name: Offline transcription utility tests
         run: $RUNNER_TEMP/media-venv/bin/python -m unittest discover -s tools -p 'test_*.py'
+      - name: Linux cgroup v2 kernel integration
+        run: |
+          sudo systemd-run --scope --wait --pipe --property=Delegate=yes \
+            --setenv=MEDIA_PYTHON="$RUNNER_TEMP/media-venv/bin/python" \
+            /usr/bin/bash -euo pipefail -c '
+              while IFS=: read -r hierarchy controllers path; do
+                if [ "$hierarchy" = 0 ]; then cgroup_path=$path; break; fi
+              done < /proc/self/cgroup
+              test -n "$cgroup_path"
+              test_base="/sys/fs/cgroup${cgroup_path}/adaptive-learning-os-tests"
+              mkdir "$test_base"
+              trap "rmdir \"$test_base\"" EXIT
+              export ADAPTIVE_TRANSCRIBE_CGROUP="$test_base"
+              "$MEDIA_PYTHON" -m unittest discover -s tools -p "test_posix_cgroup.py" -v
+            '
