@@ -45,4 +45,4 @@ jobs:
           sudo systemd-run --scope --property=Delegate=yes \
             --working-directory="$GITHUB_WORKSPACE" \
             --setenv=MEDIA_PYTHON="$RUNNER_TEMP/media-venv/bin/python" \
-            /usr/bin/bash "$GITHUB_WORKSPACE/tools/work-cgroup-ci.sh"
+            /usr/bin/bash "$GITHUB_WORKSPACE/work-cgroup-ci.sh"
