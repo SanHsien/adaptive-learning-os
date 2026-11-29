@@ -441,7 +441,7 @@ class ServerTests(unittest.TestCase):
                 return b'', b''
 
         for ext in ('../input.wav', '.wav/../evil', '--model', '.wav:evil'):
-            with self.subTest(ext=ext), patch('local_server.subprocess.Popen') as launch:
+            with self.subTest(ext=ext), patch('local_server.launch_worker') as launch:
                 self.assertEqual(self.request('POST', '/api/transcribe', WAV,
                     {**self.auth(), 'X-Media-Extension': ext})[0], 413)
                 launch.assert_not_called()
@@ -461,7 +461,7 @@ class ServerTests(unittest.TestCase):
                     target.write_text('1\n00:00:00,000 --> 00:00:01,000\ntext\n', encoding='utf-8')
                     return FakeProcess()
 
-                with patch('local_server.subprocess.Popen', side_effect=launch):
+                with patch('local_server.launch_worker', side_effect=launch):
                     self.assertEqual(self.request('POST', '/api/transcribe', header,
                         {**self.auth(), 'X-Media-Extension': ext})[0], 200)
                 self.wait_for_available_slot()
@@ -602,7 +602,7 @@ class ServerTests(unittest.TestCase):
         def upload():
             result['response'] = self.request('POST', '/api/transcribe', WAV, self.auth(job_id))
 
-        with patch('local_server.subprocess.Popen', side_effect=launch):
+        with patch('local_server.launch_worker', side_effect=launch):
             worker = threading.Thread(target=upload)
             worker.start()
             try:
@@ -635,7 +635,7 @@ class ServerTests(unittest.TestCase):
                 '1\n00:00:00,000 --> 00:00:01,000\n再次轉錄\n', encoding='utf-8')
             return QuickProcess()
 
-        with patch('local_server.subprocess.Popen', side_effect=next_launch):
+        with patch('local_server.launch_worker', side_effect=next_launch):
             status, body = self.request('POST', '/api/transcribe', WAV, self.auth())
         self.assertEqual(status, 200)
         self.assertIn('再次轉錄', json.loads(body)['srt'])
@@ -643,7 +643,7 @@ class ServerTests(unittest.TestCase):
     def test_cancel_before_post_is_bounded_and_prevents_launch(self):
         job_id = str(uuid.uuid4())
         self.assertEqual(self.request('DELETE', '/api/transcribe', headers=self.auth(job_id))[0], 200)
-        with patch('local_server.subprocess.Popen') as launch:
+        with patch('local_server.launch_worker') as launch:
             status, _ = self.request('POST', '/api/transcribe', WAV, self.auth(job_id))
         self.assertEqual(status, 409)
         launch.assert_not_called()
@@ -673,7 +673,7 @@ class ServerTests(unittest.TestCase):
                     result['response'] = self.request('POST', '/api/transcribe', WAV, self.auth(job_id))
 
                 worker = threading.Thread(target=upload)
-                with patch('local_server.subprocess.Popen', side_effect=launch):
+                with patch('local_server.launch_worker', side_effect=launch):
                     worker.start()
                     try:
                         self.assertTrue(started.wait(10), 'child did not start')
@@ -705,7 +705,7 @@ class ServerTests(unittest.TestCase):
                 '1\n00:00:00,000 --> 00:00:01,000\n恢復成功\n', encoding='utf-8')
             return QuickProcess()
 
-        with patch('local_server.subprocess.Popen', side_effect=recover):
+        with patch('local_server.launch_worker', side_effect=recover):
             status, body = self.request('POST', '/api/transcribe', WAV, self.auth())
         self.assertEqual(status, 200)
         self.assertIn('恢復成功', json.loads(body)['srt'])
@@ -937,7 +937,7 @@ class ServerTests(unittest.TestCase):
             for batched in (False, True):
                 with self.subTest(batched=batched):
                     self.server.batched = batched
-                    with patch('local_server.subprocess.Popen', side_effect=fake_launch) as launch:
+                    with patch('local_server.launch_worker', side_effect=fake_launch) as launch:
                         status, body = self.request('POST', '/api/transcribe', WAV, {
                             **self.auth(), 'X-Batched': 'true',
                         })
