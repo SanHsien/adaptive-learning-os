@@ -12,6 +12,8 @@ cleanup() {
   status=$?
   trap - EXIT
   if [[ -d "$runner_cgroup" ]]; then
+    printf '%s' '-cpu -memory -pids' > "$test_base/cgroup.subtree_control"
+    printf '%s' '-cpu -memory -pids' > "$scope_cgroup/cgroup.subtree_control"
     printf '%s' "$$" > "$scope_cgroup/cgroup.procs"
     rmdir "$runner_cgroup"
   fi
