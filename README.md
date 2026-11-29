@@ -86,3 +86,7 @@ CPU 批次轉錄目前為選用功能：啟動服務時加上 `--batched`（`pyt
 
 
 Windows 宿主強制終止時，獨立清理程序會嘗試移除該工作專屬暫存目錄，並在有限時間內重試。部分上傳及活動合成轉錄程序的 HTTP 測試已有清理證據；此機制無法保證斷電、清理程序自身被終止或 OS 拒絕刪除時清除資料。
+
+---
+
+[![Support me on Ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/SanHsien)
