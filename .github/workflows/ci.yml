@@ -42,6 +42,6 @@ jobs:
           "$RUNNER_TEMP/media-venv/bin/python" -c 'import av, numpy; print(av.__version__, numpy.__version__)'
       - name: Linux delegated cgroup v2 and transcription tests
         run: |
-          sudo systemd-run --scope --wait --property=Delegate=yes \
+          sudo systemd-run --scope --property=Delegate=yes \
             --setenv=MEDIA_PYTHON="$RUNNER_TEMP/media-venv/bin/python" \
             /usr/bin/bash tools/work-cgroup-ci.sh
