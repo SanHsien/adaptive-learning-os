@@ -137,13 +137,35 @@ def local_server():
 def create_learner(page, name):
     page.locator("#learnerName").fill(name)
     page.locator("#addLearner button").click()
+    select_learner(page, name)
+
+
+def select_learner(page, name):
     page.locator("#learner").select_option(label=name)
+    page.wait_for_function(
+        "() => !document.querySelector('#subjectName').disabled && document.querySelector('#workspace').hidden"
+    )
+
+
+def select_subject(page, name):
+    page.wait_for_function(
+        "(name) => Array.from(document.querySelector('#subject').options).some(option => option.textContent === name)",
+        arg=name,
+    )
+    page.locator("#subject").select_option(label=name)
+    page.wait_for_function(
+        "(name) => { const workspace = document.querySelector('#workspace'); "
+        "const title = document.querySelector('#contextTitle'); "
+        "const learner = document.querySelector('#learner').selectedOptions[0]?.textContent; "
+        "return !workspace.hidden && title.textContent === learner + ' / ' + name; }",
+        arg=name,
+    )
 
 
 def create_subject(page, name, material, question):
     page.locator("#subjectName").fill(name)
     page.locator("#addSubject button").click()
-    page.locator("#subject").select_option(label=name)
+    select_subject(page, name)
     page.locator("#material").fill(material)
     page.locator("#materialForm button").click()
     page.locator("#question").fill(question)
@@ -205,8 +227,8 @@ def run():
             create_learner(page, '字幕隔離學習者')
             create_subject(page, '英文', '隔離教材', '隔離問題')
             assert page.locator('#material').input_value() == '隔離教材'
-            page.locator('#learner').select_option(label='測試甲')
-            page.locator('#subject').select_option(label='數學')
+            select_learner(page, '測試甲')
+            select_subject(page, '數學')
             page.get_by_text('測試甲 / 數學', exact=True).wait_for()
             assert page.locator('#material').input_value() == saved_subtitle
             assert 'lesson.srt' in page.locator('#materialOrigin').inner_text()
@@ -282,19 +304,24 @@ def run():
             # Instrument the real Tesseract workers without replacing their recognition implementation.
             # Waiting for a recognize() entry is deterministic; a fixed sleep is not.
             page.evaluate('''() => {
-                window.__ocrLifecycle = {started: 0, terminated: 0, completed: 0, terminationMs: [], errors: []};
+                window.__ocrLifecycle = {started: 0, terminated: 0, completed: 0, terminationMs: [], errors: [], workers: [], calls: []};
                 const originalCreateWorker = window.Tesseract.createWorker;
                 window.Tesseract.createWorker = async (...args) => {
                     const worker = await originalCreateWorker(...args);
+                    const workerId = window.__ocrLifecycle.workers.length + 1;
+                    window.__ocrLifecycle.workers.push({id: workerId, recognizes: 0, terminates: 0});
                     const recognize = worker.recognize.bind(worker);
                     const terminate = worker.terminate.bind(worker);
                     worker.recognize = (...params) => {
                         window.__ocrLifecycle.started++;
+                        window.__ocrLifecycle.workers[workerId - 1].recognizes++;
                         return recognize(...params);
                     };
                     worker.terminate = async (...params) => {
                         const startedAt = performance.now();
                         window.__ocrLifecycle.terminated++;
+                        window.__ocrLifecycle.workers[workerId - 1].terminates++;
+                        window.__ocrLifecycle.calls.push({workerId, stack: new Error().stack});
                         try {
                             return await terminate(...params);
                         } catch (error) {
@@ -315,18 +342,21 @@ def run():
             page.wait_for_function('window.__ocrLifecycle.started >= 1', timeout=60000)
             page.locator('#subjectName').fill('取消驗收科目')
             page.locator('#addSubject button').click()
-            page.locator('#subject').select_option(label='取消驗收科目')
+            select_subject(page, '取消驗收科目')
             page.get_by_text('測試甲 / 取消驗收科目', exact=True).wait_for()
             assert page.locator('#material').input_value() == ''
             page.wait_for_timeout(1200)
             assert page.locator('#material').input_value() == ''
-            page.locator('#subject').select_option(label='數學')
+            select_subject(page, '數學')
             page.get_by_text('測試甲 / 數學', exact=True).wait_for()
             assert page.locator('#material').input_value() == original_math
             assert 'ocr.png' in page.locator('#materialOrigin').inner_text()
             page.wait_for_function('window.__ocrLifecycle.completed >= 1', timeout=15000)
             first_lifecycle = page.evaluate('window.__ocrLifecycle')
-            assert first_lifecycle['terminated'] == first_lifecycle['completed'] == 1
+            assert first_lifecycle['started'] >= 1, first_lifecycle
+            assert first_lifecycle['terminated'] == first_lifecycle['completed'] == len(first_lifecycle['workers']), first_lifecycle
+            assert all(worker['terminates'] == 1 for worker in first_lifecycle['workers']), first_lifecycle
+            assert all(call['workerId'] in {worker['id'] for worker in first_lifecycle['workers']} for call in first_lifecycle['calls']), first_lifecycle
             assert first_lifecycle['errors'] == []
             # Repeat cancellation across learners; the second learner must not receive stale text.
             print('SMOKE: cancel eight-page scanned PDF on learner switch', flush=True)
@@ -334,18 +364,20 @@ def run():
             page.wait_for_function('window.__ocrLifecycle.started >= 2', timeout=60000)
             create_learner(page, '取消驗收學習者')
             create_subject(page, '獨立數學', '乙的獨立教材', '乙的獨立問題')
-            page.wait_for_timeout(1200)
+            page.wait_for_function("document.querySelector('#contextTitle').textContent === '取消驗收學習者 / 獨立數學' && document.querySelector('#material').value === '乙的獨立教材'")
             assert page.locator('#material').input_value() == '乙的獨立教材'
             assert 'ocr.png' not in page.locator('#materialOrigin').inner_text()
             page.wait_for_function('window.__ocrLifecycle.completed >= 2', timeout=15000)
             lifecycle = page.evaluate('window.__ocrLifecycle')
-            assert lifecycle['terminated'] == lifecycle['completed'] == 2
+            assert lifecycle['started'] >= 2
+            assert lifecycle['terminated'] == lifecycle['completed'] == len(lifecycle['workers'])
+            assert all(worker['terminates'] == 1 for worker in lifecycle['workers']), lifecycle
             assert lifecycle['errors'] == []
-            assert len(lifecycle['terminationMs']) == 2
+            assert len(lifecycle['terminationMs']) == len(lifecycle['workers'])
             assert all(0 <= duration < 15000 for duration in lifecycle['terminationMs'])
             print(f"SMOKE: OCR worker termination durations ms {lifecycle['terminationMs']}", flush=True)
-            page.locator('#learner').select_option(label='測試甲')
-            page.locator('#subject').select_option(label='數學')
+            select_learner(page, '測試甲')
+            select_subject(page, '數學')
             page.get_by_text('測試甲 / 數學', exact=True).wait_for()
             assert page.locator('#material').input_value() == original_math
             assert not external_requests, f'Unexpected external network request: {external_requests[:5]}'
@@ -375,8 +407,8 @@ def run():
             create_learner(page, "測試乙")
             create_subject(page, "數學", "乙數教材", "乙數問題")
 
-            page.locator("#learner").select_option(label="測試甲")
-            page.locator("#subject").select_option(label="數學")
+            select_learner(page, "測試甲")
+            select_subject(page, "數學")
             page.get_by_text("甲數問題", exact=False).wait_for()
             assert page.locator("#material").input_value() == "章節題目：分數加法"
             assert "乙數問題" not in page.locator("#history").inner_text()
@@ -399,9 +431,10 @@ def run():
             assert page.locator("#contextTitle").inner_text() == "測試甲（匯入） / 數學"
             assert page.locator("#material").input_value() == "章節題目：分數加法"
             page.reload()
-            page.locator("#learner").select_option(label="測試乙")
-            page.locator("#subject").select_option(label="數學")
+            select_learner(page, "測試乙")
+            select_subject(page, "數學")
             page.get_by_text("乙數問題", exact=False).wait_for()
+            page.wait_for_function("document.querySelector('#material').value === '乙數教材'")
             assert page.locator("#material").input_value() == "乙數教材"
             assert "甲數問題" not in page.locator("#history").inner_text()
             context.close()
