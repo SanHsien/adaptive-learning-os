@@ -350,3 +350,7 @@ WinRT 三個 zh-TW 聲線 Hanhan、Yating、Zhiwei 已合成兩句獨立音訊�
 2026-11-30：獨立 VAD 的 Medium CUDA 批次 3600 秒合成音訊首次實測因無效字幕時間碼失敗（session 61533，chunk fcefb5，exit 1）。診斷重現第 111 次模型呼叫，28.648 秒語音區段回傳 28.98 秒零長度尾段（session 68312，chunk 9cd503，exit 1）。修正僅在批次模式已有有效字幕且零長度尾段落在短音訊後、30 秒模型 padding 範圍內時，將文字附於前段而不延長時間碼；超過 30 秒或非零長度無效時間碼仍拒絕。聚焦測試 23/23（session 48548，chunk fe7e2c）。修正後一小時實測 session 65641 因 GPU CIM 查詢超過 15 秒中止（chunk 37e4ca，exit 1），完整時間軸及 GPU 峰值尚未取得；事後 Get-Process 查詢該次兩個 PID 未回傳程序（chunk e3cf1d），完整退出及暫存清理仍待驗收。完整回歸 session 49596（chunks a7844a、357ff4，exit 0）：npm ci 42 套件、audit 0（Tesseract postinstall 提示）、Node 36/36、JS 語法、Python 69 通過及 6 略過、freshness 19/19、diff 檢查通過。P0 尚未完成。
 
 2026-11-30：Windows GPU 資源驗收新增 CIM 取樣逾時及查詢失敗容錯，分開統計失敗次數與有效 GPU counter rows，仍要求至少一筆有效取樣；無資料不計為查詢失敗。專項測試 4/4（chunk 06149f），涵蓋逾時、查詢失敗、無資料、恢復及峰值資料讀取。Medium CUDA 批次獨立 VAD 3600 秒實測 session 9619 執行中（chunk d82c1f）；完整資源與退出證據待取得。P0 尚未完成。
+
+2026-11-30：修正後 Medium CUDA 批次獨立 VAD 3600 秒合成音訊實測 PASS（session 9619），194 cues、最後字幕 3599.988 秒、104,493,653 bytes、wall 645.94 秒、取樣程序樹 CPU 299.92 秒、Working Set 峰值 1940.4 MiB、最多 2 個程序、512 次程序取樣；GPU 170 次取樣、164 次取得 counter rows、2 次查詢錯誤、DedicatedUsage 峰值 1390.86 MiB、SharedUsage 78 MiB、TotalCommitted 1468.86 MiB。程序輸出 PASS 後 session 已終止，CIM 未找到仍執行的轉錄程序。暫存目錄名稱未由本次 smoke 輸出，無法將檔案系統清理結果精確歸屬到本次執行；另發現一個 11/28 建立的舊 `adaptive-whisper-resource-wmgooj2x` 暫存目錄，仍待獨立清理。P0 尚未完成。
+
+2026-11-30：完整回歸 session 48322 exit 0，Python 76 項（70 通過、6 略過）、freshness 19/19、Node 36/36，`npm ci` 安裝 42 套件且 audit 0 vulnerabilities；Tesseract postinstall 顯示警告，未影響安裝及測試結果。`git diff --check` 通過。
