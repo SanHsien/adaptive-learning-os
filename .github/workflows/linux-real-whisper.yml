@@ -8,7 +8,7 @@ on:
         type: boolean
         default: false
       cpu_single_thread:
-        description: Use one inference CPU thread in PID diagnostic only
+        description: Use one inference CPU thread for this acceptance run
         type: boolean
         default: false
 
@@ -41,7 +41,7 @@ jobs:
         run: |
           mode=--real-whisper
           single_thread=0
-          if [[ "$PID_DIAGNOSTIC" == true && "$CPU_SINGLE_THREAD" == true ]]; then single_thread=1; fi
+          if [[ "$CPU_SINGLE_THREAD" == true ]]; then single_thread=1; fi
           if [[ "$PID_DIAGNOSTIC" == true ]]; then mode=--pid-diagnostic; fi
           sudo systemd-run --scope --property=Delegate=yes \
             --working-directory="$GITHUB_WORKSPACE" \
