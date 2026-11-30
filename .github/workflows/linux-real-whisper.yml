@@ -1,0 +1,35 @@
+name: Linux real Whisper acceptance
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  real-whisper:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install synthetic speech and real model dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y espeak-ng time
+          python3 -m venv "$RUNNER_TEMP/media-venv"
+          "$RUNNER_TEMP/media-venv/bin/python" -m pip install --only-binary=:all: faster-whisper==1.2.1 av==16.1.0 numpy==2.5.5
+          lscpu
+          free -m
+          espeak-ng --voices=cmn
+          "$RUNNER_TEMP/media-venv/bin/python" -c 'from faster_whisper.utils import download_model; download_model("small")'
+      - name: Real 60-minute CPU HTTP transcription in delegated cgroup
+        run: |
+          sudo systemd-run --scope --property=Delegate=yes \
+            --working-directory="$GITHUB_WORKSPACE" \
+            --setenv=MEDIA_PYTHON="$RUNNER_TEMP/media-venv/bin/python" \
+            --setenv=HF_HUB_CACHE="$HOME/.cache/huggingface/hub" \
+            --setenv=HF_HUB_OFFLINE=1 \
+            /usr/bin/bash "$GITHUB_WORKSPACE/work-cgroup-ci.sh" --real-whisper

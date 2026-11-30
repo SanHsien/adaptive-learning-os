@@ -48,15 +48,20 @@ runpy.run_path(entry, run_name='__main__')
 def synthetic_audio(target, duration_seconds=45):
     with tempfile.TemporaryDirectory(prefix='adaptive-speech-') as folder:
         short = Path(folder) / 'speech.wav'
-        script = (
-            'Add-Type -AssemblyName System.Speech; '
-            '$voice = New-Object System.Speech.Synthesis.SpeechSynthesizer; '
-            f'$voice.SetOutputToWaveFile(\'{short}\'); '
-            '$voice.Speak(\'今天我們練習數學。二加三等於五。\'); '
-            '$voice.Dispose()'
-        )
-        subprocess.run(['powershell', '-NoProfile', '-Command', script],
-                       check=True, capture_output=True, timeout=40)
+        if os.name == 'nt':
+            script = (
+                'Add-Type -AssemblyName System.Speech; '
+                '$voice = New-Object System.Speech.Synthesis.SpeechSynthesizer; '
+                f'$voice.SetOutputToWaveFile(\'{short}\'); '
+                '$voice.Speak(\'今天我們練習數學。二加三等於五。\'); '
+                '$voice.Dispose()'
+            )
+            subprocess.run(['powershell', '-NoProfile', '-Command', script],
+                           check=True, capture_output=True, timeout=40)
+        else:
+            subprocess.run(['espeak-ng', '-v', 'cmn', '-w', str(short),
+                            '今天我們練習數學。二加三等於五。'],
+                           check=True, capture_output=True, timeout=40)
         with wave.open(str(short), 'rb') as reader:
             params = reader.getparams()
             frames = reader.readframes(reader.getnframes())
