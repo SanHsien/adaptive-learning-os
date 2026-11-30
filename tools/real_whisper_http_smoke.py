@@ -30,8 +30,8 @@ def make_media(folder, duration, media_format):
             '-shortest', str(video),
         ], check=True, timeout=300, capture_output=True)
         source = video
-        assert 0 < source.stat().st_size <= MAX_BYTES
-        assert len(decode_bounded(source)) == duration * SAMPLE_RATE
+    assert 0 < source.stat().st_size <= MAX_BYTES
+    assert len(decode_bounded(source)) == duration * SAMPLE_RATE
     return source
 
 

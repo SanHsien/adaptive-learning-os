@@ -124,7 +124,7 @@ def gpu_memory_sample(pids):
             for key in ('DedicatedUsage', 'SharedUsage', 'TotalCommitted')}
 
 
-def long_audio(target, duration_seconds):
+def long_audio(target, duration_seconds, *, encoding_rate=None):
     """Encode exact-duration repeated synthetic speech as lossless M4A."""
     import av
     import numpy as np
@@ -133,18 +133,23 @@ def long_audio(target, duration_seconds):
     synthetic_audio(short, 30)
     speech = decode_bounded(short)
     pcm = (speech * 32768).astype(np.int16)
-    if os.name != 'nt':
-        # Quantize synthetic speech to 12 effective bits for lossless compression.
-        pcm = (pcm >> 4) << 4
-    total = duration_seconds * SAMPLE_RATE
+    # A 12 kHz mono 16-bit hour fits the upload limit even without compression.
+    rate = encoding_rate or (SAMPLE_RATE if os.name == 'nt' else 12000)
+    if rate != SAMPLE_RATE:
+        resampler = av.AudioResampler(format='s16', layout='mono', rate=rate)
+        frame = av.AudioFrame.from_ndarray(pcm.reshape(1, -1), format='s16', layout='mono')
+        frame.sample_rate = SAMPLE_RATE
+        frames = resampler.resample(frame) + resampler.resample(None)
+        pcm = np.concatenate([item.to_ndarray().reshape(-1) for item in frames])
+    total = duration_seconds * rate
     with av.open(str(target), 'w') as container:
-        stream = container.add_stream('alac', rate=SAMPLE_RATE)
+        stream = container.add_stream('alac', rate=rate)
         stream.layout = 'mono'
-        for offset in range(0, total, SAMPLE_RATE):
-            indices = np.arange(offset, min(total, offset + SAMPLE_RATE)) % len(pcm)
+        for offset in range(0, total, rate):
+            indices = np.arange(offset, min(total, offset + rate)) % len(pcm)
             frame = av.AudioFrame.from_ndarray(
                 pcm[indices].reshape(1, -1), format='s16', layout='mono')
-            frame.sample_rate = SAMPLE_RATE
+            frame.sample_rate = rate
             for packet in stream.encode(frame):
                 container.mux(packet)
         for packet in stream.encode(None):
