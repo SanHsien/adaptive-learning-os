@@ -84,12 +84,43 @@ def process_cpu_seconds(handle):
     return seconds(kernel) + seconds(user)
 
 
-def sample_process_tree(root_pid, cpu_by_pid):
+def retain_process_handles(pids, handles):
+    import _winapi
+
+    for pid in pids:
+        if pid in handles:
+            continue
+        try:
+            handles[pid] = _winapi.OpenProcess(0x00100000, False, pid)
+        except OSError as error:
+            if error.winerror != 87:  # Process already exited before OpenProcess.
+                raise
+
+
+def wait_for_process_exits(handles):
+    import _winapi
+
+    for pid, handle in handles.items():
+        if _winapi.WaitForSingleObject(handle, 5000) != _winapi.WAIT_OBJECT_0:
+            raise RuntimeError(f"Sampled process {pid} did not exit")
+
+
+def close_process_handles(handles):
+    import _winapi
+
+    for handle in handles.values():
+        _winapi.CloseHandle(handle)
+
+
+def sample_process_tree(root_pid, cpu_by_pid, exit_handles=None):
     kernel = ctypes.windll.kernel32
     kernel.OpenProcess.restype = wintypes.HANDLE
     memory = 0
     count = 0
-    for pid in descendant_pids(root_pid):
+    pids = descendant_pids(root_pid)
+    if exit_handles is not None:
+        retain_process_handles(pids, exit_handles)
+    for pid in pids:
         handle = kernel.OpenProcess(0x1000 | 0x10, False, pid)
         if not handle:
             continue  # The process may exit between snapshot and opening.
@@ -226,11 +257,15 @@ def main():
         gpu_errors = 0
         gpu_peaks = {}
         next_gpu_sample = start
+        exit_handles = {}
         try:
+            retain_process_handles([process.pid], exit_handles)
+            if process.pid not in exit_handles:
+                raise RuntimeError('Worker exited before its handle could be retained')
             while process.poll() is None:
                 if time.monotonic() - start > 1800:
                     raise TimeoutError('Whisper transcription exceeded the bounded runtime')
-                memory_bytes, count = sample_process_tree(process.pid, cpu_by_pid)
+                memory_bytes, count = sample_process_tree(process.pid, cpu_by_pid, exit_handles)
                 peak_bytes = max(peak_bytes, memory_bytes)
                 peak_processes = max(peak_processes, count)
                 samples += 1
@@ -245,13 +280,13 @@ def main():
                     next_gpu_sample = time.monotonic() + 1
                 time.sleep(.25)
             _, error = process.communicate(timeout=15)
-            sample_process_tree(process.pid, cpu_by_pid)
+            sample_process_tree(process.pid, cpu_by_pid, exit_handles)
             assert process.returncode == 0, f'Whisper exited with {process.returncode}: {error[-400:]!r}'
             assert target.is_file() and target.stat().st_size > 0, 'No SRT produced'
             cues, last_cue = validate_timeline(target, options.duration_seconds)
             if options.gpu_memory and not gpu_present:
                 raise RuntimeError('No GPU process memory counter rows observed')
-            print(json.dumps({
+            report = {
                 'result': 'PASS', 'workload': 'synthetic repeated Chinese speech',
                 'requested_audio_seconds': options.duration_seconds,
                 'device': options.device, 'batched': options.batched, 'cue_count': cues, 'last_cue_seconds': last_cue,
@@ -269,10 +304,19 @@ def main():
                 'sampled_peak_gpu_memory_mib': {
                     key: round(value / 1048576, 2) for key, value in gpu_peaks.items()
                 },
-            }, ensure_ascii=False), flush=True)
+            }
         finally:
-            stop_process_tree(process)
-            process.communicate(timeout=15)
+            try:
+                stop_process_tree(process)
+                process.communicate(timeout=15)
+                wait_for_process_exits(exit_handles)
+            finally:
+                close_process_handles(exit_handles)
+        report['sampled_processes_exited'] = len(exit_handles)
+    if Path(directory).exists():
+        raise RuntimeError('Smoke temporary directory still exists')
+    report['temporary_directory_removed'] = True
+    print(json.dumps(report, ensure_ascii=False), flush=True)
 
 
 if __name__ == '__main__':

@@ -354,3 +354,5 @@ WinRT 三個 zh-TW 聲線 Hanhan、Yating、Zhiwei 已合成兩句獨立音訊�
 2026-11-30：修正後 Medium CUDA 批次獨立 VAD 3600 秒合成音訊實測 PASS（session 9619），194 cues、最後字幕 3599.988 秒、104,493,653 bytes、wall 645.94 秒、取樣程序樹 CPU 299.92 秒、Working Set 峰值 1940.4 MiB、最多 2 個程序、512 次程序取樣；GPU 170 次取樣、164 次取得 counter rows、2 次查詢錯誤、DedicatedUsage 峰值 1390.86 MiB、SharedUsage 78 MiB、TotalCommitted 1468.86 MiB。程序輸出 PASS 後 session 已終止，CIM 未找到仍執行的轉錄程序。暫存目錄名稱未由本次 smoke 輸出，無法將檔案系統清理結果精確歸屬到本次執行；另發現一個 11/28 建立的舊 `adaptive-whisper-resource-wmgooj2x` 暫存目錄，仍待獨立清理。P0 尚未完成。
 
 2026-11-30：完整回歸 session 48322 exit 0，Python 76 項（70 通過、6 略過）、freshness 19/19、Node 36/36，`npm ci` 安裝 42 套件且 audit 0 vulnerabilities；Tesseract postinstall 顯示警告，未影響安裝及測試結果。`git diff --check` 通過。
+
+2026-11-30：Windows Medium CUDA INT8 批次獨立 VAD 的 120 秒合成音訊實測（session 67108，chunk 6b4b1c，exit 0）。更新 smoke 以保留取樣程序的 Windows 同步 Handle，待程序退出及當次暫存目錄清除後才輸出 PASS。5 cues，末段 119.976 秒，wall 52.86 秒，Working Set 峰值 1614.0 MiB，GPU DedicatedUsage 峰值 1326.86 MiB，19 次 GPU 取樣中 17 次有效、0 查詢錯誤；2 個保留 Handle 的程序均退出，temporary_directory_removed=true。專項測試 6/6（含真實 Windows 子程序及逾時負向測試）。此清理證據僅屬本次 120 秒執行，先前一小時執行的目錄及 11/28 舊目錄仍未獨立驗證。P0 尚未完成。
