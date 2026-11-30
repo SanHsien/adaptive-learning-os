@@ -356,3 +356,5 @@ WinRT 三個 zh-TW 聲線 Hanhan、Yating、Zhiwei 已合成兩句獨立音訊�
 2026-11-30：完整回歸 session 48322 exit 0，Python 76 項（70 通過、6 略過）、freshness 19/19、Node 36/36，`npm ci` 安裝 42 套件且 audit 0 vulnerabilities；Tesseract postinstall 顯示警告，未影響安裝及測試結果。`git diff --check` 通過。
 
 2026-11-30：Windows Medium CUDA INT8 批次獨立 VAD 的 120 秒合成音訊實測（session 67108，chunk 6b4b1c，exit 0）。更新 smoke 以保留取樣程序的 Windows 同步 Handle，待程序退出及當次暫存目錄清除後才輸出 PASS。5 cues，末段 119.976 秒，wall 52.86 秒，Working Set 峰值 1614.0 MiB，GPU DedicatedUsage 峰值 1326.86 MiB，19 次 GPU 取樣中 17 次有效、0 查詢錯誤；2 個保留 Handle 的程序均退出，temporary_directory_removed=true。專項測試 6/6（含真實 Windows 子程序及逾時負向測試）。此清理證據僅屬本次 120 秒執行，先前一小時執行的目錄及 11/28 舊目錄仍未獨立驗證。P0 尚未完成。
+
+2026-11-30：Large-v3 CUDA INT8_FLOAT16 獨立 VAD 解碼參數診斷（session 44527，chunks 1f0e88、3c01c2，exit 0 為診斷程序正常結束）。僅 WinRT Hanhan、標準與批次模式，臨時設定 beam_size=5、patience=2.0、length_penalty=0.6、word_timestamps=True，未使用參考答案提示。原始教材兩模式 CER 9.38%、等價 CER 3.17%、原始及等價對齊 5/6、術語 3/4，原始門檻 2/2、等價門檻 0/2，均誤辨內角和。Held-out 兩模式 CER 與等價 CER 均 0、對齊 6/6、術語 4/4，兩套門檻均 2/2。與既有獨立 VAD 基線相比，未解決原始教材術語問題；不採用參數調整，正式預設及門檻維持不變。P0 尚未完成。
