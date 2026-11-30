@@ -29,9 +29,21 @@ printf '%s' '+cpu +memory +pids' > "$scope_cgroup/cgroup.subtree_control"
 printf '%s' '+cpu +memory +pids' > "$test_base/cgroup.subtree_control"
 
 export ADAPTIVE_TRANSCRIBE_CGROUP="$test_base"
-if [[ "${1:-}" == "--real-whisper" ]]; then
+if [[ "${1:-}" == "--real-whisper" || "${1:-}" == "--pid-diagnostic" ]]; then
   status=0
-  /usr/bin/time -v "$MEDIA_PYTHON" -u tools/real_whisper_http_smoke.py --duration-seconds 3600 || status=$?
+  if [[ "$1" == "--pid-diagnostic" ]]; then
+    # The tracer stays in the runner cgroup; only the production worker enters its PID-limited group.
+    trace="$(mktemp)"
+    strace -f -tt -k -e trace=clone,clone3 -e status=failed -o "$trace" \
+      "$MEDIA_PYTHON" -u tools/real_whisper_http_smoke.py --duration-seconds 60 || status=$?
+    echo "Failed clone calls by errno:"
+    awk '/clone(3)?\(/ && / = -1 / {for (i=1;i<NF;i++) if ($i=="-1") {print $(i+1); break}}' "$trace" | sort | uniq -c
+    echo "First ten EAGAIN calls and native stacks:"
+    awk '/clone(3)?\(/ {show=($0 ~ /EAGAIN/ && ++matches <= 10)} show {print}' "$trace"
+    rm -f "$trace"
+  else
+    /usr/bin/time -v "$MEDIA_PYTHON" -u tools/real_whisper_http_smoke.py --duration-seconds 3600 || status=$?
+  fi
   cat "$test_base/cpu.stat" "$test_base/memory.peak"
   test "$(find "$test_base" -mindepth 1 -maxdepth 1 -type d -printf '%f\n')" = runner
   echo "Worker cgroup cleanup confirmed"

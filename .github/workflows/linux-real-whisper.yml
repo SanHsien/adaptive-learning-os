@@ -2,6 +2,11 @@ name: Linux real Whisper acceptance
 
 on:
   workflow_dispatch:
+    inputs:
+      pid_diagnostic:
+        description: Run a short synthetic PID contention diagnostic
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -18,18 +23,22 @@ jobs:
       - name: Install synthetic speech and real model dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y espeak-ng time
+          sudo apt-get install -y espeak-ng time strace
           python3 -m venv "$RUNNER_TEMP/media-venv"
           "$RUNNER_TEMP/media-venv/bin/python" -m pip install --only-binary=:all: faster-whisper==1.2.1 av==16.1.0 numpy==2.5.5
           lscpu
           free -m
           espeak-ng --voices=cmn
           "$RUNNER_TEMP/media-venv/bin/python" -c 'from faster_whisper.utils import download_model; download_model("small")'
-      - name: Real 60-minute CPU HTTP transcription in delegated cgroup
+      - name: Real CPU HTTP transcription in delegated cgroup
+        env:
+          PID_DIAGNOSTIC: ${{ inputs.pid_diagnostic }}
         run: |
+          mode=--real-whisper
+          if [[ "$PID_DIAGNOSTIC" == true ]]; then mode=--pid-diagnostic; fi
           sudo systemd-run --scope --property=Delegate=yes \
             --working-directory="$GITHUB_WORKSPACE" \
             --setenv=MEDIA_PYTHON="$RUNNER_TEMP/media-venv/bin/python" \
             --setenv=HF_HUB_CACHE="$HOME/.cache/huggingface/hub" \
             --setenv=HF_HUB_OFFLINE=1 \
-            /usr/bin/bash "$GITHUB_WORKSPACE/work-cgroup-ci.sh" --real-whisper
+            /usr/bin/bash "$GITHUB_WORKSPACE/work-cgroup-ci.sh" "$mode"
