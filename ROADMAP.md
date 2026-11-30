@@ -39,6 +39,8 @@ Large-v2 CUDA INT8_FLOAT16 獨立 VAD 三聲線標準及批次：原始教材及
 
 Large-v2 正式 CUDA INT8 worker 3600 秒資源驗收於模型初始化記憶體配置失敗，原因待確認；4 GiB 限額與正式預設未改。d7b3e18 CI／CodeQL 成功。詳見驗收清冊。
 
+Large-v2 30 秒有界診斷 INT8 與 INT8_FLOAT16 均初始化失敗，Job 峰值分別 4387254272、4384014336 bytes，4 GiB 限制未調整。458876b CI／CodeQL 均成功。
+
 ## 中期：條件成立再做
 
 | 工作 | 觸發條件 | 驗收方式 | 執行者 | 證據 |

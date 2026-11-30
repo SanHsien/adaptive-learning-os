@@ -1,5 +1,7 @@
 # 驗收清冊
 
+2026-11-30：同一 Windows Job Object 4 GiB 限制下，30 秒合成音訊 Large-v2 CUDA 批次獨立 VAD 診斷，INT8（chunk 63acd7）及僅診斷程序覆寫為 INT8_FLOAT16（chunk 36fc6d）均於模型初始化發生 mkl_malloc 配置失敗，exit 1。QueryInformationJobObject 回報 PeakJobMemoryUsed 分別 4387254272 與 4384014336 bytes，JobMemoryLimit 均為 4294967296 bytes。此支持資源限制相關假設，但未單獨證明配置失敗的直接原因；切換精度未改善，未放寬限制。458876b 的 CI 46444977229 與 CodeQL 46444977216 均成功。
+
 2026-11-30：Windows RTX 3060 Large-v2 CUDA INT8 批次獨立 VAD 的 3600 秒合成 M4A 資源驗收失敗（exit 1，chunk 42c1df）。正式 worker 在 CTranslate2 Whisper 模型初始化時出現 RuntimeError: mkl_malloc: failed to allocate memory，未進入轉錄。Windows Job Object 設定 4 GiB 記憶體限制，尚未確認與本次失敗的因果關係；未放寬限制或變更正式模型設定。品質矩陣的 INT8_FLOAT16 直接診斷不等同正式 worker 資源驗收。d7b3e18 的 CI run 46443162079 與 CodeQL run 46443162086 均成功。P0 仍待自然人聲、跨硬體及資源驗收。
 
 2026-11-29：重新執行 Chrome OCR 執行中關閉驗收（`.venv/Scripts/python.exe -u tools/browser_ocr_close_smoke.py`，exit 0）。Chrome 158.0.8127.37 在確認 1 個 OCR Worker target 存活時呼叫 `browser.close()`，關閉耗時 0.458 秒，7 個 Chrome 作業系統程序 PID 全數退出。此為合成圖片及單次關閉驗收，僅證明本機此版本 Chrome 的程序樹退出；不代表頁面端 `finally` 回呼可在瀏覽器終止後執行，也不代表其他瀏覽器或 OS 行為。P0 仍未完成。
