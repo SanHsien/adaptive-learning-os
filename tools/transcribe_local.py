@@ -2,6 +2,7 @@
 
 import argparse
 import io
+import os
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -271,7 +272,7 @@ def transcribe(input_path, output_path, model_name='small', language='zh', devic
     model_options = {'device': device, 'compute_type': 'int8'}
     if device == 'cpu' and sys.platform.startswith('linux'):
         # cgroup pids.max includes native inference and runtime helper threads.
-        model_options['cpu_threads'] = 2
+        model_options['cpu_threads'] = 1 if os.environ.get('ADAPTIVE_DIAGNOSTIC_CPU_SINGLE_THREAD') == '1' else 2
     elif batched and device == 'cpu':
         model_options['cpu_threads'] = 4
     model = WhisperModel(model_name, **model_options)

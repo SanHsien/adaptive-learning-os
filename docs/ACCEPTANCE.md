@@ -330,3 +330,5 @@ WinRT 三個 zh-TW 聲線 Hanhan、Yating、Zhiwei 已合成兩句獨立音訊�
 
 
 2026-11-30：Linux VAD global pool opt-in diagnostic, commit `ebe21bff4824f765aa3d762d0fb2bec4e8c59025`, [Actions run 46334868074](https://github.com/SanHsien/adaptive-learning-os/actions/runs/46334868074), job 141572759342, success. Same 60-second synthetic M4A (1,527,302 bytes), 15 cues (baseline 3), final cue 60.0 s, wall 13.63 s (baseline 12.32), memory.peak 996,970,496 bytes (baseline 780,042,240), pids.events max=75 and 75 EAGAIN (baseline 19), oom_kill 0, worker cgroup cleanup confirmed. The ORT warning confirmed global pool use. This comparison provides no evidence of improvement and does not establish causal attribution across runners; the experimental option was removed, preserving the default path and original PID diagnostic. P0 remains open.
+
+2026-11-30: Added opt-in Linux CPU single-thread PID diagnostic (default remains two threads; PID limit unchanged). Focused transcription unit tests: 21/21, exit 0 (chunk d9b2a5). Real Linux diagnostic remains pending; P0 remains open.

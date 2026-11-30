@@ -426,6 +426,27 @@ class TranscriptionTests(unittest.TestCase):
             with self.subTest(segments=segments), self.assertRaises(ValueError):
                 render_srt(segments)
 
+    def test_linux_inference_thread_diagnostic(self):
+        for flag, expected in (('0', 2), ('1', 1)):
+            with self.subTest(flag=flag), tempfile.TemporaryDirectory() as folder:
+                source = Path(folder) / 'lesson.wav'
+                source.write_bytes(b'RIFF0000WAVE')
+                target = Path(folder) / 'lesson.srt'
+                fake_module = ModuleType('faster_whisper')
+                calls = []
+
+                class FakeWhisper:
+                    def __init__(self, *_args, **kwargs):
+                        calls.append(kwargs)
+
+                    def transcribe(self, *_args, **_kwargs):
+                        return iter([SimpleNamespace(start=0, end=1, text='speech')]), None
+
+                fake_module.WhisperModel = FakeWhisper
+                with patch.dict(sys.modules, {'faster_whisper': fake_module}), patch('transcribe_local.decode_bounded', return_value=[0] * 16000), patch('transcribe_local.sys.platform', 'linux'), patch.dict('os.environ', {'ADAPTIVE_DIAGNOSTIC_CPU_SINGLE_THREAD': flag}):
+                    transcribe(source, target)
+                self.assertEqual(calls[0]['cpu_threads'], expected)
+
     def test_model_result_writes_only_explicit_srt(self):
         with tempfile.TemporaryDirectory() as folder:
             source = Path(folder) / 'lesson.wav'
