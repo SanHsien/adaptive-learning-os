@@ -7,10 +7,9 @@ import subprocess
 import tempfile
 import time
 from pathlib import Path
-from types import SimpleNamespace
 
 from real_whisper_quality_smoke import equations_correct, normalize
-from transcribe_local import SAMPLE_RATE, decode_bounded, render_srt, transcribe_segments
+from transcribe_local import SAMPLE_RATE, decode_bounded, render_srt, transcribe_segments, independent_vad_segments
 
 # Fixed before inference: assess arithmetic, science and classroom language.
 PHRASES = (
@@ -204,19 +203,6 @@ class WordTimestampRunner:
 
     def transcribe(self, audio, **options):
         return self.model.transcribe(audio, **dict(options, word_timestamps=True))
-
-
-def independent_vad_segments(model, audio, language, *, batched=False):
-    from faster_whisper.vad import VadOptions, get_speech_timestamps
-
-    spans = get_speech_timestamps(audio, VadOptions(
-        min_silence_duration_ms=1000, max_speech_duration_s=30, speech_pad_ms=200))
-    for span in spans:
-        offset = span['start'] / SAMPLE_RATE
-        clip = audio[span['start']:span['end']]
-        for segment in transcribe_segments(model, clip, language, batched=batched):
-            yield SimpleNamespace(start=segment.start + offset, end=segment.end + offset,
-                                  text=segment.text)
 
 
 def main(argv=None):

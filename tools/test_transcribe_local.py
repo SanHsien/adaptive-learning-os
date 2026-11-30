@@ -357,6 +357,26 @@ class TranscriptionTests(unittest.TestCase):
         self.assertEqual(model.chunks, [[0, 1, 2, 3], [4, 5, 6, 7], [8]])
         self.assertEqual([(s.start, s.end) for s in segments], [(0, .5), (2, 2.5), (4, 4.5)])
 
+    def test_independent_vad_bounded_windows(self):
+        from unittest.mock import Mock
+        from transcribe_local import independent_vad_segments
+
+        vad = ModuleType('faster_whisper.vad')
+        vad.VadOptions = Mock()
+        vad.get_speech_timestamps = Mock(side_effect=[
+            [{'start': 1, 'end': 3}], [], [{'start': 0, 'end': 2}]])
+        with patch.dict(sys.modules, {'faster_whisper.vad': vad}), \
+                patch('transcribe_local.SAMPLE_RATE', 2), \
+                patch('transcribe_local.INFERENCE_CHUNK_SECONDS', 2), \
+                patch('transcribe_local.transcribe_segments', side_effect=lambda *a, **kw: iter([
+                    SimpleNamespace(start=0, end=0.5, text='speech')])) as run:
+            segments = list(independent_vad_segments(None, list(range(10)), 'zh', batched=True))
+        self.assertEqual([(s.start, s.end) for s in segments], [(0.5, 1.0), (4.0, 4.5)])
+        self.assertEqual([c.args[0] for c in vad.get_speech_timestamps.call_args_list],
+                         [[0, 1, 2, 3], [4, 5, 6, 7], [8, 9]])
+        self.assertEqual([c.args[1] for c in run.call_args_list], [[1, 2], [8, 9]])
+        self.assertTrue(all(c.kwargs['batched'] for c in run.call_args_list))
+
     def test_batched_inference_options(self):
         from unittest.mock import Mock
         from transcribe_local import transcribe_segments

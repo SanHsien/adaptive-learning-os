@@ -56,7 +56,7 @@ class QualityMatrixTests(unittest.TestCase):
         vad = SimpleNamespace(VadOptions=lambda **options: options,
                               get_speech_timestamps=lambda audio, options: spans)
         with patch.dict(sys.modules, {'faster_whisper.vad': vad}), \
-                patch('real_whisper_quality_matrix.transcribe_segments',
+                patch('transcribe_local.transcribe_segments',
                       side_effect=lambda *a, **kw: iter([SimpleNamespace(start=0.1, end=0.9, text='cue')])) as run:
             result = list(independent_vad_segments(None, audio, 'zh', batched=True))
         self.assertEqual([(x.start, x.end) for x in result], [(1.1, 1.9), (3.1, 3.9)])

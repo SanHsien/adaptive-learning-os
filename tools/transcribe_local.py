@@ -253,6 +253,25 @@ def transcribe_segments(model, audio, language, *, batched=False):
             yield pending
 
 
+def independent_vad_segments(model, audio, language, *, batched=False):
+    """Detect speech within bounded windows and preserve absolute cue times."""
+    from faster_whisper.vad import VadOptions, get_speech_timestamps
+
+    window = INFERENCE_CHUNK_SECONDS * SAMPLE_RATE
+    options = VadOptions(min_silence_duration_ms=1000,
+                         max_speech_duration_s=30, speech_pad_ms=200)
+    for offset in range(0, len(audio), window):
+        chunk = audio[offset:offset + window]
+        for span in get_speech_timestamps(chunk, options):
+            start, end = span['start'], span['end']
+            if not 0 <= start < end <= len(chunk):
+                raise ValueError('Invalid speech span')
+            absolute = (offset + start) / SAMPLE_RATE
+            for segment in transcribe_segments(model, chunk[start:end], language, batched=batched):
+                yield SimpleNamespace(start=segment.start + absolute,
+                                      end=segment.end + absolute, text=segment.text)
+
+
 def transcribe(input_path, output_path, model_name='small', language='zh', device='cpu', *, batched=False):
     source = Path(input_path).resolve(strict=True)
     target = Path(output_path).resolve()
@@ -279,7 +298,8 @@ def transcribe(input_path, output_path, model_name='small', language='zh', devic
     if batched:
         from faster_whisper import BatchedInferencePipeline
         model = BatchedInferencePipeline(model=model)
-    result = render_srt(transcribe_segments(model, audio, language, batched=batched))
+    runner = independent_vad_segments if os.environ.get('ADAPTIVE_DIAGNOSTIC_INDEPENDENT_VAD') == '1' else transcribe_segments
+    result = render_srt(runner(model, audio, language, batched=batched))
     # Exclusive create prevents overwriting a file created concurrently.
     with target.open('x', encoding='utf-8', newline='\n') as handle:
         handle.write(result)
