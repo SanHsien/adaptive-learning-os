@@ -363,3 +363,6 @@ WinRT 三個 zh-TW 聲線 Hanhan、Yating、Zhiwei 已合成兩句獨立音訊�
 
 
 2026-11-30：Large-v2 CUDA INT8_FLOAT16 獨立 VAD，WinRT Hanhan、Yating、Zhiwei 三聲線各標準詞級時間戳及批次模式。原始教材（session 96716，chunks f99a0e、3929d1，exit 0）原始及等價門檻均 6/6，CER 6.25%、等價 CER 0%，原始對齊每組 5/6、等價對齊 6/6，六組均命中四術語（含內角和）及兩算式，推論 8.95–14.63 秒。Held-out（session 7110，chunk 6aa7a2，exit 0）原始及等價門檻均 6/6，六組 CER 與等價 CER 均 0、對齊與涵蓋均 6/6、四術語及兩算式均正確，推論 8.74–14.91 秒。皆為預設語速無噪音合成語音，正式模型預設未變；噪音、快速語音、自然人聲及跨硬體仍需驗收。
+
+
+2026-11-30：Large-v2 CUDA INT8_FLOAT16 獨立 VAD 原始 SAPI Hanhan Desktop 矩陣（session 78300，chunk d9dfa7，exit 0），正常語速無噪音、快速 rate=3、慢速 rate=-2 加 15 dB SNR 噪音，三條件各標準詞級時間戳及批次。原始及等價門檻均 6/6，所有 CER 6.25%、等價 CER 0%、原始對齊 5/6、等價對齊與涵蓋 6/6、四術語及兩算式正確；推論 6.83–17.99 秒。已覆蓋原始合成語音矩陣，正式預設未改，仍須自然人聲及跨硬體驗收。
