@@ -54,3 +54,5 @@ ISO BMFF truncation fix commit: 7bc82b1f714028287a81f62d116e186d6b0b6d95; date 2
 WebM truncation fix commit: 26991658df82edd8542a7cac3d8b06a54f17a041; date 2026-11-28.
 
 MP3 truncation fix commit: e2cdbb2afea9558fc65c5d27861aa64811c13872; date 2026-11-28.
+2026-11-30：修復批次 Whisper 最後短音訊落在 30 秒 padding 尾段時產生零長度字幕的問題；保留文字並附於前一有效字幕，不延長時間碼，超出 padding 或其他無效時間碼仍拒絕。修復 commit：8a8c448。聚焦測試 23/23；Medium CUDA 批次 3600 秒合成音訊 PASS，194 cues、末段 3599.988 秒。
+2026-11-30：修復 Windows GPU CIM 記憶體取樣暫時逾時或命令失敗導致整體長影音 smoke 中止的問題；將取樣失敗獨立計數並允許後續取樣恢復，仍要求至少一筆有效 GPU counter rows。修復 commit：7796df7。專項測試 4/4；3600 秒 Medium CUDA 批次實測 PASS，GPU 170 次取樣、164 次有資料、2 次錯誤。
