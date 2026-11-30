@@ -370,3 +370,5 @@ WinRT 三個 zh-TW 聲線 Hanhan、Yating、Zhiwei 已合成兩句獨立音訊�
 
 
 2026-11-30：Large-v2 CUDA INT8_FLOAT16 獨立 VAD 原始 SAPI Hanhan Desktop 矩陣（session 78300，chunk d9dfa7，exit 0），正常語速無噪音、快速 rate=3、慢速 rate=-2 加 15 dB SNR 噪音，三條件各標準詞級時間戳及批次。原始及等價門檻均 6/6，所有 CER 6.25%、等價 CER 0%、原始對齊 5/6、等價對齊與涵蓋 6/6、四術語及兩算式正確；推論 6.83–17.99 秒。已覆蓋原始合成語音矩陣，正式預設未改，仍須自然人聲及跨硬體驗收。
+
+2026-11-30：Linux CPU Small 批次正式 HTTP 轉錄單執行緒重驗，commit `cea221e52315c21ce800bde2f0b9d32346ffabdf`，[Actions run 46454486700](https://github.com/SanHsien/adaptive-learning-os/actions/runs/46454486700)，job 141973611151，成功。3600 秒合成 M4A（91,535,719 bytes），295 cues，末段 3599.92 秒，wall 395.94 秒，CPU 395.296217 秒，memory.peak 1,277,837,312 bytes，pids.events max=0，memory.events 各項均為 0（含 oom、oom_kill），worker cgroup cleanup confirmed。Workflow 明確設定單執行緒旗標，與正式預設行為相同；未設定旗標的分支已有單元測試，未另做實機重跑。不同 runner 與字幕數量不支持速度或辨識品質的因果結論。P0 仍待代表性自然人聲、跨硬體及其餘驗收。

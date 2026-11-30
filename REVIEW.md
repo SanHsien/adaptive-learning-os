@@ -56,3 +56,5 @@ WebM truncation fix commit: 26991658df82edd8542a7cac3d8b06a54f17a041; date 2026-
 MP3 truncation fix commit: e2cdbb2afea9558fc65c5d27861aa64811c13872; date 2026-11-28.
 2026-11-30：修復批次 Whisper 最後短音訊落在 30 秒 padding 尾段時產生零長度字幕的問題；保留文字並附於前一有效字幕，不延長時間碼，超出 padding 或其他無效時間碼仍拒絕。修復 commit：8a8c448。聚焦測試 23/23；Medium CUDA 批次 3600 秒合成音訊 PASS，194 cues、末段 3599.988 秒。
 2026-11-30：修復 Windows GPU CIM 記憶體取樣暫時逾時或命令失敗導致整體長影音 smoke 中止的問題；將取樣失敗獨立計數並允許後續取樣恢復，仍要求至少一筆有效 GPU counter rows。修復 commit：7796df7。專項測試 4/4；3600 秒 Medium CUDA 批次實測 PASS，GPU 170 次取樣、164 次有資料、2 次錯誤。
+
+2026-11-30：Linux Whisper CPU 雙執行緒曾觸及 cgroup PID 限額，改為正式預設單執行緒，修復 commit：cea221e52315c21ce800bde2f0b9d32346ffabdf。3600 秒正式 HTTP 等效設定實測 run 46454486700 成功，pids.events max=0、OOM=0、cgroup 清理成功；未設定旗標的預設分支由單元測試覆蓋。
