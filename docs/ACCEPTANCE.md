@@ -321,3 +321,5 @@ WinRT 三個 zh-TW 聲線 Hanhan、Yating、Zhiwei 已合成兩句獨立音訊�
 2026-11-30：新增手動 Linux 真 Whisper 驗收 workflow（60 分鐘合成中文 M4A、CPU Small 批次 HTTP、委派 cgroup、CPU／記憶體及退出檢查）。尚待 GitHub Actions 實際執行，不列為通過。
 
 2026-11-30：Linux delegated cgroup v2 真 Whisper 實測（commit `18506d032a92a1c9870c73da5b15bae89ca83c58`，[Actions run 46329736747](https://github.com/SanHsien/adaptive-learning-os/actions/runs/46329736747)，job 141556553455）成功。CPU Small 批次 HTTP 使用 3600 秒合成中文 M4A（91,535,719 bytes），產生 183 段字幕，末段 3599.92 秒，wall 407.58 秒，worker memory.peak 1,090,482,176 bytes，CPU 796.30 秒，oom_kill 0，worker cgroup 清理通過。維持 8 PID、4 GiB、14400 秒 CPU、1800 秒 wall 限額；pids.events max=774，表示曾觸及 PID 限額，成因待查，不能視為無資源競爭。先前 runs 46327173284/46327342855 因 fixture 超過 100 MiB 失敗，46327995619 為 worker 非零退出，46328574188/46329197158 為 libgomp 建立執行緒失敗。改用 12 kHz ALAC、限制 worker 環境執行緒及 Linux CPU inference threads=2 後取得本次成功紀錄。同一 commit 的 CI 46329736795、CodeQL 46329736748 均成功。合成資料尚不代表自然人聲及跨硬體驗收；P0 未完成。
+
+2026-11-30：為降低 Linux cgroup PID 競爭，PyAV 音訊解碼設定單執行緒，原有 PID 上限不變。Windows 實際 MP3/M4A/MP4/WebM 解碼回歸以模擬 Linux 平台條件執行新分支，轉錄單元測試 20/20 通過；Linux 實機 PID 事件影響待再次執行真模型 workflow 確認。

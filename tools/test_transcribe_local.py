@@ -66,7 +66,9 @@ class TranscriptionTests(unittest.TestCase):
                                 container.mux(packet)
                         for packet in stream.encode(None):
                             container.mux(packet)
-                    audio = decode_bounded(path, max_seconds=3)
+                    # Exercise the Linux decoder thread setting on every host.
+                    with patch('transcribe_local.sys.platform', 'linux'):
+                        audio = decode_bounded(path, max_seconds=3)
                     self.assertGreaterEqual(len(audio), 30000)
                     self.assertLess(len(audio), 48000)
                     with self.assertRaises(TranscriptionLimitError):

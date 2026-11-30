@@ -146,7 +146,11 @@ def decode_bounded(source, max_seconds=MAX_AUDIO_SECONDS):
 
         if not container.streams.audio:
             raise ValueError('影音沒有可解碼的音訊')
-        for packet in container.demux(container.streams.audio[0]):
+        stream = container.streams.audio[0]
+        # Linux cgroup PID budgets also count native decoder threads.
+        if sys.platform.startswith('linux'):
+            stream.codec_context.thread_count = 1
+        for packet in container.demux(stream):
             if packet.is_corrupt:
                 raise ValueError('影音音訊資料損毀或截斷')
             for frame in packet.decode():
