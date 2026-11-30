@@ -3,11 +3,13 @@ import argparse
 import http.client
 import json
 import subprocess
+import sys
 import tempfile
 import threading
 import time
 import uuid
 from pathlib import Path
+from unittest.mock import patch
 
 from local_server import Handler, LocalServer
 from real_whisper_resource_smoke import long_audio, validate_timeline
@@ -80,4 +82,28 @@ if __name__ == '__main__':
                         choices=range(30, MAX_AUDIO_SECONDS + 1), metavar='30..3600')
     parser.add_argument('--format', choices=('m4a', 'mp4', 'webm'), default='m4a')
     args = parser.parse_args()
-    run(args.duration_seconds, args.format)
+    if sys.platform.startswith('linux'):
+        from posix_cgroup import PosixCgroupJob
+
+        original_launch = PosixCgroupJob.launch
+        original_close = PosixCgroupJob.close
+
+        def diagnostic_launch(job, command):
+            return original_launch(job, command, stderr=None)
+
+        def diagnostic_close(job):
+            # This executable uses generated speech only. Do not enable worker
+            # stderr or log input paths in the production HTTP handler.
+            for name in ('pids.events', 'memory.events', 'memory.peak', 'cpu.stat'):
+                try:
+                    value = (job.directory / name).read_text(encoding='ascii').strip()
+                except OSError:
+                    continue
+                print(f'worker {name}: {value}', flush=True)
+            return original_close(job)
+
+        with patch.object(PosixCgroupJob, 'launch', diagnostic_launch), patch.object(
+                PosixCgroupJob, 'close', diagnostic_close):
+            run(args.duration_seconds, args.format)
+    else:
+        run(args.duration_seconds, args.format)

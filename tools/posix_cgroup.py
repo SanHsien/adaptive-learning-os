@@ -204,7 +204,7 @@ class PosixCgroupJob:
         if ready != b"1":
             raise OSError("cgroup cleanup watchdog did not initialize")
 
-    def launch(self, command):
+    def launch(self, command, *, stderr=subprocess.DEVNULL):
         if not command:
             raise ValueError("worker command cannot be empty")
         script = str(Path(__file__).resolve())
@@ -212,7 +212,7 @@ class PosixCgroupJob:
         return subprocess.Popen(
             bootstrap,
             stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
+            stderr=stderr,
             close_fds=True,
             start_new_session=True,
         )

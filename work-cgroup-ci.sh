@@ -30,9 +30,12 @@ printf '%s' '+cpu +memory +pids' > "$test_base/cgroup.subtree_control"
 
 export ADAPTIVE_TRANSCRIBE_CGROUP="$test_base"
 if [[ "${1:-}" == "--real-whisper" ]]; then
-  /usr/bin/time -v "$MEDIA_PYTHON" -u tools/real_whisper_http_smoke.py --duration-seconds 3600
+  status=0
+  /usr/bin/time -v "$MEDIA_PYTHON" -u tools/real_whisper_http_smoke.py --duration-seconds 3600 || status=$?
   cat "$test_base/cpu.stat" "$test_base/memory.peak"
   test "$(find "$test_base" -mindepth 1 -maxdepth 1 -type d -printf '%f\n')" = runner
+  echo "Worker cgroup cleanup confirmed"
+  exit "$status"
 else
   "$MEDIA_PYTHON" -m unittest discover -s tools -p 'test_*.py' -v
 fi
