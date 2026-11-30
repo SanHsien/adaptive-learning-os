@@ -124,6 +124,13 @@ def gpu_memory_sample(pids):
             for key in ('DedicatedUsage', 'SharedUsage', 'TotalCommitted')}
 
 
+def try_gpu_memory_sample(pids):
+    try:
+        return gpu_memory_sample(pids), False
+    except (subprocess.TimeoutExpired, subprocess.CalledProcessError):
+        return None, True
+
+
 def long_audio(target, duration_seconds, *, encoding_rate=None):
     """Encode exact-duration repeated synthetic speech as lossless M4A."""
     import av
@@ -216,6 +223,7 @@ def main():
         samples = 0
         gpu_samples = 0
         gpu_present = 0
+        gpu_errors = 0
         gpu_peaks = {}
         next_gpu_sample = start
         try:
@@ -228,7 +236,8 @@ def main():
                 samples += 1
                 if options.gpu_memory and time.monotonic() >= next_gpu_sample:
                     gpu_samples += 1
-                    values = gpu_memory_sample(descendant_pids(process.pid))
+                    values, failed = try_gpu_memory_sample(descendant_pids(process.pid))
+                    gpu_errors += int(failed)
                     if values is not None:
                         gpu_present += 1
                         for key, value in values.items():
@@ -256,6 +265,7 @@ def main():
                 'compute_type': 'int8',
                 'gpu_memory_samples': gpu_samples,
                 'gpu_memory_samples_with_rows': gpu_present,
+                'gpu_memory_sample_errors': gpu_errors,
                 'sampled_peak_gpu_memory_mib': {
                     key: round(value / 1048576, 2) for key, value in gpu_peaks.items()
                 },

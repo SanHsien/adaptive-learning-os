@@ -3,7 +3,7 @@ import subprocess
 import unittest
 from unittest.mock import patch
 
-from real_whisper_resource_smoke import gpu_memory_sample
+from real_whisper_resource_smoke import gpu_memory_sample, try_gpu_memory_sample
 
 
 class GpuMemoryTests(unittest.TestCase):
@@ -34,6 +34,15 @@ class GpuMemoryTests(unittest.TestCase):
         with self.assertRaises(subprocess.CalledProcessError):
             gpu_memory_sample([123])
 
+    @patch('real_whisper_resource_smoke.gpu_memory_sample')
+    def test_transient_counter_failure_and_recovery(self, sample):
+        row = dict(DedicatedUsage=100, SharedUsage=20, TotalCommitted=120)
+        sample.side_effect = [subprocess.TimeoutExpired('powershell', 15),
+                              subprocess.CalledProcessError(1, 'powershell'), None, row]
+        self.assertEqual(try_gpu_memory_sample([123]), (None, True))
+        self.assertEqual(try_gpu_memory_sample([123]), (None, True))
+        self.assertEqual(try_gpu_memory_sample([123]), (None, False))
+        self.assertEqual(try_gpu_memory_sample([123]), (row, False))
 
 if __name__ == '__main__':
     unittest.main()
