@@ -2,6 +2,7 @@
 
 import argparse
 import io
+import sys
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -264,7 +265,10 @@ def transcribe(input_path, output_path, model_name='small', language='zh', devic
         raise RuntimeError('請先安裝本機語音辨識套件：python -m pip install faster-whisper') from exc
     audio = decode_bounded(source)
     model_options = {'device': device, 'compute_type': 'int8'}
-    if batched and device == 'cpu':
+    if device == 'cpu' and sys.platform.startswith('linux'):
+        # cgroup pids.max includes native inference and runtime helper threads.
+        model_options['cpu_threads'] = 2
+    elif batched and device == 'cpu':
         model_options['cpu_threads'] = 4
     model = WhisperModel(model_name, **model_options)
     if batched:
