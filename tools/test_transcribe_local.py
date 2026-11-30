@@ -437,6 +437,30 @@ class TranscriptionTests(unittest.TestCase):
                          [(0, 1.3, 'first second after gap'), (1.3, 2, 'third')])
         self.assertEqual(render_srt(segments).count('-->'), 2)
 
+    def test_batched_trailing_padding_zero_duration_preserves_text(self):
+        from unittest.mock import Mock
+        from transcribe_local import transcribe_segments
+
+        sample_count = 458368  # 28.648 seconds, reproduced on a real model.
+        model = Mock()
+        vad = ModuleType('faster_whisper.vad')
+        vad.VadOptions = Mock()
+        vad.get_speech_timestamps = Mock(return_value=[{'start': 0, 'end': sample_count}])
+        with patch.dict(sys.modules, {'faster_whisper.vad': vad}):
+            for start, end, accepted in [(28.98, 28.98, True), (31, 31, False), (28.98, 29.1, False)]:
+                with self.subTest(start=start, end=end):
+                    model.transcribe.return_value = iter([
+                        SimpleNamespace(start=25, end=28.5, text='first'),
+                        SimpleNamespace(start=start, end=end, text='tail'),
+                    ]), None
+                    if accepted:
+                        cues = list(transcribe_segments(model, [0] * sample_count, 'zh', batched=True))
+                        self.assertEqual([(c.start, c.end, c.text) for c in cues], [(25, 28.5, 'first tail')])
+                        self.assertEqual(render_srt(cues).count('-->'), 1)
+                    else:
+                        with self.assertRaises(ValueError):
+                            list(transcribe_segments(model, [0] * sample_count, 'zh', batched=True))
+
     def test_srt_rejects_overlap_and_submillisecond_cues(self):
         for segments in (
             [SimpleNamespace(start=0, end=1, text='a'),

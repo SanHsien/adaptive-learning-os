@@ -244,6 +244,13 @@ def transcribe_segments(model, audio, language, *, batched=False):
                     pending.end = max(pending.end, end)
                     previous_end = pending.end
                     continue
+                # Batched word alignment can place a zero-length trailing cue
+                # in the padding of a 30-second model input. Keep its text in
+                # the preceding valid cue without extending its timestamp.
+                if (batched and pending is not None and
+                        len(chunk) / SAMPLE_RATE < segment.start == segment.end <= 30):
+                    pending.text += ' ' + segment.text
+                    continue
                 raise ValueError('辨識結果超出音訊區間或字幕時間碼無效')
             if pending is not None:
                 yield pending
