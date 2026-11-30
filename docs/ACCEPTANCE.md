@@ -360,3 +360,6 @@ WinRT 三個 zh-TW 聲線 Hanhan、Yating、Zhiwei 已合成兩句獨立音訊�
 2026-11-30：Large-v3 CUDA INT8_FLOAT16 獨立 VAD 解碼參數診斷（session 44527，chunks 1f0e88、3c01c2，exit 0 為診斷程序正常結束）。僅 WinRT Hanhan、標準與批次模式，臨時設定 beam_size=5、patience=2.0、length_penalty=0.6、word_timestamps=True，未使用參考答案提示。原始教材兩模式 CER 9.38%、等價 CER 3.17%、原始及等價對齊 5/6、術語 3/4，原始門檻 2/2、等價門檻 0/2，均誤辨內角和。Held-out 兩模式 CER 與等價 CER 均 0、對齊 6/6、術語 4/4，兩套門檻均 2/2。與既有獨立 VAD 基線相比，未解決原始教材術語問題；不採用參數調整，正式預設及門檻維持不變。P0 尚未完成。
 
 2026-11-30：Windows Medium CUDA INT8 批次獨立 VAD 3600 秒合成中文 M4A 完整重驗（session 74557，chunk 0f600d，exit 0，PASS）。194 cues，末段 3599.988 秒，104493653 bytes，wall 526.89 秒，程序樹 CPU 283.38 秒，Working Set 取樣峰值 1871.0 MiB，最多 2 程序，648 次取樣；GPU 190 次取樣、187 次有效、1 次查詢錯誤，DedicatedUsage 峰值 1390.86 MiB、SharedUsage 78 MiB、TotalCommitted 1468.86 MiB。兩個取樣程序均確認退出，temporary_directory_removed=true。一小時獨立 VAD 退出及本次暫存清理門檻達成；11/28 舊目錄仍待獨立清理，原始教材品質、自然人聲及跨硬體驗收仍未完成。
+
+
+2026-11-30：Large-v2 CUDA INT8_FLOAT16 獨立 VAD，WinRT Hanhan、Yating、Zhiwei 三聲線各標準詞級時間戳及批次模式。原始教材（session 96716，chunks f99a0e、3929d1，exit 0）原始及等價門檻均 6/6，CER 6.25%、等價 CER 0%，原始對齊每組 5/6、等價對齊 6/6，六組均命中四術語（含內角和）及兩算式，推論 8.95–14.63 秒。Held-out（session 7110，chunk 6aa7a2，exit 0）原始及等價門檻均 6/6，六組 CER 與等價 CER 均 0、對齊與涵蓋均 6/6、四術語及兩算式均正確，推論 8.74–14.91 秒。皆為預設語速無噪音合成語音，正式模型預設未變；噪音、快速語音、自然人聲及跨硬體仍需驗收。
