@@ -2,6 +2,7 @@
 
 import argparse
 import io
+import os
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -252,6 +253,23 @@ def transcribe_segments(model, audio, language, *, batched=False):
             yield pending
 
 
+def configure_diagnostic_vad_pool():
+    """Initialize the cached Silero VAD with a bounded global pool for diagnostics."""
+    import onnxruntime as ort
+    from faster_whisper.vad import get_vad_model
+    from unittest.mock import patch
+
+    ort.set_global_thread_pool_sizes(intra_op_num_threads=1, inter_op_num_threads=1)
+    original = ort.InferenceSession
+
+    def create_session(*args, **kwargs):
+        kwargs['sess_options'].use_per_session_threads = False
+        return original(*args, **kwargs)
+
+    with patch.object(ort, 'InferenceSession', create_session):
+        get_vad_model()
+
+
 def transcribe(input_path, output_path, model_name='small', language='zh', device='cpu', *, batched=False):
     source = Path(input_path).resolve(strict=True)
     target = Path(output_path).resolve()
@@ -268,6 +286,8 @@ def transcribe(input_path, output_path, model_name='small', language='zh', devic
     except ImportError as exc:
         raise RuntimeError('請先安裝本機語音辨識套件：python -m pip install faster-whisper') from exc
     audio = decode_bounded(source)
+    if sys.platform.startswith('linux') and os.environ.get('ADAPTIVE_DIAGNOSTIC_VAD_GLOBAL_POOL') == '1':
+        configure_diagnostic_vad_pool()
     model_options = {'device': device, 'compute_type': 'int8'}
     if device == 'cpu' and sys.platform.startswith('linux'):
         # cgroup pids.max includes native inference and runtime helper threads.

@@ -7,6 +7,10 @@ on:
         description: Run a short synthetic PID contention diagnostic
         type: boolean
         default: false
+      vad_global_pool:
+        description: Compare the experimental ONNX Runtime global pool in the PID diagnostic
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -33,12 +37,16 @@ jobs:
       - name: Real CPU HTTP transcription in delegated cgroup
         env:
           PID_DIAGNOSTIC: ${{ inputs.pid_diagnostic }}
+          VAD_GLOBAL_POOL: ${{ inputs.vad_global_pool }}
         run: |
           mode=--real-whisper
           if [[ "$PID_DIAGNOSTIC" == true ]]; then mode=--pid-diagnostic; fi
+          vad_global_pool=0
+          if [[ "$PID_DIAGNOSTIC" == true && "$VAD_GLOBAL_POOL" == true ]]; then vad_global_pool=1; fi
           sudo systemd-run --scope --property=Delegate=yes \
             --working-directory="$GITHUB_WORKSPACE" \
             --setenv=MEDIA_PYTHON="$RUNNER_TEMP/media-venv/bin/python" \
             --setenv=HF_HUB_CACHE="$HOME/.cache/huggingface/hub" \
+            --setenv=ADAPTIVE_DIAGNOSTIC_VAD_GLOBAL_POOL="$vad_global_pool" \
             --setenv=HF_HUB_OFFLINE=1 \
             /usr/bin/bash "$GITHUB_WORKSPACE/work-cgroup-ci.sh" "$mode"
