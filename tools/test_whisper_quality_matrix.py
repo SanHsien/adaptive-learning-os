@@ -1,4 +1,5 @@
 import unittest
+from unittest.mock import patch
 import shutil
 import subprocess
 import sys
@@ -6,7 +7,7 @@ import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 
-from real_whisper_quality_matrix import PHRASES, HELDOUT_PHRASES, edit_distance, equivalent, evaluate, register_audio, synthesize, parse_args, WordTimestampRunner
+from real_whisper_quality_matrix import PHRASES, HELDOUT_PHRASES, edit_distance, equivalent, evaluate, register_audio, synthesize, parse_args, WordTimestampRunner, independent_vad_segments
 
 from real_whisper_quality_smoke import equations_correct
 
@@ -46,6 +47,23 @@ class QualityMatrixTests(unittest.TestCase):
         self.assertEqual((args.model, args.device, args.compute_type),
                          ('medium', 'cuda', 'int8_float16'))
         self.assertTrue(args.standard_word_timestamps)
+
+    def test_independent_vad_restores_global_offsets(self):
+        from transcribe_local import SAMPLE_RATE
+        audio = [0] * (5 * SAMPLE_RATE)
+        spans = [{'start': SAMPLE_RATE, 'end': 2 * SAMPLE_RATE},
+                 {'start': 3 * SAMPLE_RATE, 'end': 4 * SAMPLE_RATE}]
+        vad = SimpleNamespace(VadOptions=lambda **options: options,
+                              get_speech_timestamps=lambda audio, options: spans)
+        with patch.dict(sys.modules, {'faster_whisper.vad': vad}), \
+                patch('real_whisper_quality_matrix.transcribe_segments',
+                      side_effect=lambda *a, **kw: iter([SimpleNamespace(start=0.1, end=0.9, text='cue')])) as run:
+            result = list(independent_vad_segments(None, audio, 'zh', batched=True))
+        self.assertEqual([(x.start, x.end) for x in result], [(1.1, 1.9), (3.1, 3.9)])
+        self.assertEqual(run.call_count, 2)
+        self.assertTrue(all(call.kwargs['batched'] for call in run.call_args_list))
+        self.assertFalse(parse_args([]).independent_vad)
+        self.assertTrue(parse_args(['--independent-vad']).independent_vad)
 
     def test_word_timestamp_runner_preserves_other_options(self):
         model = SimpleNamespace(transcribe=lambda audio, **kw: (audio, kw))

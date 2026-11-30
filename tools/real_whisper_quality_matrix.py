@@ -7,6 +7,7 @@ import subprocess
 import tempfile
 import time
 from pathlib import Path
+from types import SimpleNamespace
 
 from real_whisper_quality_smoke import equations_correct, normalize
 from transcribe_local import SAMPLE_RATE, decode_bounded, render_srt, transcribe_segments
@@ -191,6 +192,8 @@ def parse_args(argv=None):
     parser.add_argument('--standard-word-timestamps', action='store_true')
     parser.add_argument('--winrt-voices', action='store_true',
                         help='Compare three independent zh-TW WinRT voices at default rate')
+    parser.add_argument('--independent-vad', action='store_true',
+                        help='Decode each detected speech span independently')
     parser.add_argument('--heldout', action='store_true', help='Use independent educational phrases')
     return parser.parse_args(argv)
 
@@ -203,6 +206,19 @@ class WordTimestampRunner:
         return self.model.transcribe(audio, **dict(options, word_timestamps=True))
 
 
+def independent_vad_segments(model, audio, language, *, batched=False):
+    from faster_whisper.vad import VadOptions, get_speech_timestamps
+
+    spans = get_speech_timestamps(audio, VadOptions(
+        min_silence_duration_ms=1000, max_speech_duration_s=30, speech_pad_ms=200))
+    for span in spans:
+        offset = span['start'] / SAMPLE_RATE
+        clip = audio[span['start']:span['end']]
+        for segment in transcribe_segments(model, clip, language, batched=batched):
+            yield SimpleNamespace(start=segment.start + offset, end=segment.end + offset,
+                                  text=segment.text)
+
+
 def main(argv=None):
     from faster_whisper import BatchedInferencePipeline, WhisperModel
 
@@ -210,6 +226,7 @@ def main(argv=None):
     model = WhisperModel(args.model, device=args.device, compute_type=args.compute_type,
                          cpu_threads=4, local_files_only=True)
     standard = WordTimestampRunner(model) if args.standard_word_timestamps else model
+    segment_runner = independent_vad_segments if args.independent_vad else transcribe_segments
     outcomes = []
     equivalent_outcomes = []
     seen_audio = {}
@@ -227,7 +244,7 @@ def main(argv=None):
             for mode in ('standard', 'batch'):
                 runner = BatchedInferencePipeline(model=model) if mode == 'batch' else standard
                 started = time.monotonic()
-                segments = list(transcribe_segments(runner, audio, 'zh', batched=mode == 'batch'))
+                segments = list(segment_runner(runner, audio, 'zh', batched=mode == 'batch'))
                 render_srt(segments)
                 result = evaluate(segments, intervals, cer_limit, heldout=args.heldout)
                 outcomes.append(result['passed'])
@@ -238,6 +255,7 @@ def main(argv=None):
                                   'model': args.model, 'device': args.device,
                                   'compute_type': args.compute_type,
                                   'word_timestamps': mode == 'batch' or args.standard_word_timestamps,
+                                  'independent_vad': args.independent_vad,
                                   'duration': len(audio) / SAMPLE_RATE,
                                   'seconds': round(time.monotonic() - started, 2),
                                   **result}, ensure_ascii=True), flush=True)
