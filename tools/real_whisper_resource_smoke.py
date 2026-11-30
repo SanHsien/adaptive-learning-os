@@ -133,6 +133,9 @@ def long_audio(target, duration_seconds):
     synthetic_audio(short, 30)
     speech = decode_bounded(short)
     pcm = (speech * 32768).astype(np.int16)
+    if os.name != 'nt':
+        # Quantize synthetic speech to 12 effective bits for lossless compression.
+        pcm = (pcm >> 4) << 4
     total = duration_seconds * SAMPLE_RATE
     with av.open(str(target), 'w') as container:
         stream = container.add_stream('alac', rate=SAMPLE_RATE)
