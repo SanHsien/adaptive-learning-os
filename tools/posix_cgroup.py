@@ -209,8 +209,13 @@ class PosixCgroupJob:
             raise ValueError("worker command cannot be empty")
         script = str(Path(__file__).resolve())
         bootstrap = [sys._base_executable, "-I", script, "exec", str(self.directory), "--", *command]
+        # Linux pids.max counts threads as well as processes. Avoid nested native pools.
+        environment = os.environ.copy()
+        for name in ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "NUMEXPR_NUM_THREADS", "BLIS_NUM_THREADS"):
+            environment[name] = "1"
         return subprocess.Popen(
             bootstrap,
+            env=environment,
             stdout=subprocess.DEVNULL,
             stderr=stderr,
             close_fds=True,
