@@ -223,7 +223,7 @@ def main():
     parser = argparse.ArgumentParser(description='Sample real Whisper process-tree resources')
     parser.add_argument('--duration-seconds', type=int, default=45, choices=range(30, MAX_AUDIO_SECONDS + 1), metavar='30..3600')
     parser.add_argument('--device', choices=('cpu', 'cuda'), default='cpu')
-    parser.add_argument('--model', choices=('small', 'medium', 'large-v3-turbo'), default='small')
+    parser.add_argument('--model', choices=('small', 'medium', 'large-v2', 'large-v3-turbo'), default='small')
     parser.add_argument('--gpu-memory', action='store_true', help='Sample Windows GPU process memory')
     parser.add_argument('--batched', action='store_true')
     options = parser.parse_args()

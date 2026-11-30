@@ -1,5 +1,7 @@
 # 驗收清冊
 
+2026-11-30：Windows RTX 3060 Large-v2 CUDA INT8 批次獨立 VAD 的 3600 秒合成 M4A 資源驗收失敗（exit 1，chunk 42c1df）。正式 worker 在 CTranslate2 Whisper 模型初始化時出現 RuntimeError: mkl_malloc: failed to allocate memory，未進入轉錄。Windows Job Object 設定 4 GiB 記憶體限制，尚未確認與本次失敗的因果關係；未放寬限制或變更正式模型設定。品質矩陣的 INT8_FLOAT16 直接診斷不等同正式 worker 資源驗收。d7b3e18 的 CI run 46443162079 與 CodeQL run 46443162086 均成功。P0 仍待自然人聲、跨硬體及資源驗收。
+
 2026-11-29：重新執行 Chrome OCR 執行中關閉驗收（`.venv/Scripts/python.exe -u tools/browser_ocr_close_smoke.py`，exit 0）。Chrome 158.0.8127.37 在確認 1 個 OCR Worker target 存活時呼叫 `browser.close()`，關閉耗時 0.458 秒，7 個 Chrome 作業系統程序 PID 全數退出。此為合成圖片及單次關閉驗收，僅證明本機此版本 Chrome 的程序樹退出；不代表頁面端 `finally` 回呼可在瀏覽器終止後執行，也不代表其他瀏覽器或 OS 行為。P0 仍未完成。
 
 2026-11-29：在上述驗收紀錄更新後重新執行本機回歸，`npm ci` 安裝 42 套件且 audit 0 vulnerabilities；`npm test` 36/36；Python unittest discovery 71 項、65 通過及 6 項平台專用略過；相依 freshness 19/19；`src/`、`tests/` 共 10 個 JavaScript 檔案 `node --check` 全數通過；`git diff --check` 通過。Windows 的 5 項 Linux cgroup v2 專項測試均依平台條件略過，Linux 實機證據仍以 Ubuntu delegated CI run `46247493934` 為準。npm 顯示 Tesseract.js postinstall 尚未列入 allowScripts，未變更安裝腳本允許清單。
