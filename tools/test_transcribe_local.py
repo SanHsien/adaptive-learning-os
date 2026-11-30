@@ -471,7 +471,7 @@ class TranscriptionTests(unittest.TestCase):
                 render_srt(segments)
 
     def test_linux_inference_thread_diagnostic(self):
-        for flag, expected in (('0', 2), ('1', 1)):
+        for flag, expected in (('', 1), ('0', 2), ('1', 1)):
             with self.subTest(flag=flag), tempfile.TemporaryDirectory() as folder:
                 source = Path(folder) / 'lesson.wav'
                 source.write_bytes(b'RIFF0000WAVE')

@@ -8,9 +8,9 @@ on:
         type: boolean
         default: false
       cpu_single_thread:
-        description: Use one inference CPU thread for this acceptance run
+        description: Use the production single inference CPU thread (false opts into two-thread diagnostics)
         type: boolean
-        default: false
+        default: true
 
 permissions:
   contents: read
