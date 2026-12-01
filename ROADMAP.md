@@ -90,3 +90,5 @@ Large-v2 30 秒有界診斷 INT8 與 INT8_FLOAT16 均初始化失敗，Job 峰�
 2026-12-01: Add opt-in same-runner ARM64 INT8 single-thread batch size 2/4 comparison with 120-second synthetic HTTP jobs and existing resource limits. Production batch size remains 2; live evidence pending.
 
 2026-12-01: ARM64 batch-size diagnostic run 46673347576 passed both 120-second synthetic jobs. Batch 2: 77.43 s, 1302618112 bytes peak memory; batch 4: 73.11 s, 2079633408 bytes. Both had zero PID and memory events and confirmed worker cgroup cleanup. Keep batch 2 as the production default: the modest single-run wall-time improvement does not justify the higher memory footprint or establish one-hour throughput. Actual clip grouping was not independently measured.
+
+2026-12-01: Chrome memory-infra diagnostic after 30 synthetic OCR calls observed renderer private memory 30.57 to 43.37 MiB and browser-wide private memory 301.91 to 665.24 MiB; GPU private memory was 471.62 and 471.34 MiB after batches two and three. The renderer allocator event aggregation is incomplete; root cause and long-duration stability remain open. See docs/ACCEPTANCE.md.
