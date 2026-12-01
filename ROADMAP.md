@@ -88,3 +88,5 @@ Large-v2 30 秒有界診斷 INT8 與 INT8_FLOAT16 均初始化失敗，Job 峰�
 2026-12-01: ARM64 same-runner CPU compute diagnostic run 46671209556 passed both 60-second synthetic jobs. INT8: 43.73 s, 949567488 bytes peak memory; FP32: 77.44 s, 1729146880 bytes. Both had zero PID and memory events and confirmed worker cgroup cleanup. Retain INT8 production default; this short comparison does not establish representative recognition quality or satisfy the one-hour ARM64 throughput gate.
 
 2026-12-01: Add opt-in same-runner ARM64 INT8 single-thread batch size 2/4 comparison with 120-second synthetic HTTP jobs and existing resource limits. Production batch size remains 2; live evidence pending.
+
+2026-12-01: ARM64 batch-size diagnostic run 46673347576 passed both 120-second synthetic jobs. Batch 2: 77.43 s, 1302618112 bytes peak memory; batch 4: 73.11 s, 2079633408 bytes. Both had zero PID and memory events and confirmed worker cgroup cleanup. Keep batch 2 as the production default: the modest single-run wall-time improvement does not justify the higher memory footprint or establish one-hour throughput. Actual clip grouping was not independently measured.
