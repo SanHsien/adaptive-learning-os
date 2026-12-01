@@ -91,7 +91,7 @@ Large-v2 30 秒有界診斷 INT8 與 INT8_FLOAT16 均初始化失敗，Job 峰�
 
 2026-12-01: ARM64 batch-size diagnostic run 46673347576 passed both 120-second synthetic jobs. Batch 2: 77.43 s, 1302618112 bytes peak memory; batch 4: 73.11 s, 2079633408 bytes. Both had zero PID and memory events and confirmed worker cgroup cleanup. Keep batch 2 as the production default: the modest single-run wall-time improvement does not justify the higher memory footprint or establish one-hour throughput. Actual clip grouping was not independently measured.
 
-2026-12-02: Add opt-in ARM64 single-thread phase profiling of a 600-second synthetic HTTP transcription; live timing evidence pending.
+2026-12-02: ARM64 single-thread phase profiling run 46769621961 passed a 600-second synthetic HTTP transcription in 377.86 s (39 cues, final cue 599.96 s), with zero PID and memory events and confirmed cgroup cleanup. Model generation, encoding and word alignment are visible costs; the selective profile is incomplete and cumulative times overlap. The 3600-second throughput gate remains open. See docs/ACCEPTANCE.md.
 
 2026-12-01: Chrome memory-infra diagnostic after 30 synthetic OCR calls observed renderer private memory 30.57 to 43.37 MiB and browser-wide private memory 301.91 to 665.24 MiB; GPU private memory was 471.62 and 471.34 MiB after batches two and three. The renderer allocator event aggregation is incomplete; root cause and long-duration stability remain open. See docs/ACCEPTANCE.md.
 
