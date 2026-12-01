@@ -404,6 +404,14 @@ class TranscriptionTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'Unsupported diagnostic batch size'):
                 list(transcribe_segments(model, [0] * 496000, 'zh', batched=True))
         model.reset_mock()
+        model.transcribe.return_value = iter([SimpleNamespace(start=0, end=1, text='speech')]), None
+        with patch.dict(sys.modules, {'faster_whisper.vad': vad}), patch.dict('os.environ', {'ADAPTIVE_DIAGNOSTIC_BEAM_SIZE': '3'}):
+            list(transcribe_segments(model, [0] * 496000, 'zh', batched=True))
+        self.assertEqual(model.transcribe.call_args.kwargs['beam_size'], 3)
+        with patch.dict(sys.modules, {'faster_whisper.vad': vad}), patch.dict('os.environ', {'ADAPTIVE_DIAGNOSTIC_BEAM_SIZE': '1'}):
+            with self.assertRaisesRegex(ValueError, 'Unsupported diagnostic beam size'):
+                list(transcribe_segments(model, [0] * 496000, 'zh', batched=True))
+        model.reset_mock()
         vad.get_speech_timestamps.return_value = []
         with patch.dict(sys.modules, {'faster_whisper.vad': vad}):
             self.assertEqual(list(transcribe_segments(model, [0] * 16000, 'zh', batched=True)), [])

@@ -29,10 +29,17 @@ printf '%s' '+cpu +memory +pids' > "$scope_cgroup/cgroup.subtree_control"
 printf '%s' '+cpu +memory +pids' > "$test_base/cgroup.subtree_control"
 
 export ADAPTIVE_TRANSCRIBE_CGROUP="$test_base"
-if [[ "${1:-}" == "--real-whisper" || "${1:-}" == "--pid-diagnostic" || "${1:-}" == "--compute-diagnostic" || "${1:-}" == "--batch-diagnostic" || "${1:-}" == "--timing-diagnostic" ]]; then
+if [[ "${1:-}" == "--real-whisper" || "${1:-}" == "--pid-diagnostic" || "${1:-}" == "--compute-diagnostic" || "${1:-}" == "--batch-diagnostic" || "${1:-}" == "--timing-diagnostic" || "${1:-}" == "--beam-diagnostic" ]]; then
   status=0
   if [[ "$1" == "--timing-diagnostic" ]]; then
     ADAPTIVE_DIAGNOSTIC_PHASE_TIMING=1 "$MEDIA_PYTHON" -u tools/real_whisper_http_smoke.py --duration-seconds 600 || status=$?
+  elif [[ "$1" == "--beam-diagnostic" ]]; then
+    for beam_size in 5 3; do
+      echo "Diagnostic beam size: $beam_size"
+      ADAPTIVE_DIAGNOSTIC_BEAM_SIZE="$beam_size" "$MEDIA_PYTHON" -u tools/real_whisper_http_smoke.py --duration-seconds 120 || status=$?
+      test "$(find "$test_base" -mindepth 1 -maxdepth 1 -type d -printf '%f\n')" = runner
+      echo "Worker cgroup cleanup confirmed for beam size $beam_size"
+    done
   elif [[ "$1" == "--batch-diagnostic" ]]; then
     for batch_size in 2 4; do
       echo "Diagnostic batch size: $batch_size"

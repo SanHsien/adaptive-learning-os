@@ -224,6 +224,11 @@ def transcribe_segments(model, audio, language, *, batched=False):
             batch_size = os.environ.get('ADAPTIVE_DIAGNOSTIC_BATCH_SIZE', '2')
             if batch_size not in ('2', '4'):
                 raise ValueError('Unsupported diagnostic batch size')
+            beam_size = os.environ.get('ADAPTIVE_DIAGNOSTIC_BEAM_SIZE')
+            if beam_size is not None:
+                if beam_size not in ('3', '5'):
+                    raise ValueError('Unsupported diagnostic beam size')
+                options['beam_size'] = int(beam_size)
             options.update(batch_size=int(batch_size), clip_timestamps=clips,
                            word_timestamps=True, without_timestamps=False)
         segments, _ = model.transcribe(chunk, **options)
