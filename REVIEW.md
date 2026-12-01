@@ -62,3 +62,5 @@ MP3 truncation fix commit: e2cdbb2afea9558fc65c5d27861aa64811c13872; date 2026-1
 2026-12-01：Tesseract 語言模型初始化失敗時 Promise 懸置及 Worker 殘留，修復 commit b89a9a7；Chrome HTTP 404 回歸（aa48cc）確認拒絕、零 Worker、零未捕捉頁面錯誤，解除攔截可重新辨識。初始化逾時、取消及長時間資源穩定性仍待驗收。
 
 2026-12-01: OCR initialization cancellation and deadline cleanup fixed in 475258b; Chrome abort, timeout, HTTP 404 and retry passed (829025). Long-duration resource stability remains open.
+
+2026-12-01: ARM64 diagnostic strace without native stack support previously prevented worker startup. Fix commit d1f6599; run 46667740621 completed with failed clone tracing and cgroup cleanup. Native stack attribution remains unavailable.

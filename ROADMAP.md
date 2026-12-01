@@ -76,3 +76,5 @@ Large-v2 30 秒有界診斷 INT8 與 INT8_FLOAT16 均初始化失敗，Job 峰�
 2026-12-01: ARM64 one-hour synthetic Whisper run 46654093550 failed at the existing 1800-second timeout (HTTP 504); worker cgroup cleanup confirmed, PID and OOM events zero. ARM64 throughput remains open. See docs/ACCEPTANCE.md.
 
 2026-12-01: ARM64 short two-thread PID diagnostic run 46667408918 stopped before transcription because the runner strace build lacks native stack support. Probe stack support and retain failed clone tracing on runners without it; rerun pending.
+
+2026-12-01: ARM64 two-thread short diagnostic retry run 46667740621 completed the 60-second synthetic M4A in 31.69 s with 5 cues and cleanup. PID max events and failed clone3 calls both reached 210; native stack evidence is unavailable. The one-hour ARM64 throughput gate remains open. See docs/ACCEPTANCE.md.
