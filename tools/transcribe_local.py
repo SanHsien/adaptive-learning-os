@@ -221,7 +221,10 @@ def transcribe_segments(model, audio, language, *, batched=False):
                     clips.append({'start': start_sample / SAMPLE_RATE, 'end': end_sample / SAMPLE_RATE})
             if not clips:
                 continue
-            options.update(batch_size=2, clip_timestamps=clips,
+            batch_size = os.environ.get('ADAPTIVE_DIAGNOSTIC_BATCH_SIZE', '2')
+            if batch_size not in ('2', '4'):
+                raise ValueError('Unsupported diagnostic batch size')
+            options.update(batch_size=int(batch_size), clip_timestamps=clips,
                            word_timestamps=True, without_timestamps=False)
         segments, _ = model.transcribe(chunk, **options)
         offset_seconds = offset / SAMPLE_RATE

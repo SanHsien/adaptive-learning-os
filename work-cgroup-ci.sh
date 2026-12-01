@@ -29,9 +29,17 @@ printf '%s' '+cpu +memory +pids' > "$scope_cgroup/cgroup.subtree_control"
 printf '%s' '+cpu +memory +pids' > "$test_base/cgroup.subtree_control"
 
 export ADAPTIVE_TRANSCRIBE_CGROUP="$test_base"
-if [[ "${1:-}" == "--real-whisper" || "${1:-}" == "--pid-diagnostic" || "${1:-}" == "--compute-diagnostic" ]]; then
+if [[ "${1:-}" == "--real-whisper" || "${1:-}" == "--pid-diagnostic" || "${1:-}" == "--compute-diagnostic" || "${1:-}" == "--batch-diagnostic" ]]; then
   status=0
-  if [[ "$1" == "--compute-diagnostic" ]]; then
+  if [[ "$1" == "--batch-diagnostic" ]]; then
+    for batch_size in 2 4; do
+      echo "Diagnostic batch size: $batch_size"
+      ADAPTIVE_DIAGNOSTIC_BATCH_SIZE="$batch_size" \
+        "$MEDIA_PYTHON" -u tools/real_whisper_http_smoke.py --duration-seconds 120 || status=$?
+      test "$(find "$test_base" -mindepth 1 -maxdepth 1 -type d -printf '%f\n')" = runner
+      echo "Worker cgroup cleanup confirmed for batch size $batch_size"
+    done
+  elif [[ "$1" == "--compute-diagnostic" ]]; then
     for compute_type in int8 float32; do
       echo "Diagnostic compute type: $compute_type"
       ADAPTIVE_DIAGNOSTIC_CPU_COMPUTE_TYPE="$compute_type" \
