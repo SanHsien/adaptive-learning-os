@@ -26,6 +26,10 @@ on:
         description: Compare batch sizes 2 and 4 in the same runner using synthetic HTTP jobs
         type: boolean
         default: false
+      phase_timing:
+        description: Profile one 600-second synthetic ARM64 HTTP transcription
+        type: boolean
+        default: false
       compare_compute_types:
         description: Compare supported int8 and float32 in the same runner using short synthetic HTTP jobs
         type: boolean
@@ -70,6 +74,8 @@ jobs:
           RESTRICT_CPU_AFFINITY: ${{ inputs.restrict_cpu_affinity }}
           COMPARE_COMPUTE_TYPES: ${{ inputs.compare_compute_types }}
           COMPARE_BATCH_SIZES: ${{ inputs.compare_batch_sizes }}
+          PHASE_TIMING: ${{ inputs.phase_timing }}
+          EXPECTED_ARCH: ${{ inputs.architecture }}
         run: |
           mode=--real-whisper
           single_thread=0
@@ -99,6 +105,13 @@ jobs:
               exit 1
             fi
             mode=--batch-diagnostic
+          fi
+          if [[ "$PHASE_TIMING" == true ]]; then
+            if [[ "$EXPECTED_ARCH" != arm64 || "$CPU_SINGLE_THREAD" != true || "$PID_DIAGNOSTIC" == true || "$RESTRICT_CPU_AFFINITY" == true || "$COMPARE_COMPUTE_TYPES" == true || "$COMPARE_BATCH_SIZES" == true ]]; then
+              echo "Phase timing requires ARM64 single-thread operation without other diagnostics" >&2
+              exit 1
+            fi
+            mode=--timing-diagnostic
           fi
           sudo "${affinity_args[@]}" systemd-run --scope --property=Delegate=yes \
             --working-directory="$GITHUB_WORKSPACE" \

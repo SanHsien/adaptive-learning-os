@@ -338,4 +338,28 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    if os.environ.get('ADAPTIVE_DIAGNOSTIC_PHASE_TIMING') == '1':
+        import cProfile
+        import json
+        import pstats
+        profile = cProfile.Profile()
+        try:
+            profile.runcall(main)
+        finally:
+            stats = pstats.Stats(profile)
+            names = {'decode_bounded', 'get_speech_timestamps', 'extract_features',
+                     '__call__', 'encode', 'generate_segment_batched', 'add_word_timestamps',
+                     'find_alignment', 'transcribe_segments', 'transcribe', 'render_srt'}
+            phases = []
+            for (filename, _line, name), (primitive, calls, own, total, _) in stats.stats.items():
+                module = Path(filename).name
+                if (name in names and module in {'transcribe_local.py', 'transcribe.py',
+                                                'vad.py', 'feature_extractor.py'}) or (
+                        'ctranslate2' in name.lower()):
+                    phases.append({'module': module, 'function': name, 'calls': calls,
+                                   'own_seconds': round(own, 3), 'cumulative_seconds': round(total, 3)})
+            print(json.dumps({'diagnostic': 'phase_timing', 'profile_seconds': round(stats.total_tt, 3),
+                              'phases': sorted(phases, key=lambda row: -row['cumulative_seconds'])}),
+                  file=sys.stderr, flush=True)
+    else:
+        main()
