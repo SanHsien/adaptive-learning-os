@@ -43,7 +43,9 @@ export async function recognizeImage(file, signal) {
     workerPath: new URL('worker.min.js', base).href,
     corePath: new URL('core/', base).href,
     langPath: base.href.replace(/\/$/, ''),
-    workerBlobURL: false
+    workerBlobURL: false,
+    // Job failures propagate through their promises; avoid an uncaught page error.
+    errorHandler: () => {}
   });
   // Cancellation during worker initialization must still dispose the worker.
   let terminationPromise;
