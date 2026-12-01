@@ -60,3 +60,5 @@ MP3 truncation fix commit: e2cdbb2afea9558fc65c5d27861aa64811c13872; date 2026-1
 2026-11-30：Linux Whisper CPU 雙執行緒曾觸及 cgroup PID 限額，改為正式預設單執行緒，修復 commit：cea221e52315c21ce800bde2f0b9d32346ffabdf。3600 秒正式 HTTP 等效設定實測 run 46454486700 成功，pids.events max=0、OOM=0、cgroup 清理成功；未設定旗標的預設分支由單元測試覆蓋。
 
 2026-12-01：Tesseract 語言模型初始化失敗時 Promise 懸置及 Worker 殘留，修復 commit b89a9a7；Chrome HTTP 404 回歸（aa48cc）確認拒絕、零 Worker、零未捕捉頁面錯誤，解除攔截可重新辨識。初始化逾時、取消及長時間資源穩定性仍待驗收。
+
+2026-12-01: OCR initialization cancellation and deadline cleanup fixed in 475258b; Chrome abort, timeout, HTTP 404 and retry passed (829025). Long-duration resource stability remains open.
