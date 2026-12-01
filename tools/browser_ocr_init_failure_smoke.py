@@ -51,6 +51,39 @@ def run():
             assert '404' in failed.get('error', ''), failed
             assert_cleanup()
             page.unroute(pattern)
+            # Hold the model response until the worker is cancelled or times out.
+            page.route(pattern, lambda route: None)
+            stalled = """async (mode) => {
+                const controller = new AbortController();
+                const options = {
+                    workerPath: new URL('/vendor/ocr/worker.min.js', location.href).href,
+                    corePath: new URL('/vendor/ocr/core/', location.href).href,
+                    langPath: new URL('/vendor/ocr', location.href).href,
+                    workerBlobURL: false,
+                    errorHandler: () => {},
+                    initializationSignal: controller.signal,
+                    initializationTimeoutMs: mode === 'timeout' ? 1500 : 10000,
+                    cacheMethod: 'none'
+                };
+                const started = performance.now();
+                const result = Tesseract.createWorker('chi_tra', 1, options);
+                if (mode === 'abort') setTimeout(() => controller.abort(), 1000);
+                try {
+                    const worker = await result;
+                    await worker.terminate();
+                    return {resolved: true};
+                } catch (error) {
+                    return {name: error.name, error: String(error), elapsed: performance.now() - started};
+                }
+            }"""
+            cancelled = page.evaluate(stalled, 'abort')
+            assert cancelled.get('name') == 'AbortError' and cancelled['elapsed'] < 5000, cancelled
+            assert_cleanup()
+            timed_out = page.evaluate(stalled, 'timeout')
+            assert 'timed out' in timed_out.get('error', '') and 1400 <= timed_out['elapsed'] < 5000, timed_out
+            assert_cleanup()
+            page.unroute(pattern)
+            print(f'PASS: initialization abort {cancelled}; timeout {timed_out}', flush=True)
             retried = page.evaluate(recognize, encoded)
             assert marker in ''.join(retried.get('text', '').split()), retried
             assert_cleanup()

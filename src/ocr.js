@@ -44,6 +44,8 @@ export async function recognizeImage(file, signal) {
     corePath: new URL('core/', base).href,
     langPath: base.href.replace(/\/$/, ''),
     workerBlobURL: false,
+    initializationSignal: signal,
+    initializationTimeoutMs: 60000,
     // Job failures propagate through their promises; avoid an uncaught page error.
     errorHandler: () => {}
   });
