@@ -72,3 +72,5 @@ Large-v2 30 秒有界診斷 INT8 與 INT8_FLOAT16 均初始化失敗，Job 峰�
 2026-12-01: OCR image-message transfer comparison (30 recognitions per arm): renderer private memory after GC increased 13.31 MiB with structured clone and 14.18 MiB with transferable buffers. Both arms matched the synthetic marker and reached zero worker targets. Retain the production message path; long-duration stability remains open. See docs/ACCEPTANCE.md.
 
 2026-12-01: Linux real Whisper workflow adds an optional ARM64 hosted runner (x64 remains the default). The 3600-second synthetic cgroup acceptance on ARM64 is pending actual execution; representative speech and other hardware remain open.
+
+2026-12-01: ARM64 one-hour synthetic Whisper run 46654093550 failed at the existing 1800-second timeout (HTTP 504); worker cgroup cleanup confirmed, PID and OOM events zero. ARM64 throughput remains open. See docs/ACCEPTANCE.md.
