@@ -68,3 +68,5 @@ Large-v2 30 秒有界診斷 INT8 與 INT8_FLOAT16 均初始化失敗，Job 峰�
 2026-12-01: Direct synthetic OCR comparison, 30 recognitions per arm, completed with zero worker targets after each batch. Sampled renderer private memory increased 13.48 MiB with per-image workers and 106.50 MiB with one worker per ten images; retain the current lifecycle pending further evidence. Long-duration stability remains open. See docs/ACCEPTANCE.md.
 
 2026-12-01: OCR isolation diagnostic (25 recognitions per arm): separate top-level pages kept two persistent renderer samples nearly flat; hidden same-origin iframe removal retained the growing renderer (28.08 to 45.00 MiB). Both arms reached zero worker targets. No production isolation change; long-duration stability remains open. See docs/ACCEPTANCE.md.
+
+2026-12-01: OCR image-message transfer comparison (30 recognitions per arm): renderer private memory after GC increased 13.31 MiB with structured clone and 14.18 MiB with transferable buffers. Both arms matched the synthetic marker and reached zero worker targets. Retain the production message path; long-duration stability remains open. See docs/ACCEPTANCE.md.
