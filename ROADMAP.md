@@ -64,3 +64,5 @@ Large-v2 30 秒有界診斷 INT8 與 INT8_FLOAT16 均初始化失敗，Job 峰�
 2026-12-01：OCR 語言模型 HTTP 404 初始化失敗已修復，Chrome 實測失敗後無殘留 Worker、無未捕捉例外，恢復模型後可重新辨識。初始化逾時／取消與長期記憶體穩定性仍待驗收。
 
 2026-12-01：OCR 初始化取消、逾時及模型失敗後的 Worker 清理與重新辨識，Chrome 合成資料故障注入通過；正式初始化逾時上限 60 秒。長期記憶體穩定性與真實教材／跨硬體驗收仍待完成。
+
+2026-12-01: Direct synthetic OCR comparison, 30 recognitions per arm, completed with zero worker targets after each batch. Sampled renderer private memory increased 13.48 MiB with per-image workers and 106.50 MiB with one worker per ten images; retain the current lifecycle pending further evidence. Long-duration stability remains open. See docs/ACCEPTANCE.md.
