@@ -64,3 +64,5 @@ MP3 truncation fix commit: e2cdbb2afea9558fc65c5d27861aa64811c13872; date 2026-1
 2026-12-01: OCR initialization cancellation and deadline cleanup fixed in 475258b; Chrome abort, timeout, HTTP 404 and retry passed (829025). Long-duration resource stability remains open.
 
 2026-12-01: ARM64 diagnostic strace without native stack support previously prevented worker startup. Fix commit d1f6599; run 46667740621 completed with failed clone tracing and cgroup cleanup. Native stack attribution remains unavailable.
+
+2026-12-01: OCR Canvas GPU image-cache retention mitigation, fix commit 7f5a4649a34cfe6cf405702a3255b291d129a522. Paired Chrome synthetic diagnostic and focused OCR/browser regressions support the willReadFrequently option; sustained PDF stress and renderer growth remain open. See docs/ACCEPTANCE.md.
