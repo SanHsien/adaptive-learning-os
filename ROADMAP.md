@@ -84,3 +84,5 @@ Large-v2 30 秒有界診斷 INT8 與 INT8_FLOAT16 均初始化失敗，Job 峰�
 2026-12-01: ARM64 two-CPU affinity diagnostic run 46669548549 completed 60 seconds of synthetic M4A in 56.10 s with 306 PID-limit events and cleanup. Compared with the earlier unrestricted two-thread run (31.69 s, 210 events), this single-run comparison offers no support for adopting affinity. Keep it opt-in; ARM64 throughput remains open.
 
 2026-12-01: Add opt-in same-runner ARM64 CPU Small int8/float32 comparison using 60-second synthetic HTTP jobs with one inference thread, existing resource limits and per-job cleanup. Production default remains int8; live evidence pending.
+
+2026-12-01: ARM64 same-runner CPU compute diagnostic run 46671209556 passed both 60-second synthetic jobs. INT8: 43.73 s, 949567488 bytes peak memory; FP32: 77.44 s, 1729146880 bytes. Both had zero PID and memory events and confirmed worker cgroup cleanup. Retain INT8 production default; this short comparison does not establish representative recognition quality or satisfy the one-hour ARM64 throughput gate.
