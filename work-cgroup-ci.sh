@@ -34,7 +34,13 @@ if [[ "${1:-}" == "--real-whisper" || "${1:-}" == "--pid-diagnostic" ]]; then
   if [[ "$1" == "--pid-diagnostic" ]]; then
     # The tracer stays in the runner cgroup; only the production worker enters its PID-limited group.
     trace="$(mktemp)"
-    strace -f -tt -k -e trace=clone,clone3 -e status=failed -o "$trace" \
+    stack_args=()
+    if strace -k -o /dev/null true >/dev/null 2>&1; then
+      stack_args=(-k)
+    else
+      echo "Native stack traces unavailable; recording failed clone calls only"
+    fi
+    strace -f -tt "${stack_args[@]}" -e trace=clone,clone3 -e status=failed -o "$trace" \
       "$MEDIA_PYTHON" -u tools/real_whisper_http_smoke.py --duration-seconds 60 || status=$?
     echo "Failed clone calls by errno:"
     awk '/clone(3)?\(/ && / = -1 / {for (i=1;i<NF;i++) if ($i=="-1") {print $(i+1); break}}' "$trace" | sort | uniq -c
