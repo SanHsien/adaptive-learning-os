@@ -94,3 +94,5 @@ Large-v2 30 秒有界診斷 INT8 與 INT8_FLOAT16 均初始化失敗，Job 峰�
 2026-12-01: Chrome memory-infra diagnostic after 30 synthetic OCR calls observed renderer private memory 30.57 to 43.37 MiB and browser-wide private memory 301.91 to 665.24 MiB; GPU private memory was 471.62 and 471.34 MiB after batches two and three. The renderer allocator event aggregation is incomplete; root cause and long-duration stability remain open. See docs/ACCEPTANCE.md.
 
 2026-12-01: Corrected Chrome memory-infra event aggregation for 30 synthetic OCR calls. Main renderer CC effective-size accounting grew from 7.50 to 396.50 MiB; renderer private memory grew from 31.52 to 43.86 MiB. GPU process private memory plateaued near 469 MiB after 20 calls. CC suballocation and long-duration stability remain open. See docs/ACCEPTANCE.md.
+
+2026-12-01: Paired Chrome OCR Canvas diagnostic identified retained GPU image-cache accounting. OCR downsampling now requests willReadFrequently; targeted initialization/cancellation and automated regression passed. Full 2,000-page retest and renderer stability remain open. See docs/ACCEPTANCE.md.

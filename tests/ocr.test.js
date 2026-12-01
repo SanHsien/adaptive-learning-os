@@ -179,7 +179,11 @@ test('OCR releases canvas after asynchronous encoding on success and failure', a
     for (const succeeds of [true, false]) {
       let closed = false;
       let finishEncoding;
-      const canvas = {width: 0, height: 0, getContext: () => ({fillRect() {}, drawImage() {}}), toBlob: callback => { finishEncoding = callback; }};
+      const canvas = {width: 0, height: 0, getContext: (type, options) => {
+        assert.equal(type, '2d');
+        assert.deepEqual(options, {alpha: false, willReadFrequently: true});
+        return {fillRect() {}, drawImage() {}};
+      }, toBlob: callback => { finishEncoding = callback; }};
       globalThis.createImageBitmap = async () => ({width: 100, height: 50, close() { closed = true; }});
       globalThis.document = {createElement: () => canvas};
       globalThis.Tesseract = {createWorker: async () => {

@@ -17,7 +17,8 @@ async function downsample(file) {
     canvas = document.createElement('canvas');
     canvas.width = Math.max(1, Math.round(bitmap.width * scale));
     canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-    const ctx = canvas.getContext('2d', {alpha: false});
+    // Prefer CPU-backed readback for PNG encoding to reduce retained GPU image cache.
+    const ctx = canvas.getContext('2d', {alpha: false, willReadFrequently: true});
     if (!ctx) throw new Error('無法初始化本機 OCR 畫布');
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
