@@ -18,6 +18,10 @@ on:
         description: Use the production single inference CPU thread (false opts into two-thread diagnostics)
         type: boolean
         default: true
+      restrict_cpu_affinity:
+        description: Limit the diagnostic process tree to two available CPUs before native libraries load
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -55,12 +59,23 @@ jobs:
         env:
           PID_DIAGNOSTIC: ${{ inputs.pid_diagnostic }}
           CPU_SINGLE_THREAD: ${{ inputs.cpu_single_thread }}
+          RESTRICT_CPU_AFFINITY: ${{ inputs.restrict_cpu_affinity }}
         run: |
           mode=--real-whisper
           single_thread=0
           if [[ "$CPU_SINGLE_THREAD" == true ]]; then single_thread=1; fi
           if [[ "$PID_DIAGNOSTIC" == true ]]; then mode=--pid-diagnostic; fi
-          sudo systemd-run --scope --property=Delegate=yes \
+          affinity_args=()
+          if [[ "$RESTRICT_CPU_AFFINITY" == true ]]; then
+            if [[ "$PID_DIAGNOSTIC" != true ]]; then
+              echo "CPU affinity restriction is diagnostic-only" >&2
+              exit 1
+            fi
+            cpu_list=$(python3 -c 'import os; cpus = sorted(os.sched_getaffinity(0)); assert len(cpus) >= 2; print(",".join(map(str, cpus[:2])))')
+            echo "Diagnostic CPU affinity: $cpu_list"
+            affinity_args=(taskset -c "$cpu_list")
+          fi
+          sudo "${affinity_args[@]}" systemd-run --scope --property=Delegate=yes \
             --working-directory="$GITHUB_WORKSPACE" \
             --setenv=MEDIA_PYTHON="$RUNNER_TEMP/media-venv/bin/python" \
             --setenv=HF_HUB_CACHE="$HOME/.cache/huggingface/hub" \
