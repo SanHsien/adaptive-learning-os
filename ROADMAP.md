@@ -80,3 +80,5 @@ Large-v2 30 秒有界診斷 INT8 與 INT8_FLOAT16 均初始化失敗，Job 峰�
 2026-12-01: ARM64 two-thread short diagnostic retry run 46667740621 completed the 60-second synthetic M4A in 31.69 s with 5 cues and cleanup. PID max events and failed clone3 calls both reached 210; native stack evidence is unavailable. The one-hour ARM64 throughput gate remains open. See docs/ACCEPTANCE.md.
 
 2026-12-01: Add opt-in two-CPU affinity for the short Linux PID diagnostic to test whether constraining the process tree before native library initialization reduces ARM64 clone contention. Production defaults and resource limits remain unchanged; actual diagnostic evidence pending.
+
+2026-12-01: ARM64 two-CPU affinity diagnostic run 46669548549 completed 60 seconds of synthetic M4A in 56.10 s with 306 PID-limit events and cleanup. Compared with the earlier unrestricted two-thread run (31.69 s, 210 events), this single-run comparison offers no support for adopting affinity. Keep it opt-in; ARM64 throughput remains open.
