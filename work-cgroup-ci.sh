@@ -29,9 +29,17 @@ printf '%s' '+cpu +memory +pids' > "$scope_cgroup/cgroup.subtree_control"
 printf '%s' '+cpu +memory +pids' > "$test_base/cgroup.subtree_control"
 
 export ADAPTIVE_TRANSCRIBE_CGROUP="$test_base"
-if [[ "${1:-}" == "--real-whisper" || "${1:-}" == "--pid-diagnostic" ]]; then
+if [[ "${1:-}" == "--real-whisper" || "${1:-}" == "--pid-diagnostic" || "${1:-}" == "--compute-diagnostic" ]]; then
   status=0
-  if [[ "$1" == "--pid-diagnostic" ]]; then
+  if [[ "$1" == "--compute-diagnostic" ]]; then
+    for compute_type in int8 float32; do
+      echo "Diagnostic compute type: $compute_type"
+      ADAPTIVE_DIAGNOSTIC_CPU_COMPUTE_TYPE="$compute_type" \
+        "$MEDIA_PYTHON" -u tools/real_whisper_http_smoke.py --duration-seconds 60 || status=$?
+      test "$(find "$test_base" -mindepth 1 -maxdepth 1 -type d -printf '%f\n')" = runner
+      echo "Worker cgroup cleanup confirmed for $compute_type"
+    done
+  elif [[ "$1" == "--pid-diagnostic" ]]; then
     # The tracer stays in the runner cgroup; only the production worker enters its PID-limited group.
     trace="$(mktemp)"
     stack_args=()

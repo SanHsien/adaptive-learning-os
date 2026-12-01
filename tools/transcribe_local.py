@@ -297,6 +297,10 @@ def transcribe(input_path, output_path, model_name='small', language='zh', devic
     audio = decode_bounded(source)
     model_options = {'device': device, 'compute_type': 'int8'}
     if device == 'cpu' and sys.platform.startswith('linux'):
+        compute_type = os.environ.get('ADAPTIVE_DIAGNOSTIC_CPU_COMPUTE_TYPE', 'int8')
+        if compute_type not in ('int8', 'float32'):
+            raise ValueError('Unsupported diagnostic CPU compute type')
+        model_options['compute_type'] = compute_type
         # cgroup pids.max includes native inference and runtime helper threads.
         model_options['cpu_threads'] = 2 if os.environ.get('ADAPTIVE_DIAGNOSTIC_CPU_SINGLE_THREAD') == '0' else 1
     elif batched and device == 'cpu':

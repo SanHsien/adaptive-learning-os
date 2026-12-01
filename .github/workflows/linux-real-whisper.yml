@@ -22,6 +22,10 @@ on:
         description: Limit the diagnostic process tree to two available CPUs before native libraries load
         type: boolean
         default: false
+      compare_compute_types:
+        description: Compare supported int8 and float32 in the same runner using short synthetic HTTP jobs
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -60,6 +64,7 @@ jobs:
           PID_DIAGNOSTIC: ${{ inputs.pid_diagnostic }}
           CPU_SINGLE_THREAD: ${{ inputs.cpu_single_thread }}
           RESTRICT_CPU_AFFINITY: ${{ inputs.restrict_cpu_affinity }}
+          COMPARE_COMPUTE_TYPES: ${{ inputs.compare_compute_types }}
         run: |
           mode=--real-whisper
           single_thread=0
@@ -74,6 +79,14 @@ jobs:
             cpu_list=$(python3 -c 'import os; cpus = sorted(os.sched_getaffinity(0)); assert len(cpus) >= 2; print(",".join(map(str, cpus[:2])))')
             echo "Diagnostic CPU affinity: $cpu_list"
             affinity_args=(taskset -c "$cpu_list")
+          fi
+          if [[ "$COMPARE_COMPUTE_TYPES" == true ]]; then
+            if [[ "$PID_DIAGNOSTIC" != true || "$CPU_SINGLE_THREAD" != true || "$RESTRICT_CPU_AFFINITY" == true ]]; then
+              echo "Compute comparison requires short single-thread diagnostics without affinity" >&2
+              exit 1
+            fi
+            "$RUNNER_TEMP/media-venv/bin/python" -c 'import ctranslate2 as c; print("CTranslate2", c.__version__, sorted(c.get_supported_compute_types("cpu"))); assert {"int8", "float32"} <= c.get_supported_compute_types("cpu")'
+            mode=--compute-diagnostic
           fi
           sudo "${affinity_args[@]}" systemd-run --scope --property=Delegate=yes \
             --working-directory="$GITHUB_WORKSPACE" \
