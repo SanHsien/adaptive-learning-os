@@ -354,7 +354,24 @@ def transcribe(input_path, output_path, model_name='small', language='zh', devic
     diagnostic_threads('after_model')
     if batched:
         from faster_whisper import BatchedInferencePipeline
+        if os.environ.get('ADAPTIVE_DIAGNOSTIC_THREAD_COUNTS') == '1' and sys.platform.startswith('linux'):
+            from functools import wraps
+
+            def trace_method(method, phase):
+                @wraps(method)
+                def traced(*args, **kwargs):
+                    diagnostic_threads('before_' + phase)
+                    try:
+                        return method(*args, **kwargs)
+                    finally:
+                        diagnostic_threads('after_' + phase)
+                return traced
+
+            model.encode = trace_method(model.encode, 'encode')
+            model.find_alignment = trace_method(model.find_alignment, 'alignment')
         model = BatchedInferencePipeline(model=model)
+        if os.environ.get('ADAPTIVE_DIAGNOSTIC_THREAD_COUNTS') == '1' and sys.platform.startswith('linux'):
+            model.generate_segment_batched = trace_method(model.generate_segment_batched, 'generate_batch')
     runner = independent_vad_segments if os.environ.get('ADAPTIVE_DIAGNOSTIC_INDEPENDENT_VAD') == '1' else transcribe_segments
     result = render_srt(runner(model, audio, language, batched=batched))
     diagnostic_threads('after_render')
