@@ -13,15 +13,74 @@ from playwright.sync_api import sync_playwright
 from browser_smoke import local_server
 
 
-from real_whisper_resource_smoke import (
-    close_process_handles, descendant_pids, retain_process_handles, wait_for_process_exits,
-)
+if os.name == "nt":
+    import _winapi
+    from real_whisper_resource_smoke import (
+        close_process_handles, descendant_pids, retain_process_handles, wait_for_process_exits,
+    )
+
+    def process_exited(handle, timeout_ms=0):
+        return _winapi.WaitForSingleObject(handle, timeout_ms) == _winapi.WAIT_OBJECT_0
+
+    def terminate_root(pid, handle):
+        termination_handle = _winapi.OpenProcess(0x00100001, False, pid)
+        try:
+            assert not process_exited(handle)
+            _winapi.TerminateProcess(termination_handle, 1)
+        finally:
+            _winapi.CloseHandle(termination_handle)
+else:
+    import select
+    import signal
+    import sys
+    from pathlib import Path
+
+    def descendant_pids(root_pid):
+        children = {}
+        for entry in Path('/proc').iterdir():
+            if not entry.name.isdecimal():
+                continue
+            try:
+                fields = (entry / 'stat').read_text().rsplit(')', 1)[1].split()
+                children.setdefault(int(fields[1]), []).append(int(entry.name))
+            except (FileNotFoundError, ProcessLookupError, PermissionError):
+                continue
+        found = [root_pid]
+        for pid in found:
+            found.extend(child for child in children.get(pid, ()) if child not in found)
+        return found
+
+    def retain_process_handles(pids, handles):
+        for pid in pids:
+            if pid not in handles:
+                try:
+                    handles[pid] = os.pidfd_open(pid)
+                except ProcessLookupError:
+                    continue
+
+    def process_exited(handle, timeout_ms=0):
+        poller = select.poll()
+        poller.register(handle, select.POLLIN)
+        return bool(poller.poll(timeout_ms))
+
+    def wait_for_process_exits(handles):
+        for pid, handle in handles.items():
+            if not process_exited(handle, 5000):
+                raise RuntimeError(f"Sampled process {pid} did not exit")
+
+    def close_process_handles(handles):
+        for handle in handles.values():
+            os.close(handle)
+
+    def terminate_root(pid, handle):
+        assert not process_exited(handle)
+        signal.pidfd_send_signal(handle, signal.SIGKILL)
 
 
 def run(engine="chromium", force=False, os_terminate=False):
-    if os.name != "nt":
-        raise RuntimeError("This process-exit smoke currently requires Windows")
-    import _winapi
+    if os.name != "nt" and (sys.platform != "linux" or not hasattr(os, "pidfd_open")
+                            or not hasattr(signal, "pidfd_send_signal")):
+        raise RuntimeError("Process-exit smoke requires Windows or Linux pidfd support")
     if force and engine != "chromium":
         raise ValueError("Forced termination requires Chromium CDP identity")
 
@@ -30,7 +89,8 @@ def run(engine="chromium", force=False, os_terminate=False):
         options = {}
         if engine == "chromium":
             executable = os.environ.get("PLAYWRIGHT_CHROMIUM_EXECUTABLE")
-            options = {"executable_path": executable} if executable else {"channel": "chrome"}
+            options = {"executable_path": executable} if executable else (
+                {"channel": "chrome"} if os.name == "nt" else {})
         browser = getattr(playwright, engine).launch(**options, headless=True, timeout=20000)
         handles = {}
         try:
@@ -79,11 +139,12 @@ def run(engine="chromium", force=False, os_terminate=False):
                                   if target["type"] == "worker"]
                 assert worker_targets, "OCR recognition started without a live worker target"
                 process_info = targets.send("SystemInfo.getProcessInfo")["processInfo"]
-                pids.update(item["id"] for item in process_info)
+                assert all(item["id"] in pids for item in process_info), "CDP process outside sampled launch tree"
             retain_process_handles(sorted(pids), handles)
             assert handles, "No browser process handles were retained"
+            assert all(item["id"] in handles for item in process_info), "CDP process identity could not be retained"
             live = [pid for pid, handle in handles.items()
-                    if _winapi.WaitForSingleObject(handle, 0) == _winapi.WAIT_TIMEOUT]
+                    if not process_exited(handle)]
             assert live, "No sampled browser process was active"
             version = browser.version
             print(json.dumps({"phase": "ocr_active", "engine": engine, "browser": version,
@@ -102,19 +163,13 @@ def run(engine="chromium", force=False, os_terminate=False):
                 assert roots[0] in set(descendant_pids(os.getpid())) - baseline
                 if os_terminate:
                     root = roots[0]
-                    termination_handle = _winapi.OpenProcess(0x00100001, False, root)
-                    try:
-                        assert _winapi.WaitForSingleObject(handles[root], 0) == _winapi.WAIT_TIMEOUT
-                        assert root in set(descendant_pids(os.getpid())) - baseline
-                        _winapi.TerminateProcess(termination_handle, 1)
-                        assert _winapi.WaitForSingleObject(handles[root], 5000) == _winapi.WAIT_OBJECT_0
-                    finally:
-                        _winapi.CloseHandle(termination_handle)
+                    terminate_root(root, handles[root])
+                    assert process_exited(handles[root], 5000)
                 else:
                     try:
                         targets.send("Browser.crash")
                     except Exception:
-                        if _winapi.WaitForSingleObject(handles[roots[0]], 5000) != _winapi.WAIT_OBJECT_0:
+                        if not process_exited(handles[roots[0]], 5000):
                             raise
             else:
                 browser.close()
@@ -140,7 +195,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--engine", choices=("chromium", "firefox", "webkit"), default="chromium")
     modes = parser.add_mutually_exclusive_group()
-    modes.add_argument("--os-terminate", action="store_true", help="Terminate the isolated browser launch root using its Windows process handle")
+    modes.add_argument("--os-terminate", action="store_true", help="Terminate the isolated browser launch root using its retained process identity")
     modes.add_argument("--force", action="store_true", help="Crash the isolated Chromium test browser via CDP")
     args = parser.parse_args()
     run(args.engine, args.force, args.os_terminate)
