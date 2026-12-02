@@ -89,6 +89,7 @@ jobs:
         run: |
           mode=--real-whisper
           single_thread=0
+          tracer_args=()
           if [[ "$CPU_SINGLE_THREAD" == true ]]; then single_thread=1; fi
           if [[ "$PID_DIAGNOSTIC" == true ]]; then mode=--pid-diagnostic; fi
           affinity_args=()
@@ -137,10 +138,31 @@ jobs:
             fi
             mode=--thread-diagnostic
           fi
+          if [[ "$EXPECTED_ARCH" == arm64 && "$mode" == --pid-diagnostic && "$single_thread" == 0 ]]; then
+            if ! strace -k -o /dev/null true >/dev/null 2>&1; then
+              sudo apt-get install -y build-essential libdw-dev dpkg-dev
+              # Use the runner's signed Ubuntu archive and its authenticated source indexes.
+              sudo sed -i 's/^Types: deb$/Types: deb deb-src/' /etc/apt/sources.list.d/ubuntu.sources
+              sudo apt-get update
+              mkdir "$RUNNER_TEMP/strace-source"
+              (
+                cd "$RUNNER_TEMP/strace-source"
+                version=$(dpkg-query -W -f='${Version}' strace)
+                apt-get source "strace=$version"
+                cd strace-*/
+                ./configure --with-libdw --enable-mpers=no
+                make -j2
+                install -m 0755 src/strace "$RUNNER_TEMP/strace-stack"
+              )
+              "$RUNNER_TEMP/strace-stack" -k -o /dev/null true
+              tracer_args=(--setenv=ADAPTIVE_DIAGNOSTIC_STRACE="$RUNNER_TEMP/strace-stack")
+            fi
+          fi
           sudo "${affinity_args[@]}" systemd-run --scope --property=Delegate=yes \
             --working-directory="$GITHUB_WORKSPACE" \
             --setenv=MEDIA_PYTHON="$RUNNER_TEMP/media-venv/bin/python" \
             --setenv=HF_HUB_CACHE="$HOME/.cache/huggingface/hub" \
             --setenv=HF_HUB_OFFLINE=1 \
+            "${tracer_args[@]}" \
             --setenv=ADAPTIVE_DIAGNOSTIC_CPU_SINGLE_THREAD="$single_thread" \
             /usr/bin/bash "$GITHUB_WORKSPACE/work-cgroup-ci.sh" "$mode"
