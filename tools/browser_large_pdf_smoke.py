@@ -10,6 +10,9 @@ from PIL import Image, ImageDraw, ImageFont
 from playwright.sync_api import sync_playwright
 from browser_smoke import local_server, create_learner, create_subject
 from browser_ocr_resource_smoke import process_memory
+from real_whisper_resource_smoke import (
+    descendant_pids, retain_process_handles, wait_for_process_exits, close_process_handles,
+)
 
 
 def fixture():
@@ -28,12 +31,16 @@ def fixture():
             page.close()
 
 
-def run(rounds):
+def run(rounds, engine='chromium'):
     payload = fixture()
     with local_server() as origin, sync_playwright() as playwright:
-        executable = os.environ.get('PLAYWRIGHT_CHROMIUM_EXECUTABLE')
-        options = {'executable_path': executable} if executable else {'channel': 'chrome'}
-        browser = playwright.chromium.launch(**options, headless=True, timeout=20000)
+        baseline = set(descendant_pids(os.getpid()))
+        options = {}
+        if engine == 'chromium':
+            executable = os.environ.get('PLAYWRIGHT_CHROMIUM_EXECUTABLE')
+            options = {'executable_path': executable} if executable else {'channel': 'chrome'}
+        browser = getattr(playwright, engine).launch(**options, headless=True, timeout=20000)
+        handles = {}
         try:
             context = browser.new_context()
             page = context.new_page()
@@ -43,10 +50,14 @@ def run(rounds):
             page.goto(origin, wait_until='domcontentloaded')
             create_learner(page, 'Synthetic OCR learner')
             create_subject(page, 'Synthetic PDF subject', 'Initial material', 'Synthetic question')
-            targets = browser.new_browser_cdp_session()
-            cdp = context.new_cdp_session(page)
+            targets = browser.new_browser_cdp_session() if engine == 'chromium' else None
+            cdp = context.new_cdp_session(page) if targets else None
             def sample():
-                return process_memory(targets.send('SystemInfo.getProcessInfo')['processInfo'])
+                pids = set(descendant_pids(os.getpid())) - baseline
+                retain_process_handles(pids, handles)
+                processes = (targets.send('SystemInfo.getProcessInfo')['processInfo'] if targets
+                             else [{'id': pid, 'type': 'descendant'} for pid in sorted(pids)])
+                return process_memory(processes)
             for index in range(rounds):
                 name = f'large-scan-{index + 1}.pdf'
                 started = time.monotonic()
@@ -68,18 +79,30 @@ def run(rounds):
                 assert all(part.strip() for part in parts[2::2])
                 page.locator('#materialForm button').click()
                 page.wait_for_function("name => document.querySelector('#materialOrigin').textContent.startsWith('來源：' + name)", arg=name)
-                assert not [t for t in targets.send('Target.getTargets')['targetInfos'] if t['type'] == 'worker']
+                if targets:
+                    assert not [t for t in targets.send('Target.getTargets')['targetInfos'] if t['type'] == 'worker']
                 assert not external, external[:5]
-                cdp.send('HeapProfiler.collectGarbage')
-                print(json.dumps({'round': index + 1, 'seconds': round(time.monotonic() - started, 2), 'samples': samples, 'sampled_peak_private_mib': peak_private, 'sampled_peak_working_mib': peak_working, 'post_gc': sample()}), flush=True)
+                if cdp:
+                    cdp.send('HeapProfiler.collectGarbage')
+                else:
+                    page.wait_for_timeout(1000)
+                phase = 'post_gc' if cdp else 'post_wait'
+                print(json.dumps({'round': index + 1, 'seconds': round(time.monotonic() - started, 2), 'samples': samples, 'sampled_peak_private_mib': peak_private, 'sampled_peak_working_mib': peak_working, phase: sample()}), flush=True)
             context.close()
-            print(json.dumps({'result': 'PASS', 'rounds': rounds, 'bytes': len(payload), 'browser': browser.version}), flush=True)
+            version = browser.version
         finally:
-            browser.close()
+            try:
+                browser.close()
+                wait_for_process_exits(handles)
+            finally:
+                close_process_handles(handles)
+        print(json.dumps({'result': 'PASS', 'rounds': rounds, 'bytes': len(payload), 'browser': version, 'engine': engine, 'sampled_exit_handles': len(handles), 'worker_targets_verified': targets is not None}), flush=True)
         print('Browser closed', flush=True)
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--rounds', type=int, default=10, choices=range(1, 101))
-    run(parser.parse_args().rounds)
+    parser.add_argument('--engine', choices=('chromium', 'firefox', 'webkit'), default='chromium')
+    args = parser.parse_args()
+    run(args.rounds, args.engine)
