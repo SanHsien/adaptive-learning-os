@@ -1,4 +1,4 @@
-"""Real local OCR success/cancellation cycles and Chromium resource observations.
+"""Real local OCR success/cancellation cycles and browser worker observations.
 
 Uses synthetic images only. Run with the same browser as browser_smoke.py.
 """
@@ -53,11 +53,13 @@ def process_memory(processes):
             "reported_processes": len(processes), "by_process": details}
 
 
-def run(cycles):
+def run(cycles, engine="chromium"):
     with local_server() as origin, sync_playwright() as playwright:
         executable = os.environ.get('PLAYWRIGHT_CHROMIUM_EXECUTABLE')
         options = {'executable_path': executable} if executable else {'channel': 'chrome'}
-        browser = playwright.chromium.launch(**options, headless=True, timeout=20000)
+        if engine != 'chromium':
+            options = {}
+        browser = getattr(playwright, engine).launch(**options, headless=True, timeout=20000)
         try:
             context = browser.new_context()
             page = context.new_page()
@@ -65,20 +67,31 @@ def run(cycles):
             page.on('request', lambda request: external.append(request.url)
                     if not request.url.startswith((origin + '/', 'blob:', 'data:')) else None)
             page.goto(origin, wait_until='domcontentloaded')
-            cdp = context.new_cdp_session(page)
-            cdp.send('Performance.enable')
-            targets = browser.new_browser_cdp_session()
+            cdp = context.new_cdp_session(page) if engine == 'chromium' else None
+            targets = browser.new_browser_cdp_session() if cdp else None
             created_workers = set()
             destroyed_targets = set()
-            targets.on('Target.targetCreated', lambda event: created_workers.add(event['targetInfo']['targetId'])
-                       if event['targetInfo']['type'] == 'worker' else None)
-            targets.on('Target.targetDestroyed', lambda event: destroyed_targets.add(event['targetId']))
-            targets.send('Target.setDiscoverTargets', {'discover': True})
+            if targets:
+                cdp.send('Performance.enable')
+                targets.on('Target.targetCreated', lambda event: created_workers.add(event['targetInfo']['targetId'])
+                           if event['targetInfo']['type'] == 'worker' else None)
+                targets.on('Target.targetDestroyed', lambda event: destroyed_targets.add(event['targetId']))
+                targets.send('Target.setDiscoverTargets', {'discover': True})
+            else:
+                def observe_worker(worker):
+                    created_workers.add(worker)
+                    worker.on('close', lambda closed: destroyed_targets.add(closed))
+                page.on('worker', observe_worker)
+
             def memory_sample():
-                processes = targets.send('SystemInfo.getProcessInfo')['processInfo']
-                return process_memory(processes) if os.name == 'nt' else None
+                if not targets or os.name != 'nt':
+                    return None
+                return process_memory(targets.send('SystemInfo.getProcessInfo')['processInfo'])
+
             def worker_count():
-                return sum(t['type'] == 'worker' for t in targets.send('Target.getTargets')['targetInfos'])
+                if targets:
+                    return sum(t['type'] == 'worker' for t in targets.send('Target.getTargets')['targetInfos'])
+                return len(page.workers)
             page.evaluate("""async () => {
                 const {recognizeImage} = await import('/src/ocr.js');
                 const canvas = document.createElement('canvas');
@@ -95,11 +108,14 @@ def run(cycles):
                     const recognize = worker.recognize.bind(worker);
                     worker.recognize = (...params) => {
                         window.ocrStarted++;
-                        return recognize(...params);
+                        const result = recognize(...params);
+                        if (window.cancelOnRecognize) window.controller.abort();
+                        return result;
                     };
                     return worker;
                 };
-                window.startOCR = () => {
+                window.startOCR = cancel => {
+                    window.cancelOnRecognize = cancel;
                     window.controller = new AbortController();
                     window.outcome = null;
                     recognizeImage(window.fixture, window.controller.signal).then(
@@ -117,28 +133,30 @@ def run(cycles):
                 for cancel in (False, True):
                     prior_workers = set(created_workers)
                     expected = page.evaluate('window.ocrStarted') + 1
-                    page.evaluate('window.startOCR()')
+                    page.evaluate('cancel => window.startOCR(cancel)', cancel)
                     page.wait_for_function('count => window.ocrStarted >= count', arg=expected, timeout=45000)
-                    if cancel:
-                        page.evaluate('window.controller.abort()')
                     page.wait_for_function('window.outcome !== null', timeout=45000)
                     outcome = page.evaluate('window.outcome')
                     assert outcome == ({'error': 'AbortError'} if cancel else {'ok': True}), outcome
                     deadline = time.monotonic() + 10
-                    while worker_count() > baseline and time.monotonic() < deadline:
+                    while (worker_count() > baseline or not (created_workers - prior_workers)
+                           or not (created_workers - prior_workers) <= destroyed_targets) and time.monotonic() < deadline:
                         page.wait_for_timeout(100)
                     assert worker_count() == baseline, 'Worker target remains after OCR'
                     new_workers = created_workers - prior_workers
                     assert new_workers, 'No real worker target creation observed'
                     assert new_workers <= destroyed_targets, 'Worker destruction event missing'
-                cdp.send('HeapProfiler.collectGarbage')
-                metrics = {m['name']: m['value'] for m in cdp.send('Performance.getMetrics')['metrics']}
-                samples.append(round(metrics['JSHeapUsedSize'] / 1048576, 2))
+                if cdp:
+                    cdp.send('HeapProfiler.collectGarbage')
+                    metrics = {m['name']: m['value'] for m in cdp.send('Performance.getMetrics')['metrics']}
+                    samples.append(round(metrics['JSHeapUsedSize'] / 1048576, 2))
+                else:
+                    samples.append(None)
                 memory_samples.append(memory_sample())
                 print(json.dumps({'cycle': index + 1, 'worker_targets': worker_count(),
                                   'page_js_heap_mib': samples[-1], 'browser_memory': memory_samples[-1]}), flush=True)
             assert not external, external[:5]
-            print(json.dumps({'result': 'PASS', 'cycles': cycles, 'browser': browser.version,
+            print(json.dumps({'result': 'PASS', 'cycles': cycles, 'browser': browser.version, 'engine': engine,
                               'elapsed_seconds': round(time.monotonic() - started, 2),
                               'page_js_heap_mib': samples, 'created_workers': len(created_workers),
                               'destroyed_workers': len(created_workers & destroyed_targets),
@@ -153,4 +171,6 @@ def run(cycles):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--cycles', type=int, default=20, choices=range(1, 1001), metavar='1-1000')
-    run(parser.parse_args().cycles)
+    parser.add_argument('--engine', choices=('chromium', 'firefox', 'webkit'), default='chromium')
+    args = parser.parse_args()
+    run(args.cycles, args.engine)
