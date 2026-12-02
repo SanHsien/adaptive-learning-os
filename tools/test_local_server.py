@@ -149,6 +149,90 @@ class ServerTests(unittest.TestCase):
                     _winapi.CloseHandle(handle)
 
     @unittest.skipUnless(os.name == 'posix' and not sys.platform.startswith('linux'),
+                         'non-Linux POSIX HTTP worker ownership')
+    def test_posix_http_abrupt_host_exit_cleans_active_worker(self):
+        import fcntl
+        import tempfile
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            worker_lock = root / 'worker.lock'
+            child_lock = root / 'child.lock'
+            child_ready = root / 'child.ready'
+            ready = root / 'ready'
+            sentinel = root / 'unrelated.txt'
+            sentinel.write_text('keep')
+            child_code = (
+                'import fcntl,pathlib,sys,time; '
+                'lock=open(sys.argv[1], "w"); fcntl.flock(lock, fcntl.LOCK_EX); '
+                'pathlib.Path(sys.argv[2]).touch(); time.sleep(45)'
+            )
+            worker_code = (
+                'import fcntl,pathlib,subprocess,sys,time; '
+                'source=open(sys.argv[1], "rb"); assert source.read(4)==b"RIFF"; '
+                'lock=open(sys.argv[2], "w"); fcntl.flock(lock, fcntl.LOCK_EX); '
+                'subprocess.Popen([sys.executable,"-c",sys.argv[3],sys.argv[4],sys.argv[5]]); '
+                'deadline=time.monotonic()+5; '
+                '\nwhile not pathlib.Path(sys.argv[5]).exists() and time.monotonic()<deadline: time.sleep(.02)'
+                '\nassert pathlib.Path(sys.argv[5]).exists(); pathlib.Path(sys.argv[6]).touch(); time.sleep(45)'
+            )
+            host_code = (
+                'import os,sys,tempfile,json,local_server as module; '
+                'tempfile.tempdir=sys.argv[1]; original=module.launch_worker; '
+                'module.launch_worker=lambda command: original([sys.executable,"-c",sys.argv[2],command[2],*sys.argv[3:]]); '
+                'server=module.LocalServer(("127.0.0.1",0),module.Handler); '
+                'print(json.dumps([os.getpid(),server.server_port,server.token]),flush=True); '
+                'server.serve_forever()'
+            )
+            host = subprocess.Popen([sys._base_executable, '-c', host_code, scratch,
+                                     worker_code, str(worker_lock), child_code, str(child_lock),
+                                     str(child_ready), str(ready)],
+                                    cwd=Path(__file__).resolve().parent,
+                                    stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+            conn = None
+            try:
+                pid, port, token = json.loads(host.stdout.readline())
+                self.assertEqual(pid, host.pid)
+                conn = http.client.HTTPConnection('127.0.0.1', port, timeout=5)
+                conn.request('POST', '/api/transcribe', body=WAV + bytes(1024), headers={
+                    'Origin': f'http://127.0.0.1:{port}', 'X-Local-Token': token,
+                    'X-Job-ID': str(uuid.uuid4()), 'X-Media-Extension': '.wav',
+                })
+                deadline = time.monotonic() + 10
+                while not ready.exists() and host.poll() is None and time.monotonic() < deadline:
+                    time.sleep(.02)
+                self.assertTrue(ready.exists(), 'HTTP worker and descendant did not start')
+                files = list(root.glob('adaptive-transcribe-*/input.wav'))
+                self.assertEqual(len(files), 1)
+                folder = files[0].parent
+                with worker_lock.open() as worker, child_lock.open() as child:
+                    for lock in (worker, child):
+                        with self.assertRaises(BlockingIOError):
+                            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    host.kill()
+                    self.assertNotEqual(host.wait(timeout=5), 0)
+                    deadline = time.monotonic() + 10
+                    for lock in (worker, child):
+                        while True:
+                            try:
+                                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                                break
+                            except BlockingIOError:
+                                if time.monotonic() >= deadline:
+                                    self.fail('HTTP worker or descendant survived abrupt host exit')
+                                time.sleep(.02)
+                while folder.exists() and time.monotonic() < deadline:
+                    time.sleep(.02)
+                self.assertFalse(folder.exists(), 'HTTP material survived abrupt host exit')
+                self.assertEqual(sentinel.read_text(), 'keep')
+            finally:
+                if conn is not None:
+                    conn.close()
+                if host.poll() is None:
+                    host.kill()
+                host.wait(timeout=5)
+                host.stdout.close()
+
+    @unittest.skipUnless(os.name == 'posix' and not sys.platform.startswith('linux'),
                          'non-Linux POSIX worker ownership')
     def test_posix_abrupt_host_exit_cleans_active_worker(self):
         import fcntl
