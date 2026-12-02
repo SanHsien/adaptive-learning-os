@@ -178,6 +178,16 @@ def run(engine="chromium", force=False, os_terminate=False):
             if force or os_terminate:
                 if engine == "chromium":
                     roots = [item["id"] for item in process_info if item["type"] == "browser"]
+                elif os.name != "nt" and engine == "webkit":
+                    # The Playwright WPE launcher is a shell wrapper. Killing it
+                    # alone orphans MiniBrowser and its content/network processes.
+                    candidates = set(descendant_pids(os.getpid())) - baseline
+                    roots = [pid for pid in live if pid in candidates
+                             and process_details(pid).get("exe") == "MiniBrowser"]
+                    assert len(roots) == 1, "Expected exactly one owned WebKit MiniBrowser"
+                    engine_tree = set(descendant_pids(roots[0]))
+                    assert all(pid in engine_tree or roots[0] in descendant_pids(pid)
+                               for pid in live), "Sampled process outside WebKit launch ancestry"
                 else:
                     candidates = set(descendant_pids(os.getpid())) - baseline
                     roots = [pid for pid in candidates if candidates <= set(descendant_pids(pid))]
