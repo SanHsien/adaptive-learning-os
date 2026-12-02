@@ -120,3 +120,5 @@ Large-v2 30 秒有界診斷 INT8 與 INT8_FLOAT16 均初始化失敗，Job 峰�
 
 
 2026-12-02: The Windows active OCR browser-close smoke is now reproducible via --engine chromium/firefox/webkit. All three passed with 8/7/7 live sampled process handles exiting after close; see docs/ACCEPTANCE.md. P0 remains open.
+
+2026-12-02: Add opt-in same-runner ARM64 native thread-count snapshots for one and two CPU inference threads using 60-second synthetic HTTP jobs under existing resource limits. Live comparison pending.

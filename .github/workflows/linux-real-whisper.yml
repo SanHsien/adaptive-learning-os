@@ -30,6 +30,10 @@ on:
         description: Compare beam sizes 5 and 3 on one ARM64 runner with synthetic HTTP jobs
         type: boolean
         default: false
+      compare_thread_counts:
+        description: Compare native thread-count snapshots for one and two CPU threads on ARM64
+        type: boolean
+        default: false
       phase_timing:
         description: Profile one 600-second synthetic ARM64 HTTP transcription
         type: boolean
@@ -79,6 +83,7 @@ jobs:
           COMPARE_COMPUTE_TYPES: ${{ inputs.compare_compute_types }}
           COMPARE_BATCH_SIZES: ${{ inputs.compare_batch_sizes }}
           COMPARE_BEAM_SIZES: ${{ inputs.compare_beam_sizes }}
+          COMPARE_THREAD_COUNTS: ${{ inputs.compare_thread_counts }}
           PHASE_TIMING: ${{ inputs.phase_timing }}
           EXPECTED_ARCH: ${{ inputs.architecture }}
         run: |
@@ -124,6 +129,13 @@ jobs:
               exit 1
             fi
             mode=--timing-diagnostic
+          fi
+          if [[ "$COMPARE_THREAD_COUNTS" == true ]]; then
+            if [[ "$EXPECTED_ARCH" != arm64 || "$CPU_SINGLE_THREAD" != true || "$PID_DIAGNOSTIC" == true || "$RESTRICT_CPU_AFFINITY" == true || "$COMPARE_COMPUTE_TYPES" == true || "$COMPARE_BATCH_SIZES" == true || "$COMPARE_BEAM_SIZES" == true || "$PHASE_TIMING" == true ]]; then
+              echo "Thread comparison requires ARM64 without other diagnostics" >&2
+              exit 1
+            fi
+            mode=--thread-diagnostic
           fi
           sudo "${affinity_args[@]}" systemd-run --scope --property=Delegate=yes \
             --working-directory="$GITHUB_WORKSPACE" \

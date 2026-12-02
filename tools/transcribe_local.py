@@ -2,6 +2,7 @@
 
 import argparse
 import io
+import json
 import os
 import sys
 from pathlib import Path
@@ -204,6 +205,18 @@ def render_srt(segments):
     return '\n\n'.join(blocks) + '\n'
 
 
+def diagnostic_threads(phase):
+    """Report native thread counts only during explicitly enabled Linux diagnostics."""
+    if os.environ.get('ADAPTIVE_DIAGNOSTIC_THREAD_COUNTS') != '1' or not sys.platform.startswith('linux'):
+        return
+    for line in Path('/proc/self/status').read_text(encoding='ascii').splitlines():
+        if line.startswith('Threads:'):
+            print(json.dumps({'diagnostic': 'thread_counts', 'phase': phase,
+                              'threads': int(line.split()[1])}), file=sys.stderr, flush=True)
+            return
+    raise RuntimeError('Linux process thread count unavailable')
+
+
 def transcribe_segments(model, audio, language, *, batched=False):
     """Limit feature extraction memory while preserving the global timeline."""
     chunk_samples = INFERENCE_CHUNK_SECONDS * SAMPLE_RATE
@@ -212,8 +225,10 @@ def transcribe_segments(model, audio, language, *, batched=False):
         options = {'language': language, 'vad_filter': True}
         if batched:
             from faster_whisper.vad import VadOptions, get_speech_timestamps
+            diagnostic_threads('before_vad')
             spans = get_speech_timestamps(chunk, VadOptions(
                 min_silence_duration_ms=1000, max_speech_duration_s=30, speech_pad_ms=200))
+            diagnostic_threads('after_vad')
             clips = []
             for span in spans:
                 for start_sample in range(span['start'], span['end'], 30 * SAMPLE_RATE):
@@ -231,12 +246,18 @@ def transcribe_segments(model, audio, language, *, batched=False):
                 options['beam_size'] = int(beam_size)
             options.update(batch_size=int(batch_size), clip_timestamps=clips,
                            word_timestamps=True, without_timestamps=False)
+        diagnostic_threads('before_transcribe')
         segments, _ = model.transcribe(chunk, **options)
+        diagnostic_threads('after_transcribe')
         offset_seconds = offset / SAMPLE_RATE
         chunk_end = (offset + len(chunk)) / SAMPLE_RATE
         previous_end = offset_seconds
         pending = None
+        first_segment = True
         for segment in segments:
+            if first_segment:
+                diagnostic_threads('first_segment')
+                first_segment = False
             if not segment.text.strip():
                 continue
             start = max(previous_end, offset_seconds + segment.start)
@@ -302,7 +323,9 @@ def transcribe(input_path, output_path, model_name='small', language='zh', devic
         from faster_whisper import WhisperModel
     except ImportError as exc:
         raise RuntimeError('請先安裝本機語音辨識套件：python -m pip install faster-whisper') from exc
+    diagnostic_threads('before_decode')
     audio = decode_bounded(source)
+    diagnostic_threads('after_decode')
     model_options = {'device': device, 'compute_type': 'int8'}
     if device == 'cpu' and sys.platform.startswith('linux'):
         compute_type = os.environ.get('ADAPTIVE_DIAGNOSTIC_CPU_COMPUTE_TYPE', 'int8')
@@ -313,12 +336,15 @@ def transcribe(input_path, output_path, model_name='small', language='zh', devic
         model_options['cpu_threads'] = 2 if os.environ.get('ADAPTIVE_DIAGNOSTIC_CPU_SINGLE_THREAD') == '0' else 1
     elif batched and device == 'cpu':
         model_options['cpu_threads'] = 4
+    diagnostic_threads('before_model')
     model = WhisperModel(model_name, **model_options)
+    diagnostic_threads('after_model')
     if batched:
         from faster_whisper import BatchedInferencePipeline
         model = BatchedInferencePipeline(model=model)
     runner = independent_vad_segments if os.environ.get('ADAPTIVE_DIAGNOSTIC_INDEPENDENT_VAD') == '1' else transcribe_segments
     result = render_srt(runner(model, audio, language, batched=batched))
+    diagnostic_threads('after_render')
     # Exclusive create prevents overwriting a file created concurrently.
     with target.open('x', encoding='utf-8', newline='\n') as handle:
         handle.write(result)
