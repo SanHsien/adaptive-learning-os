@@ -1,5 +1,7 @@
 # 驗收清冊
 
+2026-12-02：Windows 實機使用 Playwright Firefox 159.0 與 WebKit 27.2，透過正式 recognizeImage() 辨識 2200×2200 合成圖片，在 Tesseract recognize() 已開始且 Promise 尚未完成時呼叫 browser.close()。以啟動 Playwright 後的程序快照為基準，保留新出現後代程序的 Windows handle，Firefox 與 WebKit 各 7 個仍存活的取樣程序均退出，關閉及確認退出分別耗時 1.201 與 0.316 秒，測試 exit 0（chunks 73b61b、0ccba9）。此為單次正常關閉、取樣後代及合成資料證據，尚未涵蓋強制終止、其他 OS 或長期穩定性。P0 仍未完成。
+
 2026-11-30：同一 Windows Job Object 4 GiB 限制下，30 秒合成音訊 Large-v2 CUDA 批次獨立 VAD 診斷，INT8（chunk 63acd7）及僅診斷程序覆寫為 INT8_FLOAT16（chunk 36fc6d）均於模型初始化發生 mkl_malloc 配置失敗，exit 1。QueryInformationJobObject 回報 PeakJobMemoryUsed 分別 4387254272 與 4384014336 bytes，JobMemoryLimit 均為 4294967296 bytes。此支持資源限制相關假設，但未單獨證明配置失敗的直接原因；切換精度未改善，未放寬限制。458876b 的 CI 46444977229 與 CodeQL 46444977216 均成功。
 
 2026-11-30：Windows RTX 3060 Large-v2 CUDA INT8 批次獨立 VAD 的 3600 秒合成 M4A 資源驗收失敗（exit 1，chunk 42c1df）。正式 worker 在 CTranslate2 Whisper 模型初始化時出現 RuntimeError: mkl_malloc: failed to allocate memory，未進入轉錄。Windows Job Object 設定 4 GiB 記憶體限制，尚未確認與本次失敗的因果關係；未放寬限制或變更正式模型設定。品質矩陣的 INT8_FLOAT16 直接診斷不等同正式 worker 資源驗收。d7b3e18 的 CI run 46443162079 與 CodeQL run 46443162086 均成功。P0 仍待自然人聲、跨硬體及資源驗收。
