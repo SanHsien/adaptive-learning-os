@@ -31,7 +31,11 @@ jobs:
           sudo apt-get install -y fonts-noto-cjk
       - name: Close browser during active OCR
         run: |
-          "$RUNNER_TEMP/browser-venv/bin/python" -u tools/browser_ocr_close_smoke.py --engine "${{ matrix.engine }}"
+          sudo systemd-run --scope --property=Delegate=yes \
+            --working-directory="$GITHUB_WORKSPACE" --setenv=PLAYWRIGHT_BROWSERS_PATH="$HOME/.cache/ms-playwright" --setenv=HOME="$HOME" --setenv=SUDO_UID="$(id -u)" --setenv=SUDO_GID="$(id -g)" \
+            "$RUNNER_TEMP/browser-venv/bin/python" -u tools/linux_browser_cgroup_smoke.py --engine "${{ matrix.engine }}"
       - name: Terminate isolated browser launch root during active OCR
         run: |
-          "$RUNNER_TEMP/browser-venv/bin/python" -u tools/browser_ocr_close_smoke.py --engine "${{ matrix.engine }}" --os-terminate
+          sudo systemd-run --scope --property=Delegate=yes \
+            --working-directory="$GITHUB_WORKSPACE" --setenv=PLAYWRIGHT_BROWSERS_PATH="$HOME/.cache/ms-playwright" --setenv=HOME="$HOME" --setenv=SUDO_UID="$(id -u)" --setenv=SUDO_GID="$(id -g)" \
+            "$RUNNER_TEMP/browser-venv/bin/python" -u tools/linux_browser_cgroup_smoke.py --engine "${{ matrix.engine }}" --os-terminate
