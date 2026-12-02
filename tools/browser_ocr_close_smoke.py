@@ -22,7 +22,7 @@ def run(engine="chromium", force=False, os_terminate=False):
     if os.name != "nt":
         raise RuntimeError("This process-exit smoke currently requires Windows")
     import _winapi
-    if (force or os_terminate) and engine != "chromium":
+    if force and engine != "chromium":
         raise ValueError("Forced termination requires Chromium CDP identity")
 
     with local_server() as origin, sync_playwright() as playwright:
@@ -93,7 +93,11 @@ def run(engine="chromium", force=False, os_terminate=False):
                 "Recognition settled before browser close")
             started = time.monotonic()
             if force or os_terminate:
-                roots = [item["id"] for item in process_info if item["type"] == "browser"]
+                if engine == "chromium":
+                    roots = [item["id"] for item in process_info if item["type"] == "browser"]
+                else:
+                    candidates = set(descendant_pids(os.getpid())) - baseline
+                    roots = [pid for pid in candidates if candidates <= set(descendant_pids(pid))]
                 assert len(roots) == 1 and roots[0] in live
                 assert roots[0] in set(descendant_pids(os.getpid())) - baseline
                 if os_terminate:
@@ -136,7 +140,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--engine", choices=("chromium", "firefox", "webkit"), default="chromium")
     modes = parser.add_mutually_exclusive_group()
-    modes.add_argument("--os-terminate", action="store_true", help="Terminate the isolated Chromium root using its Windows process handle")
+    modes.add_argument("--os-terminate", action="store_true", help="Terminate the isolated browser launch root using its Windows process handle")
     modes.add_argument("--force", action="store_true", help="Crash the isolated Chromium test browser via CDP")
     args = parser.parse_args()
     run(args.engine, args.force, args.os_terminate)
