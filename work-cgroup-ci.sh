@@ -34,7 +34,7 @@ if [[ "${1:-}" == "--real-whisper" || "${1:-}" == "--pid-diagnostic" || "${1:-}"
   if [[ "$1" == "--thread-diagnostic" ]]; then
     for single_thread in 1 0; do
       echo "Diagnostic CPU single-thread flag: $single_thread"
-      ADAPTIVE_DIAGNOSTIC_THREAD_COUNTS=1 ADAPTIVE_DIAGNOSTIC_CPU_SINGLE_THREAD="$single_thread" \
+      CT2_VERBOSE=1 ADAPTIVE_DIAGNOSTIC_THREAD_COUNTS=1 ADAPTIVE_DIAGNOSTIC_CPU_SINGLE_THREAD="$single_thread" \
         "$MEDIA_PYTHON" -u tools/real_whisper_http_smoke.py --duration-seconds 60 || status=$?
       test "$(find "$test_base" -mindepth 1 -maxdepth 1 -type d -printf '%f\n')" = runner
       echo "Worker cgroup cleanup confirmed for CPU single-thread flag $single_thread"

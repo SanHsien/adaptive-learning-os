@@ -125,3 +125,5 @@ Large-v2 30 秒有界診斷 INT8 與 INT8_FLOAT16 均初始化失敗，Job 峰�
 
 
 2026-12-02: ARM64 same-runner thread-count diagnostic run 46877188956 completed both 60-second synthetic jobs. One/two inference threads: wall 42.99/24.19 s, worker CPU 42.828210/55.055360 s, peak memory 948379648/1035264000 bytes, PID-limit events 0/181. Both produced 5 cues ending at 60.0 s, with no memory events and per-job cgroup cleanup. Two threads reduced wall time by 43.7% but the PID-limit events preclude adopting that configuration. Native pool source and one-hour throughput remain open. See docs/ACCEPTANCE.md.
+
+2026-12-02: The CTranslate2 v4.9.1 ARM64 wheel build script enables OpenMP, OpenBLAS and Ruy; its CPU backend source selects Ruy for INT8 and OpenBLAS for FP32. Enable CT2_VERBOSE=1 only in the opt-in thread-count diagnostic to capture the installed wheel runtime backend and ISA. Actual runtime selection remains to be measured; production configuration and resource limits are unchanged.
