@@ -417,6 +417,42 @@ class TranscriptionTests(unittest.TestCase):
             self.assertEqual(list(transcribe_segments(model, [0] * 16000, 'zh', batched=True)), [])
         model.transcribe.assert_not_called()
 
+    def test_isolated_vad_inference_options(self):
+        from unittest.mock import Mock
+        from transcribe_local import transcribe_segments
+
+        model = Mock()
+        model.transcribe.return_value = iter([SimpleNamespace(start=0, end=1, text='speech')]), None
+        vad = ModuleType('faster_whisper.vad')
+        vad.get_speech_timestamps = Mock()
+        with patch.dict(sys.modules, {'faster_whisper.vad': vad}), \
+                patch('sys.platform', 'linux'), \
+                patch.dict('os.environ', {'ADAPTIVE_DIAGNOSTIC_ISOLATED_VAD': '1'}), \
+                patch('transcribe_local.isolated_vad_spans',
+                      return_value=[{'start': 0, 'end': 496000}]) as isolated:
+            list(transcribe_segments(model, [0] * 496000, 'zh', batched=True))
+        isolated.assert_called_once()
+        vad.get_speech_timestamps.assert_not_called()
+        self.assertEqual(model.transcribe.call_args.kwargs['clip_timestamps'],
+                         [{'start': 0, 'end': 30}, {'start': 30, 'end': 31}])
+
+    def test_isolated_vad_validates_child_output(self):
+        from transcribe_local import isolated_vad_spans
+        from unittest.mock import MagicMock
+
+        audio = MagicMock()
+        audio.tobytes.return_value = b'pcm'
+        audio.__len__.return_value = 4
+        with patch('subprocess.run', return_value=SimpleNamespace(
+                stdout=b'[{"start":0,"end":4}]')) as run:
+            self.assertEqual(isolated_vad_spans(audio), [{'start': 0, 'end': 4}])
+        self.assertEqual(run.call_args.kwargs['input'], b'pcm')
+        for bad in (b'{}', b'[{"start":0,"end":5}]',
+                    b'[{"start":true,"end":4}]', b'[{"start":2,"end":2}]'):
+            with patch('subprocess.run', return_value=SimpleNamespace(stdout=bad)):
+                with self.assertRaisesRegex(ValueError, 'Invalid isolated VAD'):
+                    isolated_vad_spans(audio)
+
     def test_chunk_boundary_and_overlapping_model_cues(self):
         from transcribe_local import transcribe_segments
 

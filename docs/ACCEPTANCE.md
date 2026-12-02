@@ -465,3 +465,5 @@ Beam 5 raw gate 2/6 (held-out normal and fast), beam 3 raw gate 1/6 (held-out fa
 
 
 2026-12-02: ARM64 two-thread VAD preload comparison, commit 9e8eb31536ecf6c13d41fc0433ab6368d6068add, Actions run 46909422915 / job 143560473667 (success). Same-runner sequential 60-second synthetic M4A jobs (1524902 bytes) with preload off/on: wall 25.03/24.62 s, CPU 56.565919/56.586302 s, peak memory 1036042240/1046155264 bytes, PID max events 183/251. Both returned 5 cues ending at 60.0 s and confirmed worker cgroup cleanup. Preload reduced wall time by 1.6% but increased PID events by 37.2%; retain default preload off. Opt-in diagnostic remains available. ARM64 one-hour throughput, zero PID events and representative quality remain open.
+
+2026-12-02: Added opt-in ARM64 two-thread paired VAD process isolation diagnostic. The same Silero options and explicit clip timestamps are used; the VAD child exits before inference and remains within the worker cgroup. Production defaults are unchanged. The diagnostic compares 60-second synthetic HTTP jobs and cleanup; ARM64 live results are pending.

@@ -29,9 +29,17 @@ printf '%s' '+cpu +memory +pids' > "$scope_cgroup/cgroup.subtree_control"
 printf '%s' '+cpu +memory +pids' > "$test_base/cgroup.subtree_control"
 
 export ADAPTIVE_TRANSCRIBE_CGROUP="$test_base"
-if [[ "${1:-}" == "--real-whisper" || "${1:-}" == "--pid-diagnostic" || "${1:-}" == "--compute-diagnostic" || "${1:-}" == "--batch-diagnostic" || "${1:-}" == "--timing-diagnostic" || "${1:-}" == "--beam-diagnostic" || "${1:-}" == "--thread-diagnostic" || "${1:-}" == "--vad-preload-diagnostic" ]]; then
+if [[ "${1:-}" == "--real-whisper" || "${1:-}" == "--pid-diagnostic" || "${1:-}" == "--compute-diagnostic" || "${1:-}" == "--batch-diagnostic" || "${1:-}" == "--timing-diagnostic" || "${1:-}" == "--beam-diagnostic" || "${1:-}" == "--thread-diagnostic" || "${1:-}" == "--vad-preload-diagnostic" || "${1:-}" == "--vad-isolation-diagnostic" ]]; then
   status=0
-  if [[ "$1" == "--vad-preload-diagnostic" ]]; then
+  if [[ "$1" == "--vad-isolation-diagnostic" ]]; then
+    for isolated in 0 1; do
+      echo "Diagnostic isolated VAD flag: $isolated"
+      ADAPTIVE_DIAGNOSTIC_THREAD_COUNTS=1 ADAPTIVE_DIAGNOSTIC_ISOLATED_VAD="$isolated" \
+        "$MEDIA_PYTHON" -u tools/real_whisper_http_smoke.py --duration-seconds 60 || status=$?
+      test "$(find "$test_base" -mindepth 1 -maxdepth 1 -type d -printf '%f\n')" = runner
+      echo "Worker cgroup cleanup confirmed for isolated VAD flag $isolated"
+    done
+  elif [[ "$1" == "--vad-preload-diagnostic" ]]; then
     for preload in 0 1; do
       echo "Diagnostic VAD preload flag: $preload"
       ADAPTIVE_DIAGNOSTIC_THREAD_COUNTS=1 ADAPTIVE_DIAGNOSTIC_PRELOAD_VAD="$preload" \

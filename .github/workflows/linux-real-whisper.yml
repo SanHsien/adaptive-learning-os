@@ -22,6 +22,10 @@ on:
         description: Compare normal and early Silero VAD initialization on the same ARM64 runner
         type: boolean
         default: false
+      compare_isolated_vad:
+        description: Compare normal and isolated Silero VAD on the same ARM64 runner
+        type: boolean
+        default: false
       restrict_cpu_affinity:
         description: Limit the diagnostic process tree to two available CPUs before native libraries load
         type: boolean
@@ -90,6 +94,7 @@ jobs:
           COMPARE_THREAD_COUNTS: ${{ inputs.compare_thread_counts }}
           PHASE_TIMING: ${{ inputs.phase_timing }}
           COMPARE_VAD_PRELOAD: ${{ inputs.compare_vad_preload }}
+          COMPARE_ISOLATED_VAD: ${{ inputs.compare_isolated_vad }}
           EXPECTED_ARCH: ${{ inputs.architecture }}
         run: |
           mode=--real-whisper
@@ -149,6 +154,13 @@ jobs:
               exit 1
             fi
             mode=--vad-preload-diagnostic
+          fi
+          if [[ "$COMPARE_ISOLATED_VAD" == true ]]; then
+            if [[ "$EXPECTED_ARCH" != arm64 || "$single_thread" != 0 || "$mode" != --real-whisper || "$RESTRICT_CPU_AFFINITY" == true ]]; then
+              echo "VAD isolation comparison requires ARM64 two-thread mode without other diagnostics" >&2
+              exit 1
+            fi
+            mode=--vad-isolation-diagnostic
           fi
           if [[ "$EXPECTED_ARCH" == arm64 && "$mode" == --pid-diagnostic && "$single_thread" == 0 ]]; then
             if ! strace -k -o /dev/null true >/dev/null 2>&1; then

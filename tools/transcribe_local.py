@@ -1,4 +1,4 @@
-"""Optional offline-media transcription companion. Audio never leaves this process."""
+"""Optional offline-media transcription companion. Audio stays on the local host."""
 
 import argparse
 import io
@@ -230,6 +230,33 @@ def diagnostic_threads(phase):
     raise RuntimeError('Linux process thread count unavailable')
 
 
+def isolated_vad_spans(audio):
+    """Run the same bounded VAD window in a fresh, sequential child process."""
+    import subprocess
+
+    code = (
+        "import json, sys, numpy as np; "
+        "from faster_whisper.vad import VadOptions, get_speech_timestamps; "
+        "audio = np.frombuffer(sys.stdin.buffer.read(), dtype=np.float32); "
+        "spans = get_speech_timestamps(audio, VadOptions("
+        "min_silence_duration_ms=1000, max_speech_duration_s=30, speech_pad_ms=200)); "
+        "print(json.dumps([{'start': int(s['start']), 'end': int(s['end'])} for s in spans]))"
+    )
+    completed = subprocess.run(
+        [sys.executable, "-c", code], input=audio.tobytes(),
+        stdout=subprocess.PIPE, check=True,
+    )
+    spans = json.loads(completed.stdout)
+    if not isinstance(spans, list) or any(
+        not isinstance(span, dict) or set(span) != {'start', 'end'} or
+        type(span['start']) is not int or type(span['end']) is not int or
+        not 0 <= span['start'] < span['end'] <= len(audio)
+        for span in spans
+    ):
+        raise ValueError('Invalid isolated VAD speech spans')
+    return spans
+
+
 def transcribe_segments(model, audio, language, *, batched=False):
     """Limit feature extraction memory while preserving the global timeline."""
     chunk_samples = INFERENCE_CHUNK_SECONDS * SAMPLE_RATE
@@ -237,10 +264,14 @@ def transcribe_segments(model, audio, language, *, batched=False):
         chunk = audio[offset:offset + chunk_samples]
         options = {'language': language, 'vad_filter': True}
         if batched:
-            from faster_whisper.vad import VadOptions, get_speech_timestamps
             diagnostic_threads('before_vad')
-            spans = get_speech_timestamps(chunk, VadOptions(
-                min_silence_duration_ms=1000, max_speech_duration_s=30, speech_pad_ms=200))
+            if (sys.platform.startswith('linux') and
+                    os.environ.get('ADAPTIVE_DIAGNOSTIC_ISOLATED_VAD') == '1'):
+                spans = isolated_vad_spans(chunk)
+            else:
+                from faster_whisper.vad import VadOptions, get_speech_timestamps
+                spans = get_speech_timestamps(chunk, VadOptions(
+                    min_silence_duration_ms=1000, max_speech_duration_s=30, speech_pad_ms=200))
             diagnostic_threads('after_vad')
             clips = []
             for span in spans:
