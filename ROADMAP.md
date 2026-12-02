@@ -106,3 +106,6 @@ Large-v2 30 秒有界診斷 INT8 與 INT8_FLOAT16 均初始化失敗，Job 峰�
 2026-12-02: ARM64 same-runner beam comparison run 46773824991 completed both 120-second synthetic HTTP jobs. Beam 5: 75.57 s, 1309974528 bytes peak memory, 8 cues; beam 3: 42.85 s, 1135153152 bytes, 5 cues. Both had zero PID and memory events and per-job cleanup. Beam 3 reduced wall time 43.3% and peak memory 13.3%; cue counts differ, so representative recognition quality and one-hour throughput remain open. See docs/ACCEPTANCE.md.
 
 2026-12-02: Windows CPU Small INT8 batch-2 single-thread paired synthetic teaching-quality diagnostic completed 12 cases (six identical-waveform pairs). Beam 5/3 raw gate passes were 2/6 and 1/6, equivalent gate passes 0/6 for both; total inference time was 203.28/196.75 s. Beam 3 degraded baseline fast and held-out clean recognition, so keep beam 5. ARM64 representative quality and one-hour throughput remain open. See docs/ACCEPTANCE.md.
+
+
+2026-12-02: Paired synthetic PDF memory diagnostic completed 60 render/PNG-only pages and 60 full OCR pages, using three 20-page rounds per fresh browser. Final GPU private memory was 646.83/644.26 MiB, respectively; both arms had zero worker targets and external page requests after each round. OCR detailed trace was incomplete, so allocator attribution and long-duration stability remain open. See docs/ACCEPTANCE.md.
