@@ -18,10 +18,12 @@ from real_whisper_resource_smoke import (
 )
 
 
-def run(engine="chromium"):
+def run(engine="chromium", force=False):
     if os.name != "nt":
         raise RuntimeError("This process-exit smoke currently requires Windows")
     import _winapi
+    if force and engine != "chromium":
+        raise ValueError("Forced termination requires Chromium CDP identity")
 
     with local_server() as origin, sync_playwright() as playwright:
         baseline = set(descendant_pids(os.getpid()))
@@ -90,10 +92,20 @@ def run(engine="chromium"):
             assert page.evaluate("window.ocrRecognitionStarted && !window.ocrRecognitionSettled"), (
                 "Recognition settled before browser close")
             started = time.monotonic()
-            browser.close()
+            if force:
+                roots = [item["id"] for item in process_info if item["type"] == "browser"]
+                assert len(roots) == 1 and roots[0] in live
+                assert roots[0] in set(descendant_pids(os.getpid())) - baseline
+                try:
+                    targets.send("Browser.crash")
+                except Exception:
+                    if _winapi.WaitForSingleObject(handles[roots[0]], 5000) != _winapi.WAIT_OBJECT_0:
+                        raise
+            else:
+                browser.close()
             close_seconds = round(time.monotonic() - started, 3)
             wait_for_process_exits(handles)
-            result = {"result": "PASS", "engine": engine, "ocr_was_active": True,
+            result = {"result": "PASS", "engine": engine, "ocr_was_active": True, "forced_crash": force,
                       "sampled_pids": sorted(handles), "all_sampled_processes_exited": True,
                       "browser_close_seconds": close_seconds,
                       "close_and_exit_seconds": round(time.monotonic() - started, 3)}
@@ -112,4 +124,6 @@ def run(engine="chromium"):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--engine", choices=("chromium", "firefox", "webkit"), default="chromium")
-    run(parser.parse_args().engine)
+    parser.add_argument("--force", action="store_true", help="Crash the isolated Chromium test browser via CDP")
+    args = parser.parse_args()
+    run(args.engine, args.force)
