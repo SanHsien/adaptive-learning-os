@@ -4,6 +4,7 @@ import argparse
 import io
 import json
 import os
+import platform
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -257,7 +258,12 @@ def isolated_vad_spans(audio):
     return spans
 
 
-def transcribe_segments(model, audio, language, *, batched=False):
+def arm64_cpu_batch(device, batched):
+    return (device == 'cpu' and batched and sys.platform.startswith('linux')
+            and platform.machine().lower() in ('aarch64', 'arm64'))
+
+
+def transcribe_segments(model, audio, language, *, batched=False, device='cpu'):
     """Limit feature extraction memory while preserving the global timeline."""
     chunk_samples = INFERENCE_CHUNK_SECONDS * SAMPLE_RATE
     for offset in range(0, len(audio), chunk_samples):
@@ -266,7 +272,8 @@ def transcribe_segments(model, audio, language, *, batched=False):
         if batched:
             diagnostic_threads('before_vad')
             if (sys.platform.startswith('linux') and
-                    os.environ.get('ADAPTIVE_DIAGNOSTIC_ISOLATED_VAD') == '1'):
+                    os.environ.get('ADAPTIVE_DIAGNOSTIC_ISOLATED_VAD',
+                                   '1' if arm64_cpu_batch(device, batched) else '0') == '1'):
                 spans = isolated_vad_spans(chunk)
             else:
                 from faster_whisper.vad import VadOptions, get_speech_timestamps
@@ -333,7 +340,7 @@ def transcribe_segments(model, audio, language, *, batched=False):
             yield pending
 
 
-def independent_vad_segments(model, audio, language, *, batched=False):
+def independent_vad_segments(model, audio, language, *, batched=False, device='cpu'):
     """Detect speech within bounded windows and preserve absolute cue times."""
     from faster_whisper.vad import VadOptions, get_speech_timestamps
 
@@ -347,7 +354,7 @@ def independent_vad_segments(model, audio, language, *, batched=False):
             if not 0 <= start < end <= len(chunk):
                 raise ValueError('Invalid speech span')
             absolute = (offset + start) / SAMPLE_RATE
-            for segment in transcribe_segments(model, chunk[start:end], language, batched=batched):
+            for segment in transcribe_segments(model, chunk[start:end], language, batched=batched, device=device):
                 yield SimpleNamespace(start=segment.start + absolute,
                                       end=segment.end + absolute, text=segment.text)
 
@@ -377,7 +384,9 @@ def transcribe(input_path, output_path, model_name='small', language='zh', devic
             raise ValueError('Unsupported diagnostic CPU compute type')
         model_options['compute_type'] = compute_type
         # cgroup pids.max includes native inference and runtime helper threads.
-        model_options['cpu_threads'] = 2 if os.environ.get('ADAPTIVE_DIAGNOSTIC_CPU_SINGLE_THREAD') == '0' else 1
+        single_thread = os.environ.get('ADAPTIVE_DIAGNOSTIC_CPU_SINGLE_THREAD',
+                                       '0' if arm64_cpu_batch(device, batched) else '1')
+        model_options['cpu_threads'] = 2 if single_thread == '0' else 1
     elif batched and device == 'cpu':
         model_options['cpu_threads'] = 4
     if (batched and device == 'cpu' and sys.platform.startswith('linux') and
@@ -410,7 +419,7 @@ def transcribe(input_path, output_path, model_name='small', language='zh', devic
         if os.environ.get('ADAPTIVE_DIAGNOSTIC_THREAD_COUNTS') == '1' and sys.platform.startswith('linux'):
             model.generate_segment_batched = trace_method(model.generate_segment_batched, 'generate_batch')
     runner = independent_vad_segments if os.environ.get('ADAPTIVE_DIAGNOSTIC_INDEPENDENT_VAD') == '1' else transcribe_segments
-    result = render_srt(runner(model, audio, language, batched=batched))
+    result = render_srt(runner(model, audio, language, batched=batched, device=device))
     diagnostic_threads('after_render')
     # Exclusive create prevents overwriting a file created concurrently.
     with target.open('x', encoding='utf-8', newline='\n') as handle:

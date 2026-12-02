@@ -15,7 +15,7 @@ on:
         type: boolean
         default: false
       cpu_single_thread:
-        description: Use the production single inference CPU thread (false opts into two-thread diagnostics)
+        description: Use production platform defaults for a normal hour (false opts into two-thread diagnostics)
         type: boolean
         default: true
       compare_vad_preload:
@@ -195,12 +195,15 @@ jobs:
               tracer_args=(--setenv=ADAPTIVE_DIAGNOSTIC_STRACE="$RUNNER_TEMP/strace-stack")
             fi
           fi
+          inference_args=()
+          if [[ "$mode" != --real-whisper || "$ISOLATED_VAD_HOUR" == true || "$CPU_SINGLE_THREAD" == false ]]; then
+            inference_args=(--setenv=ADAPTIVE_DIAGNOSTIC_CPU_SINGLE_THREAD="$single_thread" --setenv=ADAPTIVE_DIAGNOSTIC_ISOLATED_VAD="$isolated_vad")
+          fi
           sudo "${affinity_args[@]}" systemd-run --scope --property=Delegate=yes \
             --working-directory="$GITHUB_WORKSPACE" \
             --setenv=MEDIA_PYTHON="$RUNNER_TEMP/media-venv/bin/python" \
             --setenv=HF_HUB_CACHE="$HOME/.cache/huggingface/hub" \
             --setenv=HF_HUB_OFFLINE=1 \
             "${tracer_args[@]}" \
-            --setenv=ADAPTIVE_DIAGNOSTIC_CPU_SINGLE_THREAD="$single_thread" \
-            --setenv=ADAPTIVE_DIAGNOSTIC_ISOLATED_VAD="$isolated_vad" \
+            "${inference_args[@]}" \
             /usr/bin/bash "$GITHUB_WORKSPACE/work-cgroup-ci.sh" "$mode"

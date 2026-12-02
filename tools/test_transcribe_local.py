@@ -544,6 +544,47 @@ class TranscriptionTests(unittest.TestCase):
                 self.assertEqual(calls[0]['cpu_threads'], expected)
                 self.assertEqual(calls[0]['compute_type'], compute_type)
 
+    def test_platform_inference_defaults(self):
+        from unittest.mock import Mock
+
+        cases = (
+            ('linux', 'aarch64', 'cpu', True, {}, 2, True),
+            ('linux', 'arm64', 'cpu', True, {}, 2, True),
+            ('linux', 'x86_64', 'cpu', True, {}, 1, False),
+            ('linux', 'aarch64', 'cpu', False, {}, 1, False),
+            ('linux', 'aarch64', 'cuda', True, {}, None, False),
+            ('win32', 'ARM64', 'cpu', True, {}, 4, False),
+            ('linux', 'aarch64', 'cpu', True, {
+                'ADAPTIVE_DIAGNOSTIC_CPU_SINGLE_THREAD': '1',
+                'ADAPTIVE_DIAGNOSTIC_ISOLATED_VAD': '0',
+            }, 1, False),
+        )
+        for system, machine, device, batched, env, threads, isolate in cases:
+            with self.subTest(system=system, machine=machine, device=device, batched=batched, env=env), tempfile.TemporaryDirectory() as folder:
+                source = Path(folder) / 'lesson.wav'
+                source.write_bytes(b'RIFF0000WAVE')
+                target = Path(folder) / 'lesson.srt'
+                model = Mock()
+                model.transcribe.return_value = iter([SimpleNamespace(start=0, end=1, text='speech')]), None
+                whisper = ModuleType('faster_whisper')
+                whisper.WhisperModel = Mock(return_value=model)
+                whisper.BatchedInferencePipeline = Mock(return_value=model)
+                vad = ModuleType('faster_whisper.vad')
+                vad.VadOptions = Mock()
+                spans = [{'start': 0, 'end': 16000}]
+                vad.get_speech_timestamps = Mock(return_value=spans)
+                with patch.dict(sys.modules, {'faster_whisper': whisper, 'faster_whisper.vad': vad}), \
+                        patch('transcribe_local.decode_bounded', return_value=[0] * 16000), \
+                        patch('transcribe_local.sys.platform', system), \
+                        patch('transcribe_local.platform.machine', return_value=machine), \
+                        patch.dict('os.environ', env, clear=True), \
+                        patch('transcribe_local.isolated_vad_spans', return_value=spans) as isolated:
+                    transcribe(source, target, device=device, batched=batched)
+                self.assertEqual(whisper.WhisperModel.call_args.kwargs.get('cpu_threads'), threads)
+                self.assertEqual(isolated.call_count, int(isolate))
+                self.assertEqual(vad.get_speech_timestamps.call_count, int(batched and not isolate))
+                self.assertIn('speech', target.read_text(encoding='utf-8'))
+
     def test_model_result_writes_only_explicit_srt(self):
         with tempfile.TemporaryDirectory() as folder:
             source = Path(folder) / 'lesson.wav'
