@@ -1,0 +1,20 @@
+name: macOS POSIX acceptance
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  server-tests:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Record runner environment
+        run: |
+          sw_vers
+          uname -m
+          python3 --version
+      - name: Run local server acceptance tests
+        run: python3 -m unittest discover -s tools -p test_local_server.py -v
