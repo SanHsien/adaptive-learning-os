@@ -18,6 +18,10 @@ on:
         description: Use the production single inference CPU thread (false opts into two-thread diagnostics)
         type: boolean
         default: true
+      compare_vad_preload:
+        description: Compare normal and early Silero VAD initialization on the same ARM64 runner
+        type: boolean
+        default: false
       restrict_cpu_affinity:
         description: Limit the diagnostic process tree to two available CPUs before native libraries load
         type: boolean
@@ -85,6 +89,7 @@ jobs:
           COMPARE_BEAM_SIZES: ${{ inputs.compare_beam_sizes }}
           COMPARE_THREAD_COUNTS: ${{ inputs.compare_thread_counts }}
           PHASE_TIMING: ${{ inputs.phase_timing }}
+          COMPARE_VAD_PRELOAD: ${{ inputs.compare_vad_preload }}
           EXPECTED_ARCH: ${{ inputs.architecture }}
         run: |
           mode=--real-whisper
@@ -137,6 +142,13 @@ jobs:
               exit 1
             fi
             mode=--thread-diagnostic
+          fi
+          if [[ "$COMPARE_VAD_PRELOAD" == true ]]; then
+            if [[ "$EXPECTED_ARCH" != arm64 || "$single_thread" != 0 || "$mode" != --real-whisper || "$RESTRICT_CPU_AFFINITY" == true ]]; then
+              echo "VAD preload comparison requires ARM64 two-thread mode without other diagnostics" >&2
+              exit 1
+            fi
+            mode=--vad-preload-diagnostic
           fi
           if [[ "$EXPECTED_ARCH" == arm64 && "$mode" == --pid-diagnostic && "$single_thread" == 0 ]]; then
             if ! strace -k -o /dev/null true >/dev/null 2>&1; then

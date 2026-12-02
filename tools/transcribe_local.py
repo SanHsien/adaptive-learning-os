@@ -349,6 +349,12 @@ def transcribe(input_path, output_path, model_name='small', language='zh', devic
         model_options['cpu_threads'] = 2 if os.environ.get('ADAPTIVE_DIAGNOSTIC_CPU_SINGLE_THREAD') == '0' else 1
     elif batched and device == 'cpu':
         model_options['cpu_threads'] = 4
+    if (batched and device == 'cpu' and sys.platform.startswith('linux') and
+            os.environ.get('ADAPTIVE_DIAGNOSTIC_PRELOAD_VAD') == '1'):
+        from faster_whisper.vad import get_vad_model
+        diagnostic_threads('before_vad_preload')
+        get_vad_model()
+        diagnostic_threads('after_vad_preload')
     diagnostic_threads('before_model')
     model = WhisperModel(model_name, **model_options)
     diagnostic_threads('after_model')
