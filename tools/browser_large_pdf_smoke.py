@@ -52,6 +52,26 @@ def run(rounds, engine='chromium'):
             create_subject(page, 'Synthetic PDF subject', 'Initial material', 'Synthetic question')
             targets = browser.new_browser_cdp_session() if engine == 'chromium' else None
             cdp = context.new_cdp_session(page) if targets else None
+            created_workers = set()
+            closed_workers = set()
+            if targets:
+                targets.on('Target.targetCreated', lambda event: created_workers.add(event['targetInfo']['targetId'])
+                           if event['targetInfo']['type'] == 'worker' else None)
+                targets.on('Target.targetDestroyed', lambda event: closed_workers.add(event['targetId']))
+                targets.send('Target.setDiscoverTargets', {'discover': True})
+            else:
+                def observe_worker(worker):
+                    created_workers.add(worker)
+                    worker.on('close', lambda closed: closed_workers.add(closed))
+                page.on('worker', observe_worker)
+
+            def worker_count():
+                if targets:
+                    return sum(t['type'] == 'worker' for t in targets.send('Target.getTargets')['targetInfos'])
+                return len(page.workers)
+
+            assert worker_count() == 0
+
             def sample():
                 pids = set(descendant_pids(os.getpid())) - baseline
                 retain_process_handles(pids, handles)
@@ -59,6 +79,7 @@ def run(rounds, engine='chromium'):
                              else [{'id': pid, 'type': 'descendant'} for pid in sorted(pids)])
                 return process_memory(processes)
             for index in range(rounds):
+                prior_workers = set(created_workers)
                 name = f'large-scan-{index + 1}.pdf'
                 started = time.monotonic()
                 page.locator('#materialFile').set_input_files({'name': name, 'mimeType': 'application/pdf', 'buffer': payload})
@@ -79,15 +100,19 @@ def run(rounds, engine='chromium'):
                 assert all(part.strip() for part in parts[2::2])
                 page.locator('#materialForm button').click()
                 page.wait_for_function("name => document.querySelector('#materialOrigin').textContent.startsWith('來源：' + name)", arg=name)
-                if targets:
-                    assert not [t for t in targets.send('Target.getTargets')['targetInfos'] if t['type'] == 'worker']
+                worker_deadline = time.monotonic() + 10
+                while (worker_count() or len(created_workers - prior_workers) < 20
+                       or not (created_workers - prior_workers) <= closed_workers):
+                    assert time.monotonic() < worker_deadline, 'PDF worker lifecycle incomplete'
+                    page.wait_for_timeout(100)
+                round_workers = created_workers - prior_workers
                 assert not external, external[:5]
                 if cdp:
                     cdp.send('HeapProfiler.collectGarbage')
                 else:
                     page.wait_for_timeout(1000)
                 phase = 'post_gc' if cdp else 'post_wait'
-                print(json.dumps({'round': index + 1, 'seconds': round(time.monotonic() - started, 2), 'samples': samples, 'sampled_peak_private_mib': peak_private, 'sampled_peak_working_mib': peak_working, phase: sample()}), flush=True)
+                print(json.dumps({'round': index + 1, 'seconds': round(time.monotonic() - started, 2), 'samples': samples, 'created_workers': len(round_workers), 'closed_workers': len(round_workers & closed_workers), 'live_workers': worker_count(), 'sampled_peak_private_mib': peak_private, 'sampled_peak_working_mib': peak_working, phase: sample()}), flush=True)
             context.close()
             version = browser.version
         finally:
@@ -96,7 +121,7 @@ def run(rounds, engine='chromium'):
                 wait_for_process_exits(handles)
             finally:
                 close_process_handles(handles)
-        print(json.dumps({'result': 'PASS', 'rounds': rounds, 'bytes': len(payload), 'browser': version, 'engine': engine, 'sampled_exit_handles': len(handles), 'worker_targets_verified': targets is not None}), flush=True)
+        print(json.dumps({'result': 'PASS', 'rounds': rounds, 'bytes': len(payload), 'browser': version, 'engine': engine, 'sampled_exit_handles': len(handles), 'worker_targets_verified': True, 'worker_observation': 'cdp' if targets else 'playwright', 'created_workers': len(created_workers), 'closed_workers': len(created_workers & closed_workers)}), flush=True)
         print('Browser closed', flush=True)
 
 
