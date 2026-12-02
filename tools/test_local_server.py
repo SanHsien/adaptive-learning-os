@@ -20,7 +20,8 @@ WAV = b'RIFF\x24\x00\x00\x00WAVEfmt '
 
 
 class ServerTests(unittest.TestCase):
-    @unittest.skipUnless(os.name == 'nt', 'Windows cleanup watchdog')
+    @unittest.skipUnless(os.name == 'nt' or (os.name == 'posix' and not sys.platform.startswith('linux')),
+                         'independent temporary directory cleanup watchdog')
     def test_http_abrupt_host_exit_cleans_partial_upload(self):
         import tempfile
         with tempfile.TemporaryDirectory() as scratch:

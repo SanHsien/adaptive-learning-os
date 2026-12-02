@@ -28,15 +28,17 @@ SYSTEM_POPEN = subprocess.Popen
 
 @contextmanager
 def transcription_directory():
-    """Give Windows a separate cleanup owner before accepting material bytes."""
+    """Give the upload a separate cleanup owner before accepting material bytes."""
     watcher = None
     try:
         with tempfile.TemporaryDirectory(prefix='adaptive-transcribe-') as folder:
-            if os.name == 'nt':
+            if os.name == 'nt' or (os.name == 'posix' and not sys.platform.startswith('linux')):
                 watcher = SYSTEM_POPEN(
                     [sys._base_executable, '-I', str(ROOT / 'tools' / 'temp_cleanup.py'), folder],
                     stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                    close_fds=True, creationflags=subprocess.CREATE_NO_WINDOW,
+                    close_fds=True,
+                    creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0,
+                    start_new_session=os.name == 'posix',
                 )
                 # Wait for the cleanup process to capture the directory identity.
                 ready = threading.Event()
