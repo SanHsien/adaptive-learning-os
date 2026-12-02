@@ -35,6 +35,22 @@ else:
     import sys
     from pathlib import Path
 
+    def process_details(pid):
+        entry = Path('/proc') / str(pid)
+        details = {"pid": pid}
+        try:
+            stat = (entry / 'stat').read_text()
+            comm, fields = stat.split('(', 1)[1].rsplit(')', 1)
+            state, parent = fields.split()[:2]
+            details.update(comm=comm, state=state, ppid=int(parent))
+        except (FileNotFoundError, ProcessLookupError, PermissionError):
+            return details
+        try:
+            details['exe'] = (entry / 'exe').readlink().name
+        except (FileNotFoundError, ProcessLookupError, PermissionError):
+            pass
+        return details
+
     def descendant_pids(root_pid):
         children = {}
         for entry in Path('/proc').iterdir():
@@ -66,6 +82,9 @@ else:
     def wait_for_process_exits(handles):
         for pid, handle in handles.items():
             if not process_exited(handle, 5000):
+                survivors = [process_details(candidate) for candidate, identity in handles.items()
+                             if not process_exited(identity)]
+                print(json.dumps({"phase": "exit_timeout", "survivors": survivors}), flush=True)
                 raise RuntimeError(f"Sampled process {pid} did not exit")
 
     def close_process_handles(handles):
@@ -150,6 +169,9 @@ def run(engine="chromium", force=False, os_terminate=False):
             print(json.dumps({"phase": "ocr_active", "engine": engine, "browser": version,
                               "worker_targets": len(worker_targets), "processes": process_info,
                               "live_sampled_pids": live}, ensure_ascii=False), flush=True)
+            if os.name != "nt":
+                print(json.dumps({"phase": "sampled_process_tree",
+                                  "processes": [process_details(pid) for pid in live]}), flush=True)
             assert page.evaluate("window.ocrRecognitionStarted && !window.ocrRecognitionSettled"), (
                 "Recognition settled before browser close")
             started = time.monotonic()
@@ -163,6 +185,8 @@ def run(engine="chromium", force=False, os_terminate=False):
                 assert roots[0] in set(descendant_pids(os.getpid())) - baseline
                 if os_terminate:
                     root = roots[0]
+                    if os.name != "nt":
+                        print(json.dumps({"phase": "terminate_root", "root": process_details(root)}), flush=True)
                     terminate_root(root, handles[root])
                     assert process_exited(handles[root], 5000)
                 else:
