@@ -71,6 +71,10 @@ def transcription_directory():
 def close_worker_job(process):
     if process is None:
         return
+    supervisor = getattr(process, '_transcription_supervisor', None)
+    if supervisor is not None:
+        supervisor.close()
+        process._transcription_supervisor = None
     cgroup = getattr(process, '_transcription_cgroup', None)
     if cgroup is not None:
         cgroup.close()
@@ -101,6 +105,12 @@ def launch_worker(command):
             cgroup.close()
             raise
         process._transcription_cgroup = cgroup
+        return process
+
+    if os.name == 'posix':
+        from posix_worker import PosixWorker
+        process = PosixWorker(command)
+        process._transcription_supervisor = process
         return process
 
     flags = (subprocess.CREATE_NEW_PROCESS_GROUP | 0x00000004) if os.name == 'nt' else 0  # CREATE_SUSPENDED
@@ -134,6 +144,7 @@ def stop_process_tree(process):
         return
     if (getattr(process, '_transcription_job', None) is not None
             or getattr(process, '_transcription_cgroup', None) is not None
+            or getattr(process, '_transcription_supervisor', None) is not None
             or getattr(process, '_transcription_group', None) is not None):
         close_worker_job(process)
         return

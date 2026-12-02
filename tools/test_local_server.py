@@ -148,6 +148,68 @@ class ServerTests(unittest.TestCase):
                 for handle in handles:
                     _winapi.CloseHandle(handle)
 
+    @unittest.skipUnless(os.name == 'posix' and not sys.platform.startswith('linux'),
+                         'non-Linux POSIX worker ownership')
+    def test_posix_abrupt_host_exit_cleans_active_worker(self):
+        import fcntl
+        import tempfile
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            worker_lock = root / 'worker.lock'
+            child_lock = root / 'child.lock'
+            child_ready = root / 'child.ready'
+            ready = root / 'ready'
+            sentinel = root / 'unrelated.txt'
+            sentinel.write_text('keep')
+            child_code = (
+                'import fcntl,pathlib,sys,time; '
+                'lock=open(sys.argv[1], "w"); fcntl.flock(lock, fcntl.LOCK_EX); '
+                'pathlib.Path(sys.argv[2]).touch(); time.sleep(20)'
+            )
+            worker_code = (
+                'import fcntl,pathlib,subprocess,sys,time; '
+                'lock=open(sys.argv[1], "w"); fcntl.flock(lock, fcntl.LOCK_EX); '
+                'subprocess.Popen([sys.executable,"-c",sys.argv[2],sys.argv[3],sys.argv[4]]); '
+                'deadline=time.monotonic()+5; '
+                '\nwhile not pathlib.Path(sys.argv[4]).exists() and time.monotonic()<deadline: time.sleep(.02)'
+                '\nassert pathlib.Path(sys.argv[4]).exists(); pathlib.Path(sys.argv[5]).touch(); time.sleep(20)'
+            )
+            host_code = (
+                'import sys,time; from local_server import launch_worker; '
+                'worker=launch_worker([sys.executable,"-c",*sys.argv[1:]]); time.sleep(20)'
+            )
+            host = subprocess.Popen([sys._base_executable, '-c', host_code, worker_code,
+                                     str(worker_lock), child_code, str(child_lock),
+                                     str(child_ready), str(ready)],
+                                    cwd=Path(__file__).resolve().parent,
+                                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            try:
+                deadline = time.monotonic() + 10
+                while not ready.exists() and host.poll() is None and time.monotonic() < deadline:
+                    time.sleep(.02)
+                self.assertTrue(ready.exists(), 'worker and descendant did not start')
+                with worker_lock.open() as worker, child_lock.open() as child:
+                    for lock in (worker, child):
+                        with self.assertRaises(BlockingIOError):
+                            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    host.kill()
+                    self.assertNotEqual(host.wait(timeout=5), 0)
+                    deadline = time.monotonic() + 5
+                    for lock in (worker, child):
+                        while True:
+                            try:
+                                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                                break
+                            except BlockingIOError:
+                                if time.monotonic() >= deadline:
+                                    self.fail('worker or descendant survived abrupt host exit')
+                                time.sleep(.02)
+                self.assertEqual(sentinel.read_text(), 'keep')
+            finally:
+                if host.poll() is None:
+                    host.kill()
+                host.wait(timeout=5)
+
     @unittest.skipUnless(os.name == 'posix', 'POSIX process groups')
     def test_posix_group_cleanup_after_parent_exit(self):
         import fcntl
