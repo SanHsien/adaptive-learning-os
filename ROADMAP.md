@@ -102,3 +102,5 @@ Large-v2 30 秒有界診斷 INT8 與 INT8_FLOAT16 均初始化失敗，Job 峰�
 2026-12-02: PDF rendering-only paired Canvas diagnostic completed 400 synthetic pages. The willReadFrequently option did not materially reduce end-of-run GPU or renderer private memory and took longer in this run; PDF rendering Canvas options are retained. Renderer stability remains open. See docs/ACCEPTANCE.md.
 
 2026-12-02: Add opt-in ARM64 same-runner beam size 5/3 diagnostic using two 120-second synthetic HTTP jobs and per-job cgroup cleanup. Production beam size and resource limits remain unchanged; live results and representative quality pending.
+
+2026-12-02: ARM64 same-runner beam comparison run 46773824991 completed both 120-second synthetic HTTP jobs. Beam 5: 75.57 s, 1309974528 bytes peak memory, 8 cues; beam 3: 42.85 s, 1135153152 bytes, 5 cues. Both had zero PID and memory events and per-job cleanup. Beam 3 reduced wall time 43.3% and peak memory 13.3%; cue counts differ, so representative recognition quality and one-hour throughput remain open. See docs/ACCEPTANCE.md.
