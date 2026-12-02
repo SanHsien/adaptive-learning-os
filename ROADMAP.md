@@ -109,3 +109,5 @@ Large-v2 30 秒有界診斷 INT8 與 INT8_FLOAT16 均初始化失敗，Job 峰�
 
 
 2026-12-02: Paired synthetic PDF memory diagnostic completed 60 render/PNG-only pages and 60 full OCR pages, using three 20-page rounds per fresh browser. Final GPU private memory was 646.83/644.26 MiB, respectively; both arms had zero worker targets and external page requests after each round. OCR detailed trace was incomplete, so allocator attribution and long-duration stability remain open. See docs/ACCEPTANCE.md.
+
+2026-12-02: Full OCR memory-infra trace completed using CDP ReturnAsStream (60 synthetic scanned pages). Final main-renderer CC image-cache accounting was 769935840 bytes; GPU private memory plateaued near 638 MiB. All eight sampled PIDs were absent in a subsequent lookup. PDF rendering cache remains a diagnostic target; long-duration stability is open. See docs/ACCEPTANCE.md.
