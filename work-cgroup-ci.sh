@@ -78,7 +78,7 @@ if [[ "${1:-}" == "--real-whisper" || "${1:-}" == "--pid-diagnostic" || "${1:-}"
     else
       echo "Native stack traces unavailable; recording failed clone calls only"
     fi
-    "$tracer" -f -tt "${stack_args[@]}" -e trace=clone,clone3 -e status=failed -o "$trace" \
+    ADAPTIVE_DIAGNOSTIC_THREAD_COUNTS=1 "$tracer" -f -ttt "${stack_args[@]}" -e trace=clone,clone3 -e status=failed -o "$trace" \
       "$MEDIA_PYTHON" -u tools/real_whisper_http_smoke.py --duration-seconds 60 || status=$?
     echo "Failed clone calls by errno:"
     awk '/clone(3)?\(/ && / = -1 / {for (i=1;i<NF;i++) if ($i=="-1") {print $(i+1); break}}' "$trace" | sort | uniq -c

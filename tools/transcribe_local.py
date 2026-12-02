@@ -211,8 +211,21 @@ def diagnostic_threads(phase):
         return
     for line in Path('/proc/self/status').read_text(encoding='ascii').splitlines():
         if line.startswith('Threads:'):
-            print(json.dumps({'diagnostic': 'thread_counts', 'phase': phase,
-                              'threads': int(line.split()[1])}), file=sys.stderr, flush=True)
+            import time
+            snapshot = {'diagnostic': 'thread_counts', 'phase': phase,
+                        'threads': int(line.split()[1]), 'epoch_seconds': time.time()}
+            try:
+                for entry in Path('/proc/self/cgroup').read_text(encoding='ascii').splitlines():
+                    if entry.startswith('0::'):
+                        group = Path('/sys/fs/cgroup') / entry[3:].lstrip('/')
+                        snapshot['pids_events'] = dict(
+                            (key, int(value)) for key, value in
+                            (row.split() for row in (group / 'pids.events').read_text(
+                                encoding='ascii').splitlines()))
+                        break
+            except OSError:
+                snapshot['pids_events'] = None
+            print(json.dumps(snapshot), file=sys.stderr, flush=True)
             return
     raise RuntimeError('Linux process thread count unavailable')
 
