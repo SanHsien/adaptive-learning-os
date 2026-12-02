@@ -26,6 +26,10 @@ on:
         description: Compare normal and isolated Silero VAD on the same ARM64 runner
         type: boolean
         default: false
+      isolated_vad_hour:
+        description: Run the full ARM64 two-thread hour with isolated VAD
+        type: boolean
+        default: false
       restrict_cpu_affinity:
         description: Limit the diagnostic process tree to two available CPUs before native libraries load
         type: boolean
@@ -95,6 +99,7 @@ jobs:
           PHASE_TIMING: ${{ inputs.phase_timing }}
           COMPARE_VAD_PRELOAD: ${{ inputs.compare_vad_preload }}
           COMPARE_ISOLATED_VAD: ${{ inputs.compare_isolated_vad }}
+          ISOLATED_VAD_HOUR: ${{ inputs.isolated_vad_hour }}
           EXPECTED_ARCH: ${{ inputs.architecture }}
         run: |
           mode=--real-whisper
@@ -162,6 +167,14 @@ jobs:
             fi
             mode=--vad-isolation-diagnostic
           fi
+          isolated_vad=0
+          if [[ "$ISOLATED_VAD_HOUR" == true ]]; then
+            if [[ "$EXPECTED_ARCH" != arm64 || "$single_thread" != 0 || "$mode" != --real-whisper || "$RESTRICT_CPU_AFFINITY" == true ]]; then
+              echo "Isolated VAD hour requires ARM64 two-thread mode without other diagnostics" >&2
+              exit 1
+            fi
+            isolated_vad=1
+          fi
           if [[ "$EXPECTED_ARCH" == arm64 && "$mode" == --pid-diagnostic && "$single_thread" == 0 ]]; then
             if ! strace -k -o /dev/null true >/dev/null 2>&1; then
               sudo apt-get install -y build-essential libdw-dev dpkg-dev
@@ -189,4 +202,5 @@ jobs:
             --setenv=HF_HUB_OFFLINE=1 \
             "${tracer_args[@]}" \
             --setenv=ADAPTIVE_DIAGNOSTIC_CPU_SINGLE_THREAD="$single_thread" \
+            --setenv=ADAPTIVE_DIAGNOSTIC_ISOLATED_VAD="$isolated_vad" \
             /usr/bin/bash "$GITHUB_WORKSPACE/work-cgroup-ci.sh" "$mode"
