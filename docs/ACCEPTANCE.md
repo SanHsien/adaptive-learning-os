@@ -418,3 +418,16 @@ WinRT 三個 zh-TW 聲線 Hanhan、Yating、Zhiwei 已合成兩句獨立音訊�
 2026-12-02: ARM64 beam comparison diagnostic is opt-in. The same runner compares beam sizes 5 and 3 with 120-second synthetic HTTP transcriptions, single inference thread, existing limits and per-job cgroup cleanup. Focused Python tests (23/23) and Bash syntax check passed (chunk 7322d7, exit 0). Actual performance and representative recognition quality remain unverified.
 
 2026-12-02: ARM64 CPU Small INT8 batch-2 single-thread beam comparison, commit 4f95d00abbe2e1f591b27a8e17abdf4d4f771ca0, [Actions run 46773824991](https://github.com/SanHsien/adaptive-learning-os/actions/runs/46773824991), job 143093971384, success (status chunk ae3d80, logs 56c746 and 147a77, exit 0). Both jobs used synthetic 120-second M4A (3045220 bytes). Beam 5: wall 75.57 s, worker CPU 75.144753 s, peak memory 1309974528 bytes, 8 cues ending 119.68 s. Beam 3: wall 42.85 s, worker CPU 42.707795 s, peak memory 1135153152 bytes, 5 cues ending 120.0 s. Both had PID max events 0, all memory events 0 and worker cgroup cleanup after each job. Beam 3 reduced wall time by 43.3% and peak memory by 13.3%. Cue count differs; transcript accuracy was not measured, and this short synthetic comparison does not satisfy the one-hour throughput or representative quality gates. Retain the existing production default pending quality evidence.
+
+2026-12-02: Windows CPU Small INT8 batch-2 single-thread direct synthetic teaching-quality comparison using the existing quality matrix, SAPI Hanhan, baseline and held-out fixtures, normal/fast/15 dB noise conditions (noise fixture slow rate -2), one reused model and the opt-in beam 5/3 setting. Session 67594, chunks df14c8, 90f8ac, 3497c0, 268516, 9cf3c2, 2dcf9c and terminal 14c6bc, exit 0 (diagnostic process completion). Each pair used identical audio SHA-256; all 12 arithmetic checks passed. The following values are beam 5/3 respectively:
+
+| Fixture / condition | Inference seconds | Raw CER | Equivalent CER | Raw aligned / total (beam 5, beam 3) | Equivalent aligned / total (beam 5, beam 3) | Term hits |
+| --- | --- | --- | --- | --- | --- | --- |
+| Baseline normal | 33.10/31.25 | 10.94%/10.94% | 3.17%/3.17% | 4/6, 4/6 | 5/6, 5/6 | 3/4, 3/4 |
+| Baseline fast | 35.51/35.72 | 10.94%/12.50% | 3.17%/6.35% | 4/5, 4/4 | Not retained in evidence record | 3/4, 2/4 |
+| Baseline noise | 34.99/32.25 | 12.50%/12.50% | 6.35%/6.35% | 4/4, 4/4 | Not retained in evidence record | 2/4, 2/4 |
+| Held-out normal | 32.43/32.75 | 1.37%/2.74% | 1.37%/2.74% | 5/5, 4/4 | Not retained in evidence record | 3/4, 3/4 |
+| Held-out fast | 33.32/31.47 | 1.37%/1.37% | 1.37%/1.37% | 5/5, 5/5 | 5/5, 5/5 | 3/4, 3/4 |
+| Held-out noise | 33.93/33.31 | 4.11%/4.11% | 4.11%/4.11% | 4/4, 4/4 | 4/4, 4/4 | 2/4, 2/4 |
+
+Beam 5 raw gate 2/6 (held-out normal and fast), beam 3 raw gate 1/6 (held-out fast); equivalent gate 0/6 for both. Total inference time 203.28/196.75 s (3.2% lower for beam 3). Baseline fast lost an additional term (攝氏) and held-out normal lost one aligned phrase; 潮汐 was missed in every held-out condition. Keep production beam 5. This Windows direct synthetic inference diagnostic does not establish ARM64 recognition quality, natural-voice teaching-material accuracy, bounded HTTP worker behavior or one-hour throughput. P0 remains open.
