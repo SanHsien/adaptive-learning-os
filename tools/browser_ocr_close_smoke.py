@@ -15,6 +15,7 @@ from browser_smoke import local_server
 
 if os.name == "nt":
     import _winapi
+    import subprocess
     from real_whisper_resource_smoke import (
         close_process_handles, descendant_pids, retain_process_handles, wait_for_process_exits,
     )
@@ -29,6 +30,53 @@ if os.name == "nt":
             _winapi.TerminateProcess(termination_handle, 1)
         finally:
             _winapi.CloseHandle(termination_handle)
+
+    def windows_engine_root(engine, live, handles):
+        # Query only the retained, newly launched process identities.
+        predicate = " OR ".join(f"ProcessId = {pid}" for pid in live)
+        command = (
+            f"Get-CimInstance Win32_Process -Filter '{predicate}' -ErrorAction Stop | "
+            "Select-Object ProcessId,ParentProcessId,Name,CommandLine | "
+            "ConvertTo-Json -Compress"
+        )
+        output = subprocess.check_output(
+            ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command", command],
+            text=True, timeout=15,
+        )
+        rows = json.loads(output)
+        if isinstance(rows, dict):
+            rows = [rows]
+        assert {row["ProcessId"] for row in rows} == set(live)
+        assert all(not process_exited(handles[pid]) for pid in live)
+        by_pid = {row["ProcessId"]: row for row in rows}
+        roots = []
+        for row in rows:
+            pid = row["ProcessId"]
+            name = row["Name"].lower()
+            children = [child for child in rows if child["ParentProcessId"] == pid]
+            if engine == "firefox":
+                parent = by_pid.get(row["ParentProcessId"], {})
+                args = (row["CommandLine"] or "").lower()
+                if (name == "firefox.exe" and parent.get("Name", "").lower() == name
+                        and "-juggler-pipe" in args and "-contentproc" not in args
+                        and any(child["Name"].lower() == name and
+                                "-contentproc" in (child["CommandLine"] or "").lower()
+                                for child in children)):
+                    roots.append(pid)
+            elif engine == "webkit":
+                names = {child["Name"].lower() for child in children}
+                if name == "playwright.exe" and {
+                    "webkitnetworkprocess.exe", "webkitgpuprocess.exe", "webkitwebprocess.exe"
+                } <= names:
+                    roots.append(pid)
+        assert len(roots) == 1, f"Expected exactly one owned Windows {engine} engine"
+        root = roots[0]
+        tree = set(descendant_pids(root))
+        assert all(pid in tree or root in descendant_pids(pid) for pid in live), (
+            "Sampled process outside browser launch ancestry")
+        print(json.dumps({"phase": "terminate_root", "pid": root,
+                          "image": by_pid[root]["Name"], "role": "browser_engine"}), flush=True)
+        return roots
 else:
     import select
     import signal
@@ -178,6 +226,8 @@ def run(engine="chromium", force=False, os_terminate=False):
             if force or os_terminate:
                 if engine == "chromium":
                     roots = [item["id"] for item in process_info if item["type"] == "browser"]
+                elif os.name == "nt":
+                    roots = windows_engine_root(engine, live, handles)
                 elif os.name != "nt" and engine == "webkit":
                     # The Playwright WPE launcher is a shell wrapper. Killing it
                     # alone orphans MiniBrowser and its content/network processes.
