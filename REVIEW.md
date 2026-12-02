@@ -66,3 +66,5 @@ MP3 truncation fix commit: e2cdbb2afea9558fc65c5d27861aa64811c13872; date 2026-1
 2026-12-01: ARM64 diagnostic strace without native stack support previously prevented worker startup. Fix commit d1f6599; run 46667740621 completed with failed clone tracing and cgroup cleanup. Native stack attribution remains unavailable.
 
 2026-12-01: OCR Canvas GPU image-cache retention mitigation, fix commit 7f5a4649a34cfe6cf405702a3255b291d129a522. Paired Chrome synthetic diagnostic and focused OCR/browser regressions support the willReadFrequently option; sustained PDF stress and renderer growth remain open. See docs/ACCEPTANCE.md.
+
+2026-12-03: Linux WebKit OCR exit smoke initially targeted the Bash launcher, orphaning MiniBrowser and its two sampled children (run 46931301794). Fixed in efcc83011e894f282661a670b6b8058234b58cc0; run 46931841410 confirmed MiniBrowser termination and 4/4 sampled identities exited in 0.079 s, with all three engine jobs successful. Shell-only termination and exhaustive process-tree coverage remain separate open cases.
