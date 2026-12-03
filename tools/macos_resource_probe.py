@@ -53,6 +53,35 @@ def memory_probe():
         print('MEMORY_PROBE_ERROR', repr(exc), flush=True)
 
 
+def native_memory_probe():
+    # Darwin rlim_t is uint64_t. Use libc directly in an isolated process.
+    class Rlimit(ctypes.Structure):
+        _fields_ = [('current', ctypes.c_uint64), ('maximum', ctypes.c_uint64)]
+
+    libc = ctypes.CDLL('/usr/lib/libSystem.B.dylib', use_errno=True)
+    libc.setrlimit.argtypes = [ctypes.c_int, ctypes.POINTER(Rlimit)]
+    libc.setrlimit.restype = ctypes.c_int
+    libc.getrlimit.argtypes = [ctypes.c_int, ctypes.POINTER(Rlimit)]
+    libc.getrlimit.restype = ctypes.c_int
+    limit = 256 * 1024 * 1024
+    requested = Rlimit(limit, limit)
+    result = libc.setrlimit(resource.RLIMIT_AS, ctypes.byref(requested))
+    error = ctypes.get_errno() if result else 0
+    print('NATIVE_RLIMIT_AS_SET', result, error, flush=True)
+    if result:
+        return
+    observed = Rlimit()
+    result = libc.getrlimit(resource.RLIMIT_AS, ctypes.byref(observed))
+    print('NATIVE_RLIMIT_AS_GET', result, observed.current, observed.maximum, flush=True)
+    if result or observed.current != limit or observed.maximum != limit:
+        return
+    try:
+        with mmap.mmap(-1, limit + 4096):
+            print('NATIVE_OVERSIZE_MMAP_ALLOWED', flush=True)
+    except (OSError, ValueError, MemoryError) as exc:
+        print('NATIVE_OVERSIZE_MMAP_DENIED', repr(exc), flush=True)
+
+
 def cpu_probe():
     resource.setrlimit(resource.RLIMIT_CPU, (1, 2))
     print('RLIMIT_CPU', resource.getrlimit(resource.RLIMIT_CPU), flush=True)
@@ -63,7 +92,7 @@ def cpu_probe():
 if __name__ == '__main__':
     if sys.platform != 'darwin':
         raise SystemExit('macOS only')
-    probes = {'sandbox': sandbox_probe, 'memory': memory_probe, 'cpu': cpu_probe}
+    probes = {'sandbox': sandbox_probe, 'memory': memory_probe, 'native-memory': native_memory_probe, 'cpu': cpu_probe}
     if len(sys.argv) == 2:
         probes[sys.argv[1]]()
     else:
