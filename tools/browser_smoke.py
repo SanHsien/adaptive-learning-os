@@ -1,9 +1,10 @@
 """Non-destructive local browser smoke using synthetic learners only.
 
-Requires: pip install playwright; an installed Chrome browser.
-Run: python tools/browser_smoke.py
+Requires: pip install playwright; install the browser engine to test.
+Run: python tools/browser_smoke.py [--engine chromium|firefox|webkit]
 """
 
+import argparse
 import json
 import base64
 import io
@@ -168,18 +169,26 @@ def create_subject(page, name, material, question):
     select_subject(page, name)
     page.locator("#material").fill(material)
     page.locator("#materialForm button").click()
+    page.wait_for_function(
+        "material => !document.querySelector('#workspace').hidden && "
+        "document.querySelector('#material').value === material && "
+        "document.querySelector('#materialVersions').value === '1'",
+        arg=material,
+    )
     page.locator("#question").fill(question)
     page.locator("#answer").fill("合成答案")
     page.locator('button[name="result"][value="correct"]').click()
     page.get_by_text(question, exact=False).wait_for()
 
 
-def run():
+def run(engine="chromium"):
     with local_server() as origin, sync_playwright() as playwright:
-        executable = os.environ.get('PLAYWRIGHT_CHROMIUM_EXECUTABLE')
-        launch_options = {'executable_path': executable} if executable else {'channel': 'chrome'}
-        print(f'SMOKE: launching {executable or "Chrome"}', flush=True)
-        browser = playwright.chromium.launch(**launch_options, headless=True, timeout=20000)
+        executable = os.environ.get('PLAYWRIGHT_CHROMIUM_EXECUTABLE') if engine == "chromium" else None
+        launch_options = {}
+        if engine == "chromium":
+            launch_options = {'executable_path': executable} if executable else {'channel': 'chrome'}
+        print(f'SMOKE: launching {executable or engine}', flush=True)
+        browser = getattr(playwright, engine).launch(**launch_options, headless=True, timeout=20000)
         try:
             context = browser.new_context(accept_downloads=True)
             page = context.new_page()
@@ -444,7 +453,7 @@ def run():
             other_page.goto(origin)
             assert other_page.locator("#learner option").count() == 1
             other.close()
-            print(f"PASS: browser E2E, Chromium {browser.version}, synthetic scope separation/export/import")
+            print(f"PASS: browser E2E, {engine} {browser.version}, synthetic scope separation/export/import")
         finally:
             print('SMOKE: closing browser', flush=True)
             browser.close()
@@ -452,4 +461,6 @@ def run():
 
 
 if __name__ == "__main__":
-    run()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--engine", choices=("chromium", "firefox", "webkit"), default="chromium")
+    run(parser.parse_args().engine)

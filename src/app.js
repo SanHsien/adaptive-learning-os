@@ -96,12 +96,12 @@ async function refreshWorkspace() {
   // The active pair is always captured before asynchronous reads.
   const requestedLearner = learnerId;
   const requestedSubject = subjectId;
-  $('workspace').hidden = !requestedLearner || !requestedSubject;
+  $('workspace').hidden = true;
   snapshot = [];
   pendingMaterialSource = null;
   $('materialFile').value = '';
   $('materialOrigin').textContent = '';
-  if ($('workspace').hidden) return;
+  if (!requestedLearner || !requestedSubject) return;
   const [learner, subject, attempts, versions] = await Promise.all([
     getLearner(requestedLearner), getSubject(requestedSubject), listAttempts(requestedLearner, requestedSubject), listMaterialVersions(requestedLearner, requestedSubject)
   ]);
@@ -134,6 +134,7 @@ async function refreshWorkspace() {
     small.textContent = `${a.kind === 'transfer' ? '變形應用' : '獨立回憶'} · 教材 v${a.materialVersion ?? '?'} · 提示 ${a.hints} 次 · ${new Date(a.createdAt).toLocaleDateString('zh-TW')}${a.reviewDue ? ' · 下次複習 ' + new Date(a.reviewDue).toLocaleDateString('zh-TW') : ''}`;
     li.append(label, small); attemptHistory.append(li);
   }
+  $('workspace').hidden = false;
 }
 
 function download(filename, content) {
