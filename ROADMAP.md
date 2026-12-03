@@ -8,11 +8,11 @@
 
 | 工作 | 已有驗收證據 | 剩餘驗收與限制 |
 | --- | --- | --- |
-| 多格式匯入 | TXT/Markdown/CSV、PDF、DOCX、PNG/JPEG/WebP OCR、SRT/VTT；合成資料跨學習者及科目隔離、多瀏覽器 E2E | 代表性原始教材 OCR、自然人聲品質及其他瀏覽器格式組合 |
-| 長影音轉錄 | Linux x64/ARM64 Small、Windows RTX 3060 Medium 合成一小時真模型推論與清理；獨立 VAD、多聲線品質測試 | 代表性教材與自然人聲門檻、其他硬體；Large-v2 初始化超過 4 GiB 限制，維持正式預設及限額 |
-| OCR 穩定性 | Chrome 100×20 頁、Firefox/WebKit 各 20×20 頁；後兩者合計 840/840 Worker 清理；Chromium 1000 輪成功/取消及 Context 回收；Windows/Linux 三瀏覽器退出清理 | 長期記憶體、實際 OS 壓力、Chrome renderer 增長與 Firefox 波動 |
-| 影音完整性及資源治理 | 五種格式截斷檢查；Windows Job、Linux delegated cgroup v2、macOS HTTP 部分上傳及活動轉錄宿主異常退出清理 | macOS 直接 worker 逃逸回收及正式入口子程序隔離已實測；短音訊真實 Whisper 已實測；一小時推論待驗收，原生 RLIMIT_AS 設定遭拒，整組硬限制未達標、其他 Linux delegated 設定及 POSIX 平台、實際 OS 終止拒絕、斷電及 11/28 遺留暫存；缺可信總長度可能漏判截斷 |
-| 教材版本與 CI | 本機教材版本、SHA-256、備份、IndexedDB 升級；歷史 Node/Python、freshness、CI/CodeQL 驗收 | 更多瀏覽器格式回歸、持續確認目前版本及相依安全 |
+| 多格式匯入 | 常見文字、文件、圖片 OCR 與字幕格式；合成資料隔離及多瀏覽器 E2E | 代表性原始教材 OCR、自然人聲品質及其他瀏覽器格式組合 |
+| 長影音轉錄 | Linux x64/ARM64、Windows GPU 一小時真模型及清理 | 代表性品質、其他硬體；Large-v2 初始化超出 4 GiB 限額 |
+| OCR 穩定性 | 三瀏覽器大量掃描 PDF、Chromium 1000 輪及 Windows/Linux 退出清理 | 長期記憶體、OS 壓力、Chrome renderer 增長與 Firefox 波動 |
+| 影音完整性及資源治理 | 五種格式截斷、Windows Job、Linux cgroup v2、macOS 退出清理及短音訊推論 | macOS 一小時推論、整組硬限額（RLIMIT_AS 遭拒）；其餘 Linux/POSIX、OS 終止拒絕、斷電、遺留暫存及缺可信總長度的截斷 |
+| 教材版本與 CI | 版本、雜湊、備份、IndexedDB 升級及 CI/CodeQL | 其他格式回歸、目前版本及相依安全 |
 
 ### 下一步
 
