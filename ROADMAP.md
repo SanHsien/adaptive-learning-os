@@ -11,7 +11,7 @@
 | 多格式匯入 | TXT/Markdown/CSV、PDF、DOCX、PNG/JPEG/WebP OCR、SRT/VTT；合成資料跨學習者及科目隔離、多瀏覽器 E2E | 代表性原始教材 OCR、自然人聲品質及其他瀏覽器格式組合 |
 | 長影音轉錄 | Linux x64/ARM64 Small、Windows RTX 3060 Medium 合成一小時真模型推論與清理；獨立 VAD、多聲線品質測試 | 代表性教材與自然人聲門檻、其他硬體；Large-v2 初始化超過 4 GiB 限制，維持正式預設及限額 |
 | OCR 穩定性 | Chrome 100×20 頁、Firefox/WebKit 各 20×20 頁；後兩者合計 840/840 Worker 清理；Windows/Linux 三瀏覽器正常及強制退出清理 | 長期記憶體、實際 OS 壓力、Chrome renderer 增長與 Firefox 波動 |
-| 影音完整性及資源治理 | 五種格式截斷檢查；Windows Job、Linux delegated cgroup v2、macOS HTTP 部分上傳及活動轉錄宿主異常退出清理 | macOS 整組硬限制及逃逸防護、其他 Linux delegated 設定及 POSIX 平台、實際 OS 終止拒絕、斷電及 11/28 遺留暫存；缺可信總長度可能漏判截斷 |
+| 影音完整性及資源治理 | 五種格式截斷檢查；Windows Job、Linux delegated cgroup v2、macOS HTTP 部分上傳及活動轉錄宿主異常退出清理 | macOS 整組硬限制及已重現的 setsid 逃逸修復、其他 Linux delegated 設定及 POSIX 平台、實際 OS 終止拒絕、斷電及 11/28 遺留暫存；缺可信總長度可能漏判截斷 |
 | 教材版本與 CI | 本機教材版本、SHA-256、備份、IndexedDB 升級；歷史 Node/Python、freshness、CI/CodeQL 驗收 | 更多瀏覽器格式回歸、持續確認目前版本及相依安全 |
 
 ### 下一步
