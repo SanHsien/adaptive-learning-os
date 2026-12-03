@@ -1,9 +1,11 @@
-"""Linux boot-scoped transcription storage and recovery."""
+"""POSIX boot-scoped transcription storage and recovery."""
 
 import os
 import re
 import shutil
 import stat
+import subprocess
+import sys
 import uuid
 from pathlib import Path
 
@@ -16,7 +18,13 @@ def ownership_record(folder, info):
 
 
 def boot_id():
-    return str(uuid.UUID(Path('/proc/sys/kernel/random/boot_id').read_text().strip()))
+    if sys.platform == 'darwin':
+        value = subprocess.check_output(
+            ['/usr/sbin/sysctl', '-n', 'kern.bootsessionuuid'],
+            text=True, timeout=5).strip()
+    else:
+        value = Path('/proc/sys/kernel/random/boot_id').read_text().strip()
+    return str(uuid.UUID(value))
 
 
 def private_directory(path):

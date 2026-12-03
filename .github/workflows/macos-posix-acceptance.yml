@@ -30,6 +30,9 @@ jobs:
       - name: Run local server acceptance tests
         if: ${{ !inputs.diagnostic_only }}
         run: python3 -m unittest discover -s tools -p test_local_server.py -v
+      - name: Run boot-scoped storage acceptance tests
+        if: ${{ !inputs.diagnostic_only }}
+        run: python3 -m unittest discover -s tools -p test_boot_cleanup.py -v
   real-whisper:
     if: ${{ !inputs.diagnostic_only && !inputs.server_only }}
     runs-on: macos-latest

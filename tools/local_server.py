@@ -485,11 +485,14 @@ def main():
     parser.add_argument('--batched', action='store_true', help='啟用 CPU 批次轉錄')
     options = parser.parse_args()
     storage = None
-    if sys.platform.startswith('linux'):
+    if sys.platform.startswith('linux') or sys.platform == 'darwin':
         from boot_cleanup import boot_id, prepare_storage
-        state = Path(os.environ.get('XDG_STATE_HOME', ''))
-        if not state.is_absolute():
-            state = Path.home() / '.local' / 'state'
+        if sys.platform == 'darwin':
+            state = Path.home() / 'Library' / 'Application Support'
+        else:
+            state = Path(os.environ.get('XDG_STATE_HOME', ''))
+            if not state.is_absolute():
+                state = Path.home() / '.local' / 'state'
         missing = []
         parent = state
         while not parent.exists():

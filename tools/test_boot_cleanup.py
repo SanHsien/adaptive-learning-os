@@ -17,7 +17,8 @@ from boot_cleanup import boot_id, prepare_storage, register_job
 from local_server import transcription_directory
 
 
-@unittest.skipUnless(sys.platform.startswith('linux'), 'Linux boot storage')
+@unittest.skipUnless(sys.platform.startswith('linux') or sys.platform == 'darwin',
+                     'POSIX boot storage')
 class BootCleanupTests(unittest.TestCase):
     def test_previous_boot_cleanup_preserves_current_and_unknown_data(self):
         with tempfile.TemporaryDirectory() as scratch:
@@ -50,7 +51,11 @@ class BootCleanupTests(unittest.TestCase):
 
     def test_cli_startup_recovers_previous_boot(self):
         with tempfile.TemporaryDirectory() as scratch:
-            root = Path(scratch) / 'adaptive-learning-os-transcription'
+            state = Path(scratch)
+            if sys.platform == 'darwin':
+                state = state / 'Library' / 'Application Support'
+                state.mkdir(parents=True)
+            root = state / 'adaptive-learning-os-transcription'
             old = prepare_storage(root, str(uuid.uuid4()))
             stale = old / 'adaptive-transcribe-stale'
             stale.mkdir(mode=0o700)
@@ -65,7 +70,8 @@ class BootCleanupTests(unittest.TestCase):
             active.mkdir(mode=0o700)
             register_job(active)
             (active / 'input.wav').write_bytes(b'current')
-            env = dict(os.environ, XDG_STATE_HOME=scratch, PYTHONIOENCODING='utf-8')
+            env = dict(os.environ, HOME=scratch, XDG_STATE_HOME=scratch,
+                       PYTHONIOENCODING='utf-8')
             command = [sys.executable, str(Path(__file__).with_name('local_server.py')),
                        '--port', '0']
             with subprocess.Popen(command, env=env, stdout=subprocess.PIPE,
@@ -102,6 +108,7 @@ class BootCleanupTests(unittest.TestCase):
                             server.kill()
                             server.wait(timeout=5)
 
+    @unittest.skipUnless(sys.platform.startswith('linux'), 'Linux XDG state path')
     def test_cli_state_directory_selection(self):
         from local_server import main
 
