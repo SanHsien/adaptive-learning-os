@@ -72,8 +72,16 @@ class BootCleanupTests(unittest.TestCase):
             (active / 'input.wav').write_bytes(b'current')
             env = dict(os.environ, HOME=scratch, XDG_STATE_HOME=scratch,
                        PYTHONIOENCODING='utf-8')
-            command = [sys.executable, str(Path(__file__).with_name('local_server.py')),
-                       '--port', '0']
+            script = Path(__file__).with_name('local_server.py').resolve()
+            bootstrap = (
+                'import faulthandler, runpy, sys; '
+                'faulthandler.dump_traceback_later(10); '
+                'sys.path.insert(0, sys.argv[1]); '
+                'sys.argv = sys.argv[2:]; '
+                'runpy.run_path(sys.argv[0], run_name="__main__")'
+            )
+            command = [sys._base_executable, '-u', '-c', bootstrap,
+                       str(script.parent), str(script), '--port', '0']
             with subprocess.Popen(command, env=env, stdout=subprocess.PIPE,
                                   stderr=subprocess.STDOUT) as server:
                 try:
@@ -92,7 +100,9 @@ class BootCleanupTests(unittest.TestCase):
                         match = re.search(rb'http://127\.0\.0\.1:(\d+)', output)
                         if match:
                             break
-                    self.assertIsNotNone(match, output.decode('utf-8', errors='replace'))
+                    self.assertIsNotNone(
+                        match, f'CLI exit status: {server.poll()}; output:\n'
+                        + output.decode('utf-8', errors='replace'))
                     url = 'http://127.0.0.1:' + match.group(1).decode('ascii') + '/'
                     with urllib.request.urlopen(url, timeout=5) as response:
                         self.assertEqual(response.status, 200)
