@@ -53,7 +53,7 @@ def process_memory(processes):
             "reported_processes": len(processes), "by_process": details}
 
 
-def run(cycles, engine="chromium"):
+def run(cycles, engine="chromium", summary_only=False):
     with local_server() as origin, sync_playwright() as playwright:
         executable = os.environ.get('PLAYWRIGHT_CHROMIUM_EXECUTABLE')
         options = {'executable_path': executable} if executable else {'channel': 'chrome'}
@@ -153,14 +153,16 @@ def run(cycles, engine="chromium"):
                 else:
                     samples.append(None)
                 memory_samples.append(memory_sample())
-                print(json.dumps({'cycle': index + 1, 'worker_targets': worker_count(),
+                if not summary_only or index == 0 or (index + 1) % 100 == 0 or index + 1 == cycles:
+                    print(json.dumps({'cycle': index + 1, 'worker_targets': worker_count(),
                                   'page_js_heap_mib': samples[-1], 'browser_memory': memory_samples[-1]}), flush=True)
             assert not external, external[:5]
             print(json.dumps({'result': 'PASS', 'cycles': cycles, 'browser': browser.version, 'engine': engine,
                               'elapsed_seconds': round(time.monotonic() - started, 2),
-                              'page_js_heap_mib': samples, 'created_workers': len(created_workers),
+                              'page_js_heap_mib': [samples[0], samples[-1]] if summary_only else samples,
+                              'created_workers': len(created_workers),
                               'destroyed_workers': len(created_workers & destroyed_targets),
-                              'browser_memory': memory_samples}), flush=True)
+                              'browser_memory': [memory_samples[0], memory_samples[-1]] if summary_only else memory_samples}), flush=True)
             context.close()
             print(json.dumps({"phase": "context_closed", "browser_memory": memory_sample()}), flush=True)
         finally:
@@ -172,5 +174,6 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--cycles', type=int, default=20, choices=range(1, 1001), metavar='1-1000')
     parser.add_argument('--engine', choices=('chromium', 'firefox', 'webkit'), default='chromium')
+    parser.add_argument('--summary-only', action='store_true', help='Print bounded progress and first/last samples')
     args = parser.parse_args()
-    run(args.cycles, args.engine)
+    run(args.cycles, args.engine, args.summary_only)
