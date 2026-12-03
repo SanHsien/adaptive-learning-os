@@ -597,3 +597,5 @@ Large-v2 30 秒有界診斷 INT8 與 INT8_FLOAT16 均初始化失敗，Job 峰�
 2026-12-04：macOS ARM64 原生隔離能力探測，GitHub Actions run 47145211957、job 144391289985、commit 25facf3，macOS 26.7.2。Sandbox 初始化成功，fork 與 posix_spawn 均遭 EPERM 拒絕，Python 執行緒正常；RLIMIT_CPU (1, 2) 測試程序以 SIGXCPU（-24）結束。RLIMIT_AS 設定回傳 ValueError，尚無記憶體硬限制證據。local server unittest 34 項（27 通過、7 略過，113.226 秒），現行 setsid 逃逸診斷仍重現後代存活。此探測尚未整合正式轉錄程序，未證明 Whisper 相容性、完整隔離或 P0 達標。
 
 2026-12-04：macOS ARM64 run 47148696887、job 144403799187、commit da6d49f，local server unittest 35 項（28 通過、7 略過，113.108 秒）；test_posix_direct_worker_session_cleanup 通過，證明直接 worker 即使 setsid 脫離群組，close 後其檔案鎖可釋放。未受 Sandbox 約束的後代仍能逃逸；正式轉錄入口已加入 process-fork 禁止及 CPU 限制，但尚無正式入口隔離與 Whisper 推論實測。RLIMIT_AS 仍回傳 ValueError，4 GiB 硬限制未驗收。Windows 同版 35 項（30 通過、5 略過，17.016 秒）。P0 未完成。
+
+2026-12-04：macOS ARM64 run 47150035320、job 144408649484、commit d3c655f，local server unittest 36 項（29 通過、7 略過、0 失敗，78.336 秒）。test_macos_transcription_entry_denies_child_processes 通過，涵蓋正式 launcher 與轉錄入口的 fork、posix_spawn 限制及執行緒相容性（合成替代推論）。未驗證真實 Whisper 推論；RLIMIT_AS 仍回傳 ValueError，4 GiB 硬限制及其他 P0 缺口尚未完成。
