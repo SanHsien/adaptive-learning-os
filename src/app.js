@@ -48,6 +48,7 @@ function clearMediaPreview() {
   $('mediaPreview').pause();
   $('mediaPreview').removeAttribute('src');
   $('mediaPreview').load();
+  $('mediaPreviewError').hidden = true;
   $('mediaPanel').hidden = true;
 }
 
@@ -233,6 +234,20 @@ $('materialFile').addEventListener('change', event => safe(async () => {
     if (activeImportController === controller) activeImportController = null;
   }
 }));
+
+const mediaPreviewError = document.createElement('p');
+mediaPreviewError.id = 'mediaPreviewError';
+mediaPreviewError.setAttribute('role', 'status');
+mediaPreviewError.hidden = true;
+mediaPreviewError.textContent = '此瀏覽器無法預覽目前影音。仍可使用本機一鍵轉錄或手動輸入逐字稿。';
+$('mediaPanel').append(mediaPreviewError);
+$('mediaPreview').addEventListener('error', event => {
+  const preview = event.currentTarget;
+  if (mediaPreviewUrl && pendingMediaFile && !$('mediaPanel').hidden &&
+      preview.getAttribute('src') === mediaPreviewUrl && preview.error) {
+    mediaPreviewError.hidden = false;
+  }
+});
 
 const transcriptionButton = document.createElement('button');
 transcriptionButton.id = 'runTranscription';
