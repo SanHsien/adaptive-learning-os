@@ -380,6 +380,41 @@ class WindowsBootCleanupTests(unittest.TestCase):
                         link.rmdir()
 
 
+    def test_recovery_preserves_unknown_nested_reparse_point(self):
+        import stat
+        from types import SimpleNamespace
+        from boot_cleanup import private_directory
+
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch) / 'state'
+            old = prepare_storage(root, str(uuid.uuid4()))
+            job = old / 'adaptive-transcribe-unknown-reparse'
+            private_directory(job, exist_ok=False)
+            register_job(job)
+            marker = job / '.adaptive-owned'
+            ownership = marker.read_bytes()
+            nested = job / 'nested'
+            nested.mkdir()
+            entry = nested / 'input.wav'
+            entry.write_bytes(b'synthetic')
+            current = str(uuid.uuid4())
+            original_lstat = Path.lstat
+
+            def lstat(path):
+                if path == entry:
+                    return SimpleNamespace(
+                        st_file_attributes=stat.FILE_ATTRIBUTE_REPARSE_POINT,
+                        st_reparse_tag=0x80000042)
+                return original_lstat(path)
+
+            with patch.object(Path, 'lstat', lstat):
+                with self.assertRaisesRegex(OSError, 'Unrecognized reparse point'):
+                    prepare_storage(root, current)
+            self.assertEqual(marker.read_bytes(), ownership)
+            self.assertEqual(entry.read_bytes(), b'synthetic')
+            prepare_storage(root, current)
+            self.assertFalse(job.exists())
+
     def test_registered_cleanup_rejects_replaced_directory(self):
         from boot_cleanup import private_directory, remove_registered_job
 
