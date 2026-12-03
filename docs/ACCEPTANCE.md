@@ -641,3 +641,5 @@ Large-v2 30 秒有界診斷 INT8 與 INT8_FLOAT16 均初始化失敗，Job 峰�
 2026-12-04：Linux 清理中斷復原，CI run `47188450336`、job `144546921314`、commit `078c4cd`。94 項測試，79 通過、15 略過、0 失敗，19.382 秒；六項 boot cleanup 測試均通過，新增的 `test_interrupted_recovery_keeps_marker_and_retries` 證明受控清理例外後保留識別標記並在再次啟動時完成清理（chunk d95a4b）。Windows local server 38 項，32 通過、6 略過，Linux 專屬六項略過（chunk c6e5d4）。實際斷電及其他平台跨開機清理仍待驗收。
 
 2026-12-04：Linux 正式 CLI 啟動清理整合驗收，CI run `47189790938`、job `144551780352`、commit `907050e`。95 項測試，80 通過、15 略過、0 失敗，20.085 秒；`test_cli_startup_recovers_previous_boot` 通過，以隔離的 XDG 狀態目錄啟動實際 HTTP 服務，確認舊開機教材清除、目前開機及未知資料保留，並收到 HTTP 200。開機 ID 為合成切換，實際斷電仍待驗收。
+
+2026-12-04：Linux 並行啟動清理，CI run `47190621843`、job `144554793353`、commit `66f16a5`。96 項測試，81 通過、15 略過、0 失敗，20.725 秒；`test_concurrent_startup_serializes_recovery` 與 `test_cli_startup_recovers_previous_boot` 均通過。跨程序鎖定期間保留舊工作目錄，解鎖後完成清理；CodeQL run `47190621506` 同 SHA completed/success（chunk e350a9）。新增狀態目錄同步與 XDG 相對路徑回退，實際斷電耐久性及相對路徑專項驗收仍待確認。
