@@ -72,3 +72,5 @@ MP3 truncation fix commit: e2cdbb2afea9558fc65c5d27861aa64811c13872; date 2026-1
 2026-12-03: Linux WebKit OCR exit smoke initially targeted the Bash launcher, orphaning MiniBrowser and its two sampled children (run 46931301794). Fixed in efcc83011e894f282661a670b6b8058234b58cc0; run 46931841410 confirmed MiniBrowser termination and 4/4 sampled identities exited in 0.079 s, with all three engine jobs successful. Shell-only termination and exhaustive process-tree coverage remain separate open cases.
 
 2026-12-04：直接 POSIX worker setsid 逃逸清理修復 commit da6d49f；macOS ARM64 run 47148696887 的直接 worker 檔案鎖釋放回歸通過。未受 Sandbox 約束的後代逃逸仍可重現，正式轉錄入口子程序隔離回歸測試（commit d3c655f、run 47150035320）通過；短音訊真實 Whisper 相容性已實測（時間軸浮點數修復 commit def180d，2026-12-04，run 47153083478）；一小時推論及記憶體硬限制尚待驗收。
+
+2026-12-04：修復 vendored OCR Worker 終止時未拒絕待處理工作、未清除原生事件處理器及公開 Worker 引用的問題；修復 commit：aa5e14bbc79b86fd80014e5cb9b464d26040959c。Chrome 真實辨識工作送出後終止、重複終止及終止後呼叫回歸均成功；完整 300 輪仍有 renderer 私有記憶體增長，詳見驗收紀錄。
