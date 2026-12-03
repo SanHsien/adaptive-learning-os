@@ -22,7 +22,7 @@ jobs:
         run: python3 -m unittest discover -s tools -p test_local_server.py -v
   real-whisper:
     runs-on: macos-latest
-    timeout-minutes: 25
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -38,4 +38,4 @@ jobs:
       - name: Real Whisper through production launcher
         env:
           HF_HUB_OFFLINE: '1'
-        run: python tools/macos_real_whisper_smoke.py
+        run: python tools/macos_real_whisper_smoke.py --hour

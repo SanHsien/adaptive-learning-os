@@ -1,5 +1,6 @@
 """Real synthetic speech inference through the macOS production launcher."""
 
+import argparse
 import json
 import sys
 import tempfile
@@ -9,24 +10,32 @@ from pathlib import Path
 
 from local_server import ROOT, launch_worker, stop_process_tree
 from real_whisper_inference_cancel_smoke import synthetic_audio
-from real_whisper_resource_smoke import validate_timeline
+from real_whisper_resource_smoke import long_audio, validate_timeline
 
 
 def main():
     if sys.platform != 'darwin':
         raise RuntimeError('macOS runner required')
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--hour', action='store_true')
+    options = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix='adaptive-macos-whisper-') as directory:
         source = Path(directory) / 'synthetic.wav'
         target = Path(directory) / 'output.srt'
-        synthetic_audio(source, 45)
-        with wave.open(str(source), 'rb') as audio:
-            duration = audio.getnframes() / audio.getframerate()
+        if options.hour:
+            source = source.with_suffix('.m4a')
+            duration = 3600
+            long_audio(source, duration)
+        else:
+            synthetic_audio(source, 45)
+            with wave.open(str(source), 'rb') as audio:
+                duration = audio.getnframes() / audio.getframerate()
         command = [sys.executable, str(ROOT / 'tools' / 'transcribe_local.py'),
                    str(source), '--output', str(target), '--model', 'small']
         started = time.monotonic()
         worker = launch_worker(command)
         try:
-            code = worker.wait(timeout=600)
+            code = worker.wait(timeout=1800 if options.hour else 600)
             if code != 0:
                 raise RuntimeError(f'Whisper worker exited {code}')
             cues, end = validate_timeline(target, duration)
