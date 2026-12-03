@@ -102,6 +102,32 @@ class BootCleanupTests(unittest.TestCase):
                             server.kill()
                             server.wait(timeout=5)
 
+    def test_cli_state_directory_selection(self):
+        from local_server import main
+
+        with tempfile.TemporaryDirectory() as scratch:
+            home = Path(scratch) / 'home'
+            home.mkdir()
+            absolute = Path(scratch) / 'custom' / 'nested' / 'state'
+            cases = [('relative-state', home / '.local' / 'state'),
+                     ('', home / '.local' / 'state'), (str(absolute), absolute)]
+            for setting, expected in cases:
+                with self.subTest(setting=setting):
+                    with patch.dict(os.environ, {'HOME': str(home), 'XDG_STATE_HOME': setting}), \
+                            patch('sys.argv', ['local_server.py', '--port', '0']), \
+                            patch('local_server.LocalServer') as server, \
+                            patch('boot_cleanup.sync_directory', wraps=__import__('boot_cleanup').sync_directory) as sync:
+                        main()
+                    root = expected / 'adaptive-learning-os-transcription'
+                    self.assertEqual(server.call_args.kwargs['storage'], root / boot_id())
+                    self.assertTrue((root / boot_id()).is_dir())
+                    synced = [call.args[0] for call in sync.call_args_list]
+                    self.assertIn(expected, synced)
+                    if setting == str(absolute):
+                        self.assertIn(absolute.parent, synced)
+                        self.assertIn(absolute.parent.parent, synced)
+                        self.assertIn(Path(scratch), synced)
+
     def test_concurrent_startup_serializes_recovery(self):
         import fcntl
 
