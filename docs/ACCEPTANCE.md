@@ -599,3 +599,5 @@ Large-v2 30 秒有界診斷 INT8 與 INT8_FLOAT16 均初始化失敗，Job 峰�
 2026-12-04：macOS ARM64 run 47148696887、job 144403799187、commit da6d49f，local server unittest 35 項（28 通過、7 略過，113.108 秒）；test_posix_direct_worker_session_cleanup 通過，證明直接 worker 即使 setsid 脫離群組，close 後其檔案鎖可釋放。未受 Sandbox 約束的後代仍能逃逸；正式轉錄入口已加入 process-fork 禁止及 CPU 限制，但尚無正式入口隔離與 Whisper 推論實測。RLIMIT_AS 仍回傳 ValueError，4 GiB 硬限制未驗收。Windows 同版 35 項（30 通過、5 略過，17.016 秒）。P0 未完成。
 
 2026-12-04：macOS ARM64 run 47150035320、job 144408649484、commit d3c655f，local server unittest 36 項（29 通過、7 略過、0 失敗，78.336 秒）。test_macos_transcription_entry_denies_child_processes 通過，涵蓋正式 launcher 與轉錄入口的 fork、posix_spawn 限制及執行緒相容性（合成替代推論）。未驗證真實 Whisper 推論；RLIMIT_AS 仍回傳 ValueError，4 GiB 硬限制及其他 P0 缺口尚未完成。
+
+2026-12-04：macOS ARM64 run 47153083478、commit def180d0ff990e914b2260b867b25633cfee6019。真實 Whisper job 144419615828 透過正式 launcher 使用 Small CPU 推論，合成音訊 42.371882 秒、2 個字幕區段、末段 42.28 秒、耗時 18.95 秒；監督程序退出及暫存目錄清理成功。前次 run 47152160223 因時間軸驗證將浮點數傳入 range 而失敗，已修復並驗證 120 秒邊界。server-tests job 144419616314 共 36 項（29 通過、7 略過、0 失敗，113.032 秒），CPU 探測 SIGXCPU（-24），RLIMIT_AS 仍回傳 ValueError。此證據僅涵蓋短合成音訊；macOS 一小時推論與整組 4 GiB 硬限制仍待驗收。P0 未完成。
