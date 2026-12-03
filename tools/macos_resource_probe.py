@@ -82,6 +82,33 @@ def native_memory_probe():
         print('NATIVE_OVERSIZE_MMAP_DENIED', repr(exc), flush=True)
 
 
+def data_limit_probe():
+    # RLIMIT_DATA may restrict traditional heap allocation but not mmap.
+    # Each allocation is bounded and confined to this diagnostic process.
+    limit = 128 * 1024 * 1024
+    print('RLIMIT_DATA_INITIAL', resource.getrlimit(resource.RLIMIT_DATA), flush=True)
+    try:
+        resource.setrlimit(resource.RLIMIT_DATA, (limit, limit))
+    except (OSError, ValueError) as exc:
+        print('RLIMIT_DATA_SET_ERROR', repr(exc), flush=True)
+        return
+    print('RLIMIT_DATA_OBSERVED', resource.getrlimit(resource.RLIMIT_DATA), flush=True)
+    try:
+        allocation = bytearray(limit + 4096)
+        allocation[-1] = 1
+        print('RLIMIT_DATA_OVERSIZE_HEAP_ALLOWED', flush=True)
+        del allocation
+    except (OSError, MemoryError) as exc:
+        print('RLIMIT_DATA_OVERSIZE_HEAP_DENIED', repr(exc), flush=True)
+    try:
+        with mmap.mmap(-1, limit + 4096) as allocation:
+            for offset in range(0, len(allocation), mmap.PAGESIZE):
+                allocation[offset] = 1
+            print('RLIMIT_DATA_OVERSIZE_MMAP_ALLOWED', flush=True)
+    except (OSError, ValueError, MemoryError) as exc:
+        print('RLIMIT_DATA_OVERSIZE_MMAP_DENIED', repr(exc), flush=True)
+
+
 def cpu_probe():
     resource.setrlimit(resource.RLIMIT_CPU, (1, 2))
     print('RLIMIT_CPU', resource.getrlimit(resource.RLIMIT_CPU), flush=True)
@@ -92,7 +119,7 @@ def cpu_probe():
 if __name__ == '__main__':
     if sys.platform != 'darwin':
         raise SystemExit('macOS only')
-    probes = {'sandbox': sandbox_probe, 'memory': memory_probe, 'native-memory': native_memory_probe, 'cpu': cpu_probe}
+    probes = {'sandbox': sandbox_probe, 'memory': memory_probe, 'native-memory': native_memory_probe, 'data-limit': data_limit_probe, 'cpu': cpu_probe}
     if len(sys.argv) == 2:
         probes[sys.argv[1]]()
     else:
