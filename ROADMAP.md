@@ -12,7 +12,7 @@
 | 長影音轉錄 | Linux x64/ARM64、Windows GPU、macOS ARM64 一小時真模型及清理 | 代表性品質、其他硬體；Large-v2 初始化超出 4 GiB 限額 |
 | OCR 穩定性 | 三瀏覽器大量掃描 PDF、Chromium 1000 輪、Firefox/WebKit 各 300 輪含記憶體取樣及 Windows/Linux 退出清理 | 長期記憶體、OS 壓力、Chrome renderer 增長與 Firefox 波動 |
 | 影音完整性及資源治理 | 五種格式截斷（含串流 WebM）、Windows Job、Linux cgroup v2、Linux/macOS HTTP 異常退出、三平台 CLI 模擬跨開機復原、退出清理及 Windows ACL/深層 junction 回歸 | macOS 整組硬限額、OS 終止拒絕、實際斷電、遺留暫存及缺可信總長度的截斷 |
-| 教材版本與 CI | 版本、雜湊、備份、IndexedDB 升級及 CI/CodeQL | 其他格式回歸、目前版本及相依安全 |
+| 教材版本與 CI | 版本、雜湊、備份、IndexedDB 升級、CI/CodeQL 及本機相依查核 | 其他格式回歸及持續相依安全檢查 |
 
 ### 下一步
 

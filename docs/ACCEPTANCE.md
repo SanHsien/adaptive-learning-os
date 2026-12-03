@@ -675,3 +675,6 @@ Large-v2 30 秒有界診斷 INT8 與 INT8_FLOAT16 均初始化失敗，Job 峰�
 2026-12-04：POSIX 最終 rmdir 失敗標記復原回歸（commit bd7b5ce4ce67fbf668470d963a4b2b4deb931a99）。Linux CI 47213352771/job 144636259554：Python 118 項（86 通過、32 略過，20.781 秒）、JS 36 通過；macOS server-only 47213451880/job 144636621216：server 39 項（31 通過、8 略過），boot cleanup 25 項（11 通過、14 略過）；兩平台新增的 test_final_rmdir_failure_restores_marker_for_retry 均通過（chunk 20e890）。Windows 本機 25 項（13 通過、12 略過，1.344 秒，chunk fa8665）。CodeQL 47213352982 成功。此為注入 rmdir 失敗的復原測試，實際斷電與 OS 終止拒絕仍待驗收。
 
 2026-12-04：Windows 未知深層 reparse tag 回歸，以注入 lstat 中繼資料模擬未知標籤，確認拒絕清理、保留原始登記標記及合成檔，取消注入後重試可清除目錄。Windows boot cleanup 26 項（14 通過、12 POSIX 略過），1.215 秒，exit 0（chunk 122df0）。未建立實際未知 reparse point。
+
+
+2026-12-04：commit `ab3e455` 的本機相依資源查核（chunks 00ce9e、8139a0、95ce93、7dce61）。PDF.js 6.5.438 兩個模組、Mammoth 1.13.0、Tesseract.js 7.0.0 Worker、Tesseract.js-core 7.0.0 九個 LSTM 檔及 LICENSE、chi_tra 1.0.0 的 4.0.0_best_int 語言資料均與已安裝套件 SHA-256 一致。Tesseract 主程式初始 commit be8f1c9 與套件一致；後續 b89a9a7、475258b、aa5e14b 修補 Worker 初始化、取消及清理，現行 Git blob 與 aa5e14b 一致，工作樹僅有 CRLF 差異。npm audit 回報 52 項相依、0 已知漏洞，pip check 無衝突；此前 OSV querybatch 32 個已安裝 Python distributions 無回報（chunk 390d46）。比對基準為本機安裝套件，漏洞資料庫與本機相依範圍有限，並非完整供應鏈安全證明。P0 其他實機缺口仍待驗收。
