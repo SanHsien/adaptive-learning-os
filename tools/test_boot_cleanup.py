@@ -43,6 +43,25 @@ class BootCleanupTests(unittest.TestCase):
             self.assertEqual((active / 'input.wav').read_bytes(), b'active')
             self.assertEqual(prepare_storage(root, current_id), current)
 
+    def test_interrupted_recovery_keeps_marker_and_retries(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch) / 'state'
+            old = prepare_storage(root, str(uuid.uuid4()))
+            job = old / 'adaptive-transcribe-interrupted'
+            job.mkdir(mode=0o700)
+            register_job(job)
+            material = job / 'material'
+            material.mkdir()
+            (material / 'input.wav').write_bytes(b'synthetic')
+            current = str(uuid.uuid4())
+            with patch('boot_cleanup.shutil.rmtree', side_effect=OSError('interrupted')):
+                with self.assertRaises(OSError):
+                    prepare_storage(root, current)
+            self.assertTrue((job / '.adaptive-owned').is_file())
+            self.assertTrue(material.is_dir())
+            prepare_storage(root, current)
+            self.assertFalse(job.exists())
+
     def test_unsafe_state_root_is_rejected(self):
         with tempfile.TemporaryDirectory() as scratch:
             root = Path(scratch) / 'state'

@@ -73,7 +73,19 @@ def prepare_storage(root, current_boot):
                     continue
             if not os.path.samestat(info, job.lstat()):
                 continue
-            shutil.rmtree(job)
+            # Keep the ownership marker until all material has been removed.
+            # An interrupted recovery can then resume on the next startup.
+            for child in job.iterdir():
+                if child == marker:
+                    continue
+                if child.is_symlink() or not child.is_dir():
+                    child.unlink()
+                else:
+                    shutil.rmtree(child)
+            sync_directory(job)
+            marker.unlink()
+            job.rmdir()
+            sync_directory(previous)
         sync_directory(previous)
     return current
 
