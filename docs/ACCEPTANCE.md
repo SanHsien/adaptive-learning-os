@@ -631,3 +631,5 @@ Large-v2 30 秒有界診斷 INT8 與 INT8_FLOAT16 均初始化失敗，Job 峰�
 2026-12-04：Windows 完整 local server 回歸（commit 06972cc，session 55111，終局 chunk 2b30a8，exit 0）：38 項，32 通過、6 項 POSIX/macOS 專屬測試略過、0 失敗，23.651 秒。涵蓋新增的目錄替換拒絕及真實檔案占用重試，並回歸 HTTP 異常退出、取消、逾時、Job 資源限制與受控終止失敗復原；實際 OS 終止拒絕與斷電仍待驗收。
 
 2026-12-04：macOS server-only 回歸，GitHub Actions run 47177570451、job 144507540088、commit 161c62b。local server unittest 38 項（30 通過、8 略過、0 失敗），113.422 秒；正式轉錄入口的子程序禁止測試通過，CPU 探測 SIGXCPU（-24）。原生 RLIMIT_AS 設定回傳 -1/errno 22，RLIMIT_DATA 回傳 ValueError，Mach footprint 設定回傳 8（KERN_NO_ACCESS）；尚無整組 4 GiB 硬限制。Whisper job 依 server_only 選項略過。實際 OS 終止拒絕、斷電等仍待驗收。
+
+2026-12-04：相依版本更新 commit b377499；GitHub Actions CI 47180734542、Dependency freshness 47180734528、CodeQL 47180734527 均為 completed/success，head SHA 均為 b377499d39ca5ec2c517db5be26a97dd2a83d0c6。此證據涵蓋該版本的 CI 與相依檢查，未涵蓋所有選用 Python 相依或 P0 實機驗收缺口。
