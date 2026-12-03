@@ -667,3 +667,5 @@ Large-v2 30 秒有界診斷 INT8 與 INT8_FLOAT16 均初始化失敗，Job 峰�
 2026-12-04：Windows 登記工作目錄清理前重新驗證目錄身分、私有 ACL 與所有權標記，遞迴清理不跟隨 junction 或 symbolic link，未知 reparse tag 拒絕。合成 boot cleanup 回歸 23 項（12 通過、11 POSIX 略過），1.106 秒，exit 0（chunk 4d7a4f）；完整 local server 回歸 39 項（33 通過、6 略過），19.262 秒，exit 0（session 32599、chunk 80d6c7）。涵蓋目錄替換、父目錄 ACL 拒絕、深層 junction、登記失敗及中斷後重試；程序回收警告出自 test_real_worker_failed_stop_recovered_on_shutdown 刻意注入 PermissionError 的情境。真實 OS 終止拒絕、斷電與同使用者競態仍未驗收。
 
 2026-12-04：補強最終 rmdir 失敗時的標記復原，僅重新登記身分相同、私有且空的原目錄；直接及深層 junction 同時測試。Windows boot cleanup 24 項（13 通過、11 POSIX 略過），1.164 秒，exit 0（chunk 4a60c4）。此測試注入目錄刪除失敗；標記移除至重建期間的實際斷電仍未驗收。
+
+2026-12-04：同版 commit c4843b1717b22b708cc0e8302c368bc3c0cc1122 回歸。Linux CI run 47211563752/job 144630027446：Python 117 項（85 通過、32 略過，20.969 秒）、JavaScript 36 通過、0 失敗。CodeQL run 47211563627 成功。macOS ARM64 server-only run 47212332783/job 144632736483：local server 39 項（31 通過、8 略過，8.943 秒），boot cleanup 24 項（10 通過、14 略過，0.799 秒）；真實 Whisper job 依 server_only 略過。本次證據涵蓋目前程式碼的回歸，尚未證明 macOS 整組 4 GiB 硬限制、實際終止拒絕或斷電復原。P0 未結案。
