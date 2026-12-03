@@ -663,3 +663,7 @@ Large-v2 30 秒有界診斷 INT8 與 INT8_FLOAT16 均初始化失敗，Job 峰�
 2026-12-04: Windows boot UUID implementation uses NtQuerySystemInformation (class 90) and rejects errors, invalid lengths and zero UUID. Native same-boot cross-process regression passed (chunk 3cd79e, 1 passed, 11 POSIX skips). Windows storage ACL, cleanup integration and actual reboot remain open.
 
 2026-12-04: Windows boot-scoped storage uses private directory and marker ACLs, a named mutex for startup recovery, and kernel boot UUIDs. Native Windows tests: boot cleanup 10 passed, 11 POSIX skips (chunk 62cba9); storage ACL 4 passed (chunk 0dcc66). Coverage includes CLI HTTP 200 with simulated previous boot, concurrent recovery, normal and watchdog cleanup, interrupted retry, registration failure, unknown/current jobs, replaced and hardlinked markers, and junction isolation. Actual reboot/power loss, directory metadata durability and unknown nested reparse types remain unverified. P0 remains open.
+
+2026-12-04：Windows 登記工作目錄清理前重新驗證目錄身分、私有 ACL 與所有權標記，遞迴清理不跟隨 junction 或 symbolic link，未知 reparse tag 拒絕。合成 boot cleanup 回歸 23 項（12 通過、11 POSIX 略過），1.106 秒，exit 0（chunk 4d7a4f）；完整 local server 回歸 39 項（33 通過、6 略過），19.262 秒，exit 0（session 32599、chunk 80d6c7）。涵蓋目錄替換、父目錄 ACL 拒絕、深層 junction、登記失敗及中斷後重試；程序回收警告出自 test_real_worker_failed_stop_recovered_on_shutdown 刻意注入 PermissionError 的情境。真實 OS 終止拒絕、斷電與同使用者競態仍未驗收。
+
+2026-12-04：補強最終 rmdir 失敗時的標記復原，僅重新登記身分相同、私有且空的原目錄；直接及深層 junction 同時測試。Windows boot cleanup 24 項（13 通過、11 POSIX 略過），1.164 秒，exit 0（chunk 4a60c4）。此測試注入目錄刪除失敗；標記移除至重建期間的實際斷電仍未驗收。

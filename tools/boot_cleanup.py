@@ -148,32 +148,69 @@ def recover_storage(root, current_boot):
                 continue
             if not os.path.samestat(info, job.lstat()):
                 continue
-            remove_registered_job(job)
+            remove_registered_job(job, identity=info)
         sync_directory(previous)
     return current
 
 
-def remove_registered_job(job):
+def remove_windows_child(child):
+    """Remove a job entry without following nested Windows reparse points."""
+    info = child.lstat()
+    if info.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+        if info.st_reparse_tag == stat.IO_REPARSE_TAG_SYMLINK:
+            child.unlink()
+        elif info.st_reparse_tag == stat.IO_REPARSE_TAG_MOUNT_POINT:
+            child.rmdir()
+        else:
+            raise OSError('Unrecognized reparse point in transcription job')
+    elif stat.S_ISDIR(info.st_mode):
+        for entry in child.iterdir():
+            remove_windows_child(entry)
+        child.rmdir()
+    else:
+        child.unlink()
+
+
+def remove_registered_job(job, *, identity=None, registration_failed=False):
     """Remove material durably before removing the recovery marker."""
     job = Path(job)
     marker = job / '.adaptive-owned'
+    info = job.lstat()
+    if sys.platform == 'win32':
+        from windows_storage import is_private_directory
+        if (not JOB_NAME.fullmatch(job.name)
+                or not is_private_directory(job.parent.parent)
+                or not is_private_directory(job.parent)
+                or not is_private_job_directory(job, info)
+                or (identity is not None and not os.path.samestat(identity, info))
+                or (not registration_failed and not marker_matches(marker, job, info))):
+            raise OSError('Unsafe transcription job cleanup')
+        if registration_failed:
+            # No material is accepted before registration succeeds.
+            if any(child != marker for child in job.iterdir()):
+                raise OSError('Unexpected material in unregistered transcription job')
+        if not os.path.samestat(info, job.lstat()):
+            raise OSError('Transcription job changed before cleanup')
     for child in job.iterdir():
         if child == marker:
             continue
-        if sys.platform == 'win32' and child.lstat().st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
-            if child.is_symlink():
-                child.unlink()
-            elif child.lstat().st_reparse_tag == stat.IO_REPARSE_TAG_MOUNT_POINT:
-                child.rmdir()
-            else:
-                raise OSError('Unrecognized reparse point in transcription job')
+        if sys.platform == 'win32':
+            remove_windows_child(child)
         elif child.is_symlink() or not child.is_dir():
             child.unlink()
         else:
             shutil.rmtree(child)
     sync_directory(job)
+    restore_marker = not registration_failed and marker_matches(marker, job, info)
     marker.unlink(missing_ok=True)
-    job.rmdir()
+    try:
+        job.rmdir()
+    except OSError:
+        # Only re-register the original, still-private, empty directory.
+        if (restore_marker and os.path.samestat(info, job.lstat())
+                and is_private_job_directory(job, info) and not any(job.iterdir())):
+            register_job(job)
+        raise
     sync_directory(job.parent)
 
 

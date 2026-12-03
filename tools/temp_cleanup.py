@@ -25,7 +25,7 @@ def main():
             if not os.path.samestat(identity, current):
                 return 1
             if registered:
-                remove_registered_job(folder)
+                remove_registered_job(folder, identity=identity)
             else:
                 shutil.rmtree(folder)
             return 0

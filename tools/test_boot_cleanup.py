@@ -335,8 +335,11 @@ class WindowsBootCleanupTests(unittest.TestCase):
             private_directory(stale, exist_ok=False)
             register_job(stale)
             top_link = old / 'adaptive-transcribe-link'
-            nested_link = stale / 'junction'
-            for link in (top_link, nested_link):
+            nested = stale / 'subdirectory'
+            nested.mkdir()
+            nested_link = nested / 'junction'
+            direct_link = stale / 'junction'
+            for link in (top_link, direct_link, nested_link):
                 result = subprocess.run(
                     ['cmd.exe', '/d', '/c', 'mklink', '/J', str(link), str(external)],
                     capture_output=True, timeout=5)
@@ -347,10 +350,43 @@ class WindowsBootCleanupTests(unittest.TestCase):
                 self.assertTrue(top_link.exists())
                 self.assertEqual((external / 'keep').read_bytes(), b'external')
             finally:
-                for link in (top_link, nested_link):
+                for link in (top_link, direct_link, nested_link):
                     if link.exists():
                         link.rmdir()
 
+
+    def test_registered_cleanup_rejects_replaced_directory(self):
+        from boot_cleanup import private_directory, remove_registered_job
+
+        with tempfile.TemporaryDirectory() as scratch:
+            storage = prepare_storage(Path(scratch) / 'state', str(uuid.uuid4()))
+            job = storage / 'adaptive-transcribe-replaced'
+            private_directory(job, exist_ok=False)
+            register_job(job)
+            identity = job.lstat()
+            job.rename(storage / 'original')
+            private_directory(job, exist_ok=False)
+            register_job(job)
+            (job / 'keep').write_bytes(b'replacement')
+            with self.assertRaises(OSError):
+                remove_registered_job(job, identity=identity)
+            self.assertEqual((job / 'keep').read_bytes(), b'replacement')
+
+    def test_registered_cleanup_rejects_unsafe_parent(self):
+        from boot_cleanup import private_directory, remove_registered_job
+
+        with tempfile.TemporaryDirectory() as scratch:
+            storage = prepare_storage(Path(scratch) / 'state', str(uuid.uuid4()))
+            job = storage / 'adaptive-transcribe-parent'
+            private_directory(job, exist_ok=False)
+            register_job(job)
+            (job / 'keep').write_bytes(b'synthetic')
+            from windows_storage import is_private_directory
+            with patch('windows_storage.is_private_directory',
+                       side_effect=lambda path: path != storage and is_private_directory(path)):
+                with self.assertRaises(OSError):
+                    remove_registered_job(job, identity=job.lstat())
+            self.assertEqual((job / 'keep').read_bytes(), b'synthetic')
 
     def test_concurrent_recovery_waits_for_storage_lock(self):
         import queue
@@ -407,11 +443,36 @@ class WindowsBootCleanupTests(unittest.TestCase):
             material.mkdir()
             (material / 'input.wav').write_bytes(b'synthetic')
             current = str(uuid.uuid4())
-            with patch('boot_cleanup.shutil.rmtree', side_effect=OSError('interrupted')):
+            with patch('boot_cleanup.remove_windows_child', side_effect=OSError('interrupted')):
                 with self.assertRaises(OSError):
                     prepare_storage(root, current)
             self.assertTrue((job / '.adaptive-owned').is_file())
             self.assertTrue(material.is_dir())
+            prepare_storage(root, current)
+            self.assertFalse(job.exists())
+
+    def test_final_rmdir_failure_restores_marker_for_retry(self):
+        from boot_cleanup import private_directory
+
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch) / 'state'
+            old = prepare_storage(root, str(uuid.uuid4()))
+            job = old / 'adaptive-transcribe-rmdir'
+            private_directory(job, exist_ok=False)
+            register_job(job)
+            (job / 'input.wav').write_bytes(b'synthetic')
+            current = str(uuid.uuid4())
+            original_rmdir = Path.rmdir
+
+            def fail_job_rmdir(path):
+                if path == job:
+                    raise PermissionError('injected final rmdir failure')
+                return original_rmdir(path)
+
+            with patch.object(Path, 'rmdir', fail_job_rmdir):
+                with self.assertRaises(PermissionError):
+                    prepare_storage(root, current)
+            self.assertEqual(list(job.iterdir()), [job / '.adaptive-owned'])
             prepare_storage(root, current)
             self.assertFalse(job.exists())
 

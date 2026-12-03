@@ -37,11 +37,14 @@ def registered_transcription_directory(storage):
         private_directory(Path(folder), exist_ok=False)
     else:
         folder = tempfile.mkdtemp(prefix='adaptive-transcribe-', dir=storage)
+    identity = Path(folder).lstat()
+    registered = False
     try:
         register_job(folder)
+        registered = True
         yield folder
     finally:
-        remove_registered_job(folder)
+        remove_registered_job(folder, identity=identity, registration_failed=not registered)
 
 
 @contextmanager
