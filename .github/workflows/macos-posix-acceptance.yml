@@ -16,5 +16,7 @@ jobs:
           sw_vers
           uname -m
           python3 --version
+      - name: Probe native macOS worker limits
+        run: python3 tools/macos_resource_probe.py
       - name: Run local server acceptance tests
         run: python3 -m unittest discover -s tools -p test_local_server.py -v

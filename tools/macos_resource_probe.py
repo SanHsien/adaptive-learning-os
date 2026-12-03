@@ -1,0 +1,68 @@
+"""Bounded, diagnostic-only probes of native macOS worker containment."""
+
+import ctypes
+import mmap
+import os
+import resource
+import subprocess
+import sys
+import threading
+
+
+def sandbox_probe():
+    lib = ctypes.CDLL('/usr/lib/libsandbox.dylib')
+    lib.sandbox_init.argtypes = [ctypes.c_char_p, ctypes.c_uint64, ctypes.POINTER(ctypes.c_char_p)]
+    lib.sandbox_init.restype = ctypes.c_int
+    error = ctypes.c_char_p()
+    result = lib.sandbox_init(b'(version 1) (allow default) (deny process-fork)', 0, ctypes.byref(error))
+    print('SANDBOX_INIT', result, error.value, flush=True)
+    if result:
+        return
+    thread = threading.Thread(target=lambda: print('THREAD_OK', flush=True))
+    thread.start()
+    thread.join()
+    for name, operation in (
+        ('fork', os.fork),
+        ('posix_spawn', lambda: os.posix_spawn('/usr/bin/true', ['true'], os.environ)),
+    ):
+        try:
+            pid = operation()
+            if pid == 0:
+                os._exit(0)
+            os.waitpid(pid, 0)
+            print(name, 'ALLOWED', flush=True)
+        except OSError as exc:
+            print(name, 'DENIED', exc.errno, flush=True)
+
+
+def memory_probe():
+    limit = 256 * 1024 * 1024
+    try:
+        resource.setrlimit(resource.RLIMIT_AS, (limit, limit))
+        print('RLIMIT_AS', resource.getrlimit(resource.RLIMIT_AS), flush=True)
+        with mmap.mmap(-1, limit + 4096):
+            print('OVERSIZE_MMAP_ALLOWED', flush=True)
+    except (OSError, ValueError, MemoryError) as exc:
+        print('MEMORY_PROBE_ERROR', repr(exc), flush=True)
+
+
+def cpu_probe():
+    resource.setrlimit(resource.RLIMIT_CPU, (1, 2))
+    print('RLIMIT_CPU', resource.getrlimit(resource.RLIMIT_CPU), flush=True)
+    while True:
+        pass
+
+
+if __name__ == '__main__':
+    if sys.platform != 'darwin':
+        raise SystemExit('macOS only')
+    probes = {'sandbox': sandbox_probe, 'memory': memory_probe, 'cpu': cpu_probe}
+    if len(sys.argv) == 2:
+        probes[sys.argv[1]]()
+    else:
+        for name in probes:
+            try:
+                result = subprocess.run([sys.executable, __file__, name], timeout=8, check=False)
+                print('PROBE_EXIT', name, result.returncode, flush=True)
+            except subprocess.TimeoutExpired:
+                print('PROBE_TIMEOUT', name, flush=True)
