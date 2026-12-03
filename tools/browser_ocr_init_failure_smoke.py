@@ -84,6 +84,44 @@ def run():
             assert_cleanup()
             page.unroute(pattern)
             print(f'PASS: initialization abort {cancelled}; timeout {timed_out}', flush=True)
+            terminated = page.evaluate('''async encoded => {
+                const worker = await Tesseract.createWorker('chi_tra', 1, {
+                    workerPath: new URL('/vendor/ocr/worker.min.js', location.href).href,
+                    corePath: new URL('/vendor/ocr/core/', location.href).href,
+                    langPath: new URL('/vendor/ocr', location.href).href,
+                    workerBlobURL: false, cacheMethod: 'none', errorHandler: () => {}
+                });
+                const native = worker.worker;
+                const image = new Blob([Uint8Array.from(atob(encoded), c => c.charCodeAt(0))], {type: 'image/png'});
+                let sent;
+                const posted = new Promise(resolve => { sent = resolve; });
+                const originalPost = native.postMessage.bind(native);
+                native.postMessage = message => {
+                    originalPost(message);
+                    if (message.action === 'recognize') sent();
+                };
+                const pending = worker.recognize(image).then(
+                    () => 'resolved', error => String(error)
+                );
+                await posted;
+                await worker.terminate();
+                await worker.terminate();
+                let timer;
+                const result = await Promise.race([pending, new Promise(resolve => {
+                    timer = setTimeout(() => resolve('timeout'), 3000);
+                })]);
+                clearTimeout(timer);
+                const later = await worker.recognize(image).then(
+                    () => 'resolved', error => String(error)
+                );
+                return {result, later, released: worker.worker === null,
+                    detached: native.onmessage === null && native.onerror === null};
+            }''', encoded)
+            assert 'terminated' in terminated['result'], terminated
+            assert 'terminated' in terminated['later'], terminated
+            assert terminated['released'] and terminated['detached'], terminated
+            assert_cleanup()
+            print(f'PASS: in-flight recognition and repeated termination {terminated}', flush=True)
             retried = page.evaluate(recognize, encoded)
             assert marker in ''.join(retried.get('text', '').split()), retried
             assert_cleanup()
