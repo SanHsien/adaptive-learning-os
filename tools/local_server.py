@@ -6,6 +6,7 @@ import os
 import secrets
 import signal
 import socket
+from socketserver import TCPServer
 import subprocess
 import sys
 import tempfile
@@ -185,6 +186,11 @@ def valid_media(ext, header):
 
 class LocalServer(ThreadingHTTPServer):
     daemon_threads = True
+
+    def server_bind(self):
+        # This local service uses its numeric bound address and needs no reverse DNS.
+        TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address[:2]
 
     def __init__(self, address, handler, model='small', *, batched=False, storage=None):
         super().__init__(address, handler)

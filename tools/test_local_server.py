@@ -20,6 +20,13 @@ WAV = b'RIFF\x24\x00\x00\x00WAVEfmt '
 
 
 class ServerTests(unittest.TestCase):
+    def test_loopback_server_binds_without_hostname_resolution(self):
+        with patch('socket.getfqdn', side_effect=AssertionError('unexpected hostname lookup')):
+            with LocalServer(('127.0.0.1', 0), Handler) as server:
+                self.assertEqual(server.server_name, '127.0.0.1')
+                self.assertEqual(server.server_port, server.socket.getsockname()[1])
+                self.assertGreater(server.server_port, 0)
+
     @unittest.skipUnless(os.name == 'nt', 'Windows file-sharing semantics')
     def test_temp_cleanup_retries_locked_file(self):
         import tempfile
