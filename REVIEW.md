@@ -82,3 +82,5 @@ MP3 truncation fix commit: e2cdbb2afea9558fc65c5d27861aa64811c13872; date 2026-1
 2026-12-04: Fix commit de030ea6ec99477111424b077838ea7611337226 avoids reverse DNS during numeric loopback server startup. macOS CI run 47200156977/job 144589282694 showed socket.getfqdn blocking HTTPServer.server_bind; focused Windows regression passed (chunk c8a456, 1 test). macOS retest pending.
 
 2026-12-04: macOS ARM64 server-only acceptance run 47201583328/job 144594407878, SHA 630dc64b407df85d4fb6c6acbaead0b7333f6c35, succeeded: server tests 39 (31 passed, 8 skipped, 8.578 s); boot cleanup 11 (10 passed, 1 skipped, 0.645 s), including actual CLI startup with simulated boot identity and concurrent startup recovery. Windows server tests 39 (33 passed, 6 skipped, 16.428 s, chunk e8d18e). The reverse-DNS regression is covered. macOS RLIMIT_AS still returns errno 22; no 4 GiB group memory cap or actual reboot/power-loss evidence. Real Whisper job skipped by server_only.
+
+2026-12-04：工作區非同步載入期間可能顯示舊教材或版本；延後顯示並使 E2E 等待教材與版本一致。修復 commit：6cf4cc290f26d7e0ec75bc3144eb196942429d77。三瀏覽器合成 E2E 詳見驗收紀錄。
