@@ -12,10 +12,13 @@ import time
 from playwright.sync_api import sync_playwright
 
 from browser_smoke import local_server
+from real_whisper_resource_smoke import (
+    descendant_pids, retain_process_handles, wait_for_process_exits, close_process_handles,
+)
 
 
 def process_memory(processes):
-    """Sample Windows browser processes reported by CDP; units are bytes."""
+    """Sample Windows browser processes by PID; report memory in MiB."""
     class Counters(ctypes.Structure):
         _fields_ = [("cb", wintypes.DWORD), ("PageFaultCount", wintypes.DWORD)] + [
             (name, ctypes.c_size_t) for name in (
@@ -55,6 +58,8 @@ def process_memory(processes):
 
 def run(cycles, engine="chromium", summary_only=False, preprocess_only=False, init_only=False):
     with local_server() as origin, sync_playwright() as playwright:
+        baseline_pids = set(descendant_pids(os.getpid())) if os.name == "nt" else set()
+        handles = {}
         executable = os.environ.get('PLAYWRIGHT_CHROMIUM_EXECUTABLE')
         options = {'executable_path': executable} if executable else {'channel': 'chrome'}
         if engine != 'chromium':
@@ -84,9 +89,13 @@ def run(cycles, engine="chromium", summary_only=False, preprocess_only=False, in
                 page.on('worker', observe_worker)
 
             def memory_sample():
-                if not targets or os.name != 'nt':
+                if os.name != 'nt':
                     return None
-                return process_memory(targets.send('SystemInfo.getProcessInfo')['processInfo'])
+                pids = set(descendant_pids(os.getpid())) - baseline_pids
+                retain_process_handles(pids, handles)
+                processes = (targets.send('SystemInfo.getProcessInfo')['processInfo'] if targets
+                             else [{'id': pid, 'type': 'descendant'} for pid in sorted(pids)])
+                return process_memory(processes)
 
             def worker_count():
                 if targets:
@@ -193,18 +202,32 @@ def run(cycles, engine="chromium", summary_only=False, preprocess_only=False, in
                     print(json.dumps({'cycle': index + 1, 'worker_targets': worker_count(),
                                   'page_js_heap_mib': samples[-1], 'browser_memory': memory_samples[-1]}), flush=True)
             assert not external, external[:5]
+            private = [sample['private_mib'] for sample in memory_samples if sample is not None]
+            window = min(50, len(private))
+            memory_summary = ({'min_private_mib': min(private), 'max_private_mib': max(private),
+                               'first_window_mean_mib': round(sum(private[:window]) / window, 2),
+                               'last_window_mean_mib': round(sum(private[-window:]) / window, 2),
+                               'window_cycles': window} if private else None)
             print(json.dumps({'result': 'PASS', 'cycles': cycles, 'browser': browser.version, 'engine': engine,
                               'mode': 'preprocess-only' if preprocess_only else 'init-only' if init_only else 'full-ocr',
                               'elapsed_seconds': round(time.monotonic() - started, 2),
                               'page_js_heap_mib': [samples[0], samples[-1]] if summary_only else samples,
+                              'memory_summary': memory_summary,
+                              'memory_observation': 'cdp' if targets else 'sampled_descendants',
                               'created_workers': len(created_workers),
                               'destroyed_workers': len(created_workers & destroyed_targets),
                               'browser_memory': [memory_samples[0], memory_samples[-1]] if summary_only else memory_samples}), flush=True)
             context.close()
             print(json.dumps({"phase": "context_closed", "browser_memory": memory_sample()}), flush=True)
         finally:
-            browser.close()
-        print('Browser closed', flush=True)
+            try:
+                browser.close()
+                if os.name == 'nt':
+                    wait_for_process_exits(handles)
+            finally:
+                if os.name == 'nt':
+                    close_process_handles(handles)
+        print(json.dumps({'phase': 'browser_closed', 'sampled_exit_handles': len(handles)}), flush=True)
 
 
 if __name__ == '__main__':
