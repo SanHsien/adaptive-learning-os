@@ -669,3 +669,5 @@ Large-v2 30 秒有界診斷 INT8 與 INT8_FLOAT16 均初始化失敗，Job 峰�
 2026-12-04：補強最終 rmdir 失敗時的標記復原，僅重新登記身分相同、私有且空的原目錄；直接及深層 junction 同時測試。Windows boot cleanup 24 項（13 通過、11 POSIX 略過），1.164 秒，exit 0（chunk 4a60c4）。此測試注入目錄刪除失敗；標記移除至重建期間的實際斷電仍未驗收。
 
 2026-12-04：同版 commit c4843b1717b22b708cc0e8302c368bc3c0cc1122 回歸。Linux CI run 47211563752/job 144630027446：Python 117 項（85 通過、32 略過，20.969 秒）、JavaScript 36 通過、0 失敗。CodeQL run 47211563627 成功。macOS ARM64 server-only run 47212332783/job 144632736483：local server 39 項（31 通過、8 略過，8.943 秒），boot cleanup 24 項（10 通過、14 略過，0.799 秒）；真實 Whisper job 依 server_only 略過。本次證據涵蓋目前程式碼的回歸，尚未證明 macOS 整組 4 GiB 硬限制、實際終止拒絕或斷電復原。P0 未結案。
+
+2026-12-04：POSIX 最終 rmdir 失敗標記復原回歸（commit bd7b5ce4ce67fbf668470d963a4b2b4deb931a99）。Linux CI 47213352771/job 144636259554：Python 118 項（86 通過、32 略過，20.781 秒）、JS 36 通過；macOS server-only 47213451880/job 144636621216：server 39 項（31 通過、8 略過），boot cleanup 25 項（11 通過、14 略過）；兩平台新增的 test_final_rmdir_failure_restores_marker_for_retry 均通過（chunk 20e890）。Windows 本機 25 項（13 通過、12 略過，1.344 秒，chunk fa8665）。CodeQL 47213352982 成功。此為注入 rmdir 失敗的復原測試，實際斷電與 OS 終止拒絕仍待驗收。
