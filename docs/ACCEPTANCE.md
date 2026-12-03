@@ -603,3 +603,5 @@ Large-v2 30 秒有界診斷 INT8 與 INT8_FLOAT16 均初始化失敗，Job 峰�
 2026-12-04：macOS ARM64 run 47153083478、commit def180d0ff990e914b2260b867b25633cfee6019。真實 Whisper job 144419615828 透過正式 launcher 使用 Small CPU 推論，合成音訊 42.371882 秒、2 個字幕區段、末段 42.28 秒、耗時 18.95 秒；監督程序退出及暫存目錄清理成功。前次 run 47152160223 因時間軸驗證將浮點數傳入 range 而失敗，已修復並驗證 120 秒邊界。server-tests job 144419616314 共 36 項（29 通過、7 略過、0 失敗，113.032 秒），CPU 探測 SIGXCPU（-24），RLIMIT_AS 仍回傳 ValueError。此證據僅涵蓋短合成音訊；macOS 一小時推論與整組 4 GiB 硬限制仍待驗收。P0 未完成。
 
 2026-12-04：macOS ARM64 原生資源診斷 run 47154899335、job 144426136126、commit 0d3c370。Python RLIMIT_AS 回傳 ValueError；直接 libc setrlimit(RLIMIT_AS, 256 MiB) 回傳 -1、errno 22 (EINVAL)，因此未執行超額 mmap。診斷工作流程成功僅代表探測完成，未證明 4 GiB 硬限制。需另行驗證可強制執行的隔離機制；一小時 Whisper run 47153941132 尚未結束。
+
+2026-12-04：Windows Chromium 合成圖片 OCR 1000 輪壓測（session 96319，終局 chunk 1b8b35，exit 0）。每輪成功與取消各一次；程式逐次斷言結果正確、存在新 Worker、其銷毀事件及 Worker 數回復基準，並斷言無外部請求。2000 次操作全部完成；總 Worker 精確數量的 JSON 欄位因輸出截斷未直接取得。初始私有記憶體/Working Set 261.08/448.64 MiB，最終 362.36/581.30 MiB，關閉 Context 後 187.73/292.51 MiB，程序 7 降至 4，瀏覽器完成關閉。第 888 輪強制 GC 後 JS Heap 3.82 MiB；私有記憶體持續成長，關閉 Context 後回收不證明長期穩定或硬上限。仍須釐清 renderer 成長、實際 OS 壓力及其他平台。P0 未完成。
