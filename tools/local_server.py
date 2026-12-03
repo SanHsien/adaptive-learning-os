@@ -476,8 +476,18 @@ def main():
     storage = None
     if sys.platform.startswith('linux'):
         from boot_cleanup import boot_id, prepare_storage
-        state = Path(os.environ.get('XDG_STATE_HOME') or Path.home() / '.local' / 'state')
+        state = Path(os.environ.get('XDG_STATE_HOME', ''))
+        if not state.is_absolute():
+            state = Path.home() / '.local' / 'state'
+        missing = []
+        parent = state
+        while not parent.exists():
+            missing.append(parent)
+            parent = parent.parent
         state.mkdir(parents=True, exist_ok=True)
+        from boot_cleanup import sync_directory
+        for directory in reversed(missing):
+            sync_directory(directory.parent)
         storage = prepare_storage(state / 'adaptive-learning-os-transcription', boot_id())
     with LocalServer(('127.0.0.1', options.port), Handler, options.model,
                      batched=options.batched, storage=storage) as server:

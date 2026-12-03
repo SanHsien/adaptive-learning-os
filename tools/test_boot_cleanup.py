@@ -102,6 +102,44 @@ class BootCleanupTests(unittest.TestCase):
                             server.kill()
                             server.wait(timeout=5)
 
+    def test_concurrent_startup_serializes_recovery(self):
+        import fcntl
+
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch) / 'state'
+            old = prepare_storage(root, str(uuid.uuid4()))
+            job = old / 'adaptive-transcribe-stale'
+            job.mkdir(mode=0o700)
+            register_job(job)
+            (job / 'input.wav').write_bytes(b'synthetic')
+            current = str(uuid.uuid4())
+            command = [sys.executable, '-c',
+                       'from boot_cleanup import prepare_storage; from pathlib import Path; '
+                       'import sys; print("ready", flush=True); '
+                       'prepare_storage(Path(sys.argv[1]), sys.argv[2])', str(root), current]
+            fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY)
+            try:
+                fcntl.flock(fd, fcntl.LOCK_EX)
+                with subprocess.Popen(command, cwd=Path(__file__).resolve().parent,
+                                      stdout=subprocess.PIPE, stderr=subprocess.PIPE) as child:
+                    try:
+                        ready, _, _ = select.select([child.stdout], [], [], 5)
+                        self.assertTrue(ready)
+                        self.assertEqual(child.stdout.readline().strip(), b'ready')
+                        with self.assertRaises(subprocess.TimeoutExpired):
+                            child.wait(timeout=0.2)
+                        self.assertTrue(job.exists())
+                        fcntl.flock(fd, fcntl.LOCK_UN)
+                        _, errors = child.communicate(timeout=10)
+                        self.assertEqual(child.returncode, 0, errors.decode())
+                        self.assertFalse(job.exists())
+                    finally:
+                        if child.poll() is None:
+                            child.kill()
+                            child.wait(timeout=5)
+            finally:
+                os.close(fd)
+
     def test_interrupted_recovery_keeps_marker_and_retries(self):
         with tempfile.TemporaryDirectory() as scratch:
             root = Path(scratch) / 'state'

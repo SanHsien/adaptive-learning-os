@@ -38,7 +38,19 @@ def sync_directory(path):
 def prepare_storage(root, current_boot):
     """Return a private current-boot directory; recover known older boot jobs."""
     current_boot = str(uuid.UUID(current_boot))
+    import fcntl
+
     private_directory(root)
+    sync_directory(root.parent)
+    fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        return recover_storage(root, current_boot)
+    finally:
+        os.close(fd)
+
+
+def recover_storage(root, current_boot):
     current = root / current_boot
     private_directory(current)
     sync_directory(root)
