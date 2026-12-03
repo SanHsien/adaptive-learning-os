@@ -625,3 +625,5 @@ Large-v2 30 秒有界診斷 INT8 與 INT8_FLOAT16 均初始化失敗，Job 峰�
 2026-12-04：Windows Chromium 158.0.8127.89 完整 OCR 閒置回收診斷（session 75609，chunk 565b20，exit 0）。100 輪成功／取消共 200 次，Worker 建立與銷毀 200/200，耗時 66.14 秒。初始／末輪 GC／閒置 15 秒再 GC／CDP 模擬 critical memory pressure 後 5 秒再 GC／Context 關閉的瀏覽器私有記憶體為 266.16／293.66／282.02／239.44／144.26 MiB；同一 renderer 初始／末輪／閒置／模擬壓力為 31.45／53.09／44.76／44.99 MiB。末輪 JS heap 2.60 MiB，殘留 Worker 0，Browser closed。此結果顯示部分保留資源可回收，renderer 尚有 13.54 MiB 高於初始樣本；未證明長期穩定性或真實 OS 壓力下的行為，P0 仍未完成。
 
 2026-12-04：Windows 暫存清理目錄身分回歸（chunk b3574d，exit 0）。獨立 watchdog 完成初始化後，以合成目錄替換原路徑；watchdog 回傳 1，原始與替換目錄的哨兵均保留。測試已納入 test_local_server.py，focused unittest 1/1、diff 檢查 exit 0。此結果涵蓋替換目錄拒絕清理；整機斷電與實際 OS 終止拒絕仍待驗收。
+
+2026-12-04：Windows 真實檔案占用暫存清理回歸（chunk f00085，exit 0）。獨立 watchdog 收到 owner pipe EOF 後，合成 WAV 的 Windows 開啟檔案控制代碼仍持有，等待 0.5 秒逾時且檔案仍存在；釋放控制代碼後 watchdog 回傳 0 並移除該暫存目錄。與目錄身分替換測試合計 2/2、diff 檢查 exit 0。此證據涵蓋短暫 Windows 檔案占用及重試，不涵蓋實際 OS 拒絕終止程序或整機斷電。

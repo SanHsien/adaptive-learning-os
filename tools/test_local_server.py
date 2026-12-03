@@ -20,6 +20,36 @@ WAV = b'RIFF\x24\x00\x00\x00WAVEfmt '
 
 
 class ServerTests(unittest.TestCase):
+    @unittest.skipUnless(os.name == 'nt', 'Windows file-sharing semantics')
+    def test_temp_cleanup_retries_locked_file(self):
+        import tempfile
+        watchdog = Path(__file__).resolve().with_name('temp_cleanup.py')
+        with tempfile.TemporaryDirectory(prefix='adaptive-test-') as scratch:
+            target = Path(scratch) / 'owned'
+            target.mkdir()
+            material = target / 'input.wav'
+            with material.open('wb') as locked:
+                locked.write(WAV)
+                locked.flush()
+                worker = subprocess.Popen([sys._base_executable, '-I', str(watchdog), str(target)],
+                                          stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+                try:
+                    self.assertEqual(worker.stdout.read(1), b'1')
+                    worker.stdin.close()
+                    with self.assertRaises(subprocess.TimeoutExpired):
+                        worker.wait(timeout=.5)
+                    self.assertTrue(material.exists())
+                finally:
+                    locked.close()
+                    if not worker.stdin.closed:
+                        worker.stdin.close()
+                    try:
+                        worker.wait(timeout=10)
+                    finally:
+                        worker.stdout.close()
+                self.assertEqual(worker.returncode, 0)
+                self.assertFalse(target.exists())
+
     def test_temp_cleanup_rejects_replacement_directory(self):
         import tempfile
         watchdog = Path(__file__).resolve().with_name('temp_cleanup.py')
