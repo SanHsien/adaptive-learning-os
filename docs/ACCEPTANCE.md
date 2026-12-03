@@ -591,3 +591,5 @@ Large-v2 30 秒有界診斷 INT8 與 INT8_FLOAT16 均初始化失敗，Job 峰�
 2026-12-02: Add opt-in same-runner ARM64 native thread-count snapshots for one and two CPU inference threads using 60-second synthetic HTTP jobs under existing resource limits. Live comparison pending.
 
 2026-12-02: ARM64 same-runner thread-count diagnostic run 46877188956 completed both 60-second synthetic jobs. One/two inference threads: wall 42.99/24.19 s, worker CPU 42.828210/55.055360 s, peak memory 948379648/1035264000 bytes, PID-limit events 0/181. Both produced 5 cues ending at 60.0 s, with no memory events and per-job cgroup cleanup. Two threads reduced wall time by 43.7% but the PID-limit events preclude adopting that configuration. Native pool source and one-hour throughput remain open. See docs/ACCEPTANCE.md.
+
+2026-12-03：新增 macOS setsid 逃逸診斷，以合成子程序的檔案鎖觀測群組清理結果；子程序設 12 秒自行退出上限及獨立釋放訊號。Windows 回歸執行 34 項（30 通過、4 平台略過），Node 36/36、JS/Python 語法與 diff 檢查通過，npm audit 0（Tesseract postinstall 提示）。macOS 實機結果待 CI；診斷本身不代表逃逸防護驗收。

@@ -294,6 +294,59 @@ class ServerTests(unittest.TestCase):
                     host.kill()
                 host.wait(timeout=5)
 
+    @unittest.skipUnless(sys.platform == 'darwin', 'macOS process-group diagnostic')
+    def test_posix_setsid_escape_diagnostic(self):
+        import fcntl
+        import tempfile
+        from posix_worker import PosixWorker
+
+        with tempfile.TemporaryDirectory() as directory:
+            lock_path = Path(directory) / 'child.lock'
+            release = Path(directory) / 'release'
+            ready = Path(directory) / 'ready'
+            child = (
+                'import fcntl,os,pathlib,sys,time; os.setsid(); '
+                'lock=open(sys.argv[1], "w"); fcntl.flock(lock, fcntl.LOCK_EX); '
+                'pathlib.Path(sys.argv[3]).touch(); deadline=time.monotonic()+12; '
+                '\nwhile not pathlib.Path(sys.argv[2]).exists() and time.monotonic()<deadline: time.sleep(.02)'
+            )
+            parent_code = (
+                'import pathlib,subprocess,sys,time; '
+                'subprocess.Popen([sys.executable,"-c",sys.argv[1],sys.argv[2],sys.argv[3],sys.argv[4]]); '
+                'deadline=time.monotonic()+5; '
+                '\nwhile not pathlib.Path(sys.argv[4]).exists() and time.monotonic()<deadline: time.sleep(.02)'
+                '\nassert pathlib.Path(sys.argv[4]).exists()'
+            )
+            worker = PosixWorker([sys.executable, '-c', parent_code, child,
+                                  str(lock_path), str(release), str(ready)])
+            try:
+                self.assertEqual(worker.wait(timeout=8), 0)
+                self.assertTrue(ready.exists(), 'escaped child did not acquire lock')
+                with lock_path.open() as lock:
+                    with self.assertRaises(BlockingIOError):
+                        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    worker.close()
+                    try:
+                        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    except BlockingIOError:
+                        print('POSIX_ESCAPE_DIAGNOSTIC: escaped child survived group cleanup', flush=True)
+                    else:
+                        print('POSIX_ESCAPE_DIAGNOSTIC: child lock released', flush=True)
+            finally:
+                release.touch()
+                worker.close()
+                deadline = time.monotonic() + 13
+                if lock_path.exists():
+                    with lock_path.open() as lock:
+                        while True:
+                            try:
+                                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                                break
+                            except BlockingIOError:
+                                if time.monotonic() >= deadline:
+                                    self.fail('bounded diagnostic child did not exit')
+                                time.sleep(.02)
+
     @unittest.skipUnless(os.name == 'posix', 'POSIX process groups')
     def test_posix_group_cleanup_after_parent_exit(self):
         import fcntl
