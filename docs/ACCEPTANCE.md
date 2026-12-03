@@ -657,3 +657,5 @@ Large-v2 30 秒有界診斷 INT8 與 INT8_FLOAT16 均初始化失敗，Job 峰�
 2026-12-04：macOS 跨開機暫存清理實作接續 Linux 所有權標記與復原順序，採用 kern.bootsessionuuid 及使用者 Library/Application Support 狀態目錄。macOS 專用 workflow 新增 POSIX boot cleanup 測試；本機 Windows 11 項全略過（chunk 2792e1），尚待 macOS runner 實測。實際斷電仍待驗收。
 
 2026-12-04: Fix commit de030ea6ec99477111424b077838ea7611337226 avoids reverse DNS during numeric loopback server startup. macOS CI run 47200156977/job 144589282694 showed socket.getfqdn blocking HTTPServer.server_bind; focused Windows regression passed (chunk c8a456, 1 test). macOS retest pending.
+
+2026-12-04: macOS ARM64 server-only acceptance run 47201583328/job 144594407878, SHA 630dc64b407df85d4fb6c6acbaead0b7333f6c35, succeeded: server tests 39 (31 passed, 8 skipped, 8.578 s); boot cleanup 11 (10 passed, 1 skipped, 0.645 s), including actual CLI startup with simulated boot identity and concurrent startup recovery. Windows server tests 39 (33 passed, 6 skipped, 16.428 s, chunk e8d18e). The reverse-DNS regression is covered. macOS RLIMIT_AS still returns errno 22; no 4 GiB group memory cap or actual reboot/power-loss evidence. Real Whisper job skipped by server_only.
