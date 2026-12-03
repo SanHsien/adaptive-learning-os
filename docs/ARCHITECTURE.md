@@ -5,7 +5,7 @@
 本機轉錄逾時後若無法確認程序終止，服務會拒絕後續轉錄；請檢查殘留程序及暫存資料，再重新啟動服務。
 
 
-Linux 本機轉錄在 cgroup v2 已委派且 `cpu`、`memory`、`pids` 控制器及 `cgroup.kill` 可用時，會以 cgroup 管理整個 worker 程序樹，設定 `memory.max`、`pids.max`，並由獨立 watchdog 累計 `cpu.stat`、逾時後清理整組程序。缺少必要委派或控制器時會拒絕啟動。此路徑已在 delegated Ubuntu CI 驗證記憶體、程序數、累計 CPU、`setsid` 後代及宿主退出清理；其他 POSIX 平台仍使用獨立程序群組，沒有等價的整組資源硬上限與逃逸防護。
+Linux 本機轉錄在 cgroup v2 已委派且 `cpu`、`memory`、`pids` 控制器及 `cgroup.kill` 可用時，會以 cgroup 管理整個 worker 程序樹，設定 `memory.max`、`pids.max`，並由獨立 watchdog 累計 `cpu.stat`、逾時後清理整組程序。缺少必要委派或控制器時會拒絕啟動。此路徑已在 delegated Ubuntu CI 驗證記憶體、程序數、累計 CPU、`setsid` 後代及宿主退出清理；macOS 正式轉錄入口以 Sandbox 禁止衍生程序、限制 CPU 時間 14400 秒，並由監督程序直接清理 worker；4 GiB 記憶體硬限制仍未驗收。其餘 POSIX 平台使用獨立程序群組，整組資源硬上限及逃逸防護仍待驗收。
 
 本機 Whisper 轉錄限制為每次最多 60 分鐘實際解碼音訊（16 kHz mono PCM 樣本累計）、SRT 最多 100000 字元及 400000 bytes；超限停止處理，網頁回傳 HTTP 413 並提示分段轉錄。
 
