@@ -226,6 +226,34 @@ class BootCleanupTests(unittest.TestCase):
                 (job / 'input.wav').write_bytes(b'synthetic')
             self.assertFalse(job.exists())
 
+    def test_normal_cleanup_interruption_preserves_marker_for_watchdog(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            storage = prepare_storage(Path(scratch) / 'state', str(uuid.uuid4()))
+            with patch('boot_cleanup.shutil.rmtree', side_effect=OSError('interrupted')):
+                with self.assertRaises(OSError):
+                    with transcription_directory(storage) as folder:
+                        job = Path(folder)
+                        material = job / 'material'
+                        material.mkdir()
+                        (material / 'input.wav').write_bytes(b'synthetic')
+            # The independent watchdog retries after the parent closes its pipe.
+            self.assertFalse(job.exists())
+
+    def test_registered_watchdog_cleans_material(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            storage = prepare_storage(Path(scratch) / 'state', str(uuid.uuid4()))
+            job = storage / 'adaptive-transcribe-watchdog'
+            job.mkdir(mode=0o700)
+            register_job(job)
+            (job / 'input.wav').write_bytes(b'synthetic')
+            watchdog = Path(__file__).resolve().with_name('temp_cleanup.py')
+            with subprocess.Popen([sys._base_executable, '-I', str(watchdog), str(job), 'registered'],
+                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE) as child:
+                self.assertEqual(child.stdout.read(1), b'1')
+                child.stdin.close()
+                self.assertEqual(child.wait(timeout=10), 0)
+            self.assertFalse(job.exists())
+
     def test_registration_failure_prevents_material_access(self):
         with tempfile.TemporaryDirectory() as scratch:
             storage = prepare_storage(Path(scratch) / 'state', str(uuid.uuid4()))

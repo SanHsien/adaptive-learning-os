@@ -85,21 +85,26 @@ def recover_storage(root, current_boot):
                     continue
             if not os.path.samestat(info, job.lstat()):
                 continue
-            # Keep the ownership marker until all material has been removed.
-            # An interrupted recovery can then resume on the next startup.
-            for child in job.iterdir():
-                if child == marker:
-                    continue
-                if child.is_symlink() or not child.is_dir():
-                    child.unlink()
-                else:
-                    shutil.rmtree(child)
-            sync_directory(job)
-            marker.unlink()
-            job.rmdir()
-            sync_directory(previous)
+            remove_registered_job(job)
         sync_directory(previous)
     return current
+
+
+def remove_registered_job(job):
+    """Remove material durably before removing the recovery marker."""
+    job = Path(job)
+    marker = job / '.adaptive-owned'
+    for child in job.iterdir():
+        if child == marker:
+            continue
+        if child.is_symlink() or not child.is_dir():
+            child.unlink()
+        else:
+            shutil.rmtree(child)
+    sync_directory(job)
+    marker.unlink(missing_ok=True)
+    job.rmdir()
+    sync_directory(job.parent)
 
 
 def register_job(folder):

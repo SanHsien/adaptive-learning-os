@@ -27,18 +27,29 @@ SYSTEM_POPEN = subprocess.Popen
 
 
 @contextmanager
+def registered_transcription_directory(storage):
+    from boot_cleanup import register_job, remove_registered_job
+
+    folder = tempfile.mkdtemp(prefix='adaptive-transcribe-', dir=storage)
+    try:
+        register_job(folder)
+        yield folder
+    finally:
+        remove_registered_job(folder)
+
+
+@contextmanager
 def transcription_directory(storage=None):
     """Give the upload a separate cleanup owner before accepting material bytes."""
     watcher = None
     try:
         options = {'dir': storage} if storage is not None else {}
-        with tempfile.TemporaryDirectory(prefix='adaptive-transcribe-', **options) as folder:
-            if storage is not None:
-                from boot_cleanup import register_job
-                register_job(folder)
+        with (tempfile.TemporaryDirectory(prefix='adaptive-transcribe-', **options)
+              if storage is None else registered_transcription_directory(storage)) as folder:
             if os.name in ('nt', 'posix'):
                 watcher = SYSTEM_POPEN(
-                    [sys._base_executable, '-I', str(ROOT / 'tools' / 'temp_cleanup.py'), folder],
+                    [sys._base_executable, '-I', str(ROOT / 'tools' / 'temp_cleanup.py'), folder]
+                    + (['registered'] if storage is not None else []),
                     stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
                     close_fds=True,
                     creationflags=subprocess.CREATE_NO_WINDOW if os.name == 'nt' else 0,

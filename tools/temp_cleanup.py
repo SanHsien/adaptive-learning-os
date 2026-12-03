@@ -10,6 +10,10 @@ from pathlib import Path
 def main():
     folder = Path(sys.argv[1])
     identity = folder.stat(follow_symlinks=False)
+    registered = len(sys.argv) > 2 and sys.argv[2] == "registered"
+    if registered:
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from boot_cleanup import remove_registered_job
     # The parent keeps this pipe open until normal cleanup or process death.
     sys.stdout.buffer.write(b'1')
     sys.stdout.buffer.flush()
@@ -20,7 +24,10 @@ def main():
             current = folder.stat(follow_symlinks=False)
             if not os.path.samestat(identity, current):
                 return 1
-            shutil.rmtree(folder)
+            if registered:
+                remove_registered_job(folder)
+            else:
+                shutil.rmtree(folder)
             return 0
         except FileNotFoundError:
             if not folder.exists():
