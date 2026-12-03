@@ -627,3 +627,5 @@ Large-v2 30 秒有界診斷 INT8 與 INT8_FLOAT16 均初始化失敗，Job 峰�
 2026-12-04：Windows 暫存清理目錄身分回歸（chunk b3574d，exit 0）。獨立 watchdog 完成初始化後，以合成目錄替換原路徑；watchdog 回傳 1，原始與替換目錄的哨兵均保留。測試已納入 test_local_server.py，focused unittest 1/1、diff 檢查 exit 0。此結果涵蓋替換目錄拒絕清理；整機斷電與實際 OS 終止拒絕仍待驗收。
 
 2026-12-04：Windows 真實檔案占用暫存清理回歸（chunk f00085，exit 0）。獨立 watchdog 收到 owner pipe EOF 後，合成 WAV 的 Windows 開啟檔案控制代碼仍持有，等待 0.5 秒逾時且檔案仍存在；釋放控制代碼後 watchdog 回傳 0 並移除該暫存目錄。與目錄身分替換測試合計 2/2、diff 檢查 exit 0。此證據涵蓋短暫 Windows 檔案占用及重試，不涵蓋實際 OS 拒絕終止程序或整機斷電。
+
+2026-12-04：Windows 完整 local server 回歸（commit 06972cc，session 55111，終局 chunk 2b30a8，exit 0）：38 項，32 通過、6 項 POSIX/macOS 專屬測試略過、0 失敗，23.651 秒。涵蓋新增的目錄替換拒絕及真實檔案占用重試，並回歸 HTTP 異常退出、取消、逾時、Job 資源限制與受控終止失敗復原；實際 OS 終止拒絕與斷電仍待驗收。
