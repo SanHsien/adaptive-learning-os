@@ -1,5 +1,7 @@
 # Security review
 
+2026-12-04：修復 Windows 登記暫存目錄清理時未重新核對身分及 ACL、深層 junction 隔離，以及最終 rmdir 失敗後的標記復原。修復 commit：4253a775bf53eab12a831075ac47c2592539e23e。Windows boot cleanup 回歸 13 通過、11 POSIX 略過（chunk 4a60c4）；實際斷電及 POSIX 回歸仍待驗收。
+
 2026-12-04：修復 Linux 正常退出及 watchdog 清理順序可能提前移除暫存所有權標記的問題；修復 commit：dbdbac253d970246a7346c80bb11fa9ac812eded。CI 84 通過、15 略過（run 47193400962），新增兩項清理回歸通過；實際斷電仍待驗收。
 
 2026-12-03：修復非 Linux POSIX 部分 HTTP 上傳宿主強制退出後暫存目錄缺乏獨立清理所有者；修復 commit：60aa3545e4f3b78370f35bfb75fe7cf65855a203。macOS ARM64 實測 24 通過、7 略過（run 46952009742），包含部分上傳異常退出與無關目錄保留。活動轉錄子程序群組異常退出已另修復（commit f6eb898412e30c867dc453a365a9c43aa065bf21，2026-12-03），macOS ARM64 run 46954194095 實測 25 通過、7 略過，涵蓋宿主異常退出及父程序先退出後的後代清理。完整 HTTP 活動轉錄異常退出整合測試已通過（2026-12-03，測試 commit a60271347af7687b71a32f5b912ccb7af292154b，run 46955290992，26 通過、7 略過）。
