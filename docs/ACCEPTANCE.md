@@ -513,3 +513,81 @@ Beam 5 raw gate 2/6 (held-out normal and fast), beam 3 raw gate 1/6 (held-out fa
 2026-12-03：macOS ARM64 活動轉錄工作程序異常退出清理，GitHub Actions run `46954194095`、job `143723734193`、commit `f6eb898412e30c867dc453a365a9c43aa065bf21`；macOS 26.7.2（25G332）、Python 3.15.2。完整 local server unittest 32 項，25 通過、7 略過、0 失敗，77.191 秒。`test_posix_abrupt_host_exit_cleans_active_worker` 與 `test_posix_group_cleanup_after_parent_exit` 均通過，證明獨立監督程序在宿主強制終止後釋放工作程序及其後代持有的鎖，並保留無關哨兵；父程序先退出後亦可清理後代。`test_http_abrupt_host_exit_cleans_partial_upload` 回歸通過。Windows 專屬完整 HTTP 活動轉錄宿主異常退出測試在 macOS 略過；macOS 完整 HTTP 活動轉錄、整組資源硬上限、群組逃逸防護、實際 OS 終止拒絕及斷電仍待驗收。P0 未完成。
 
 2026-12-03：macOS ARM64 完整 HTTP 活動轉錄宿主異常退出清理，GitHub Actions run `46955290992`、job `143727768890`、commit `a60271347af7687b71a32f5b912ccb7af292154b`；macOS 26.7.2（25G332）、Python 3.15.2。local server unittest 33 項，26 通過、7 略過、0 失敗，112.501 秒。`test_posix_http_abrupt_host_exit_cleans_active_worker` 通過：透過 loopback HTTP 上傳合成 WAV，使用 production launch_worker 路徑與合成工作程序覆寫，檢查 RIFF、宿主終止前工作程序與後代各自持有的檔案鎖，以及終止後兩鎖在期限內釋放、輸入暫存目錄消失、無關哨兵保留。本測試不包含實際 Whisper 推論。macOS 整組資源硬上限、群組逃逸防護、實際 OS 終止拒絕及斷電仍待驗收。P0 未完成。
+
+## 2026-12-03 路線圖歷史補充紀錄
+
+以下保留精簡前路線圖中未逐字收錄的品質與歷史驗收證據。舊狀態以當時日期理解，目前待辦依 ROADMAP.md 與較新驗收紀錄。完整原始版本：[ROADMAP.md](https://github.com/SanHsien/adaptive-learning-os/blob/45212d2c5177093082e215d72544e9cddf3badf2/ROADMAP.md)。
+
+算式評分已保留字幕分隔及完整數值邊界；多聲線評測已修正語音選取失敗時靜默回退及重複音訊問題；WinRT 三聲線六組原始合成教材矩陣 Medium 原始門檻 3/6、等價門檻 0/6；完整 Large-v3 原始門檻 4/6、等價門檻 0/6，內角和仍誤辨；FLOAT16 重測同為 4/6、0/6，未改變正式預設；VAD 350 ms 診斷 held-out 兩套門檻均降為 3/6，未採用；通用課堂提示詞原始門檻 3/6、等價 0/6，held-out 兩套均 4/6，未採用；獨立 VAD 分段原始門檻 6/6、等價 0/6，held-out 兩套均 6/6；診斷 CLI 與正式轉錄共用 120 秒有界 VAD 分段；可透過 ADAPTIVE_DIAGNOSTIC_INDEPENDENT_VAD=1 選用，正式預設未改；Medium CUDA 批次一小時實測發現 padding 零長度尾段，已補文字保留與拒絕無效時間碼回歸，新增 GPU CIM 取樣容錯；修正後 Medium CUDA 批次獨立 VAD 3600 秒 PASS（194 cues，645.94 秒，DedicatedUsage 峰值 1390.86 MiB），轉錄程序已退出；更新後 120 秒實測 PASS（2 個程序 Handle 確認退出、當次暫存目錄清除），一小時重驗 PASS（526.89 秒、2 個程序確認退出、當次暫存目錄清除）；11/28 舊暫存目錄仍待獨立清理；獨立六句合成教材已納入可重現 CLI，Medium 原始及等價門檻重新驗收均 6/6、Turbo 修正繁簡映射後兩套門檻均 5/6（Hanhan 標準模式仍未達標）；原門檻仍未達標；RTX 3060 Small/Medium/Turbo CUDA INT8 180 秒轉錄成功；Medium/Turbo CUDA 批次 3600 秒轉錄成功（195.50/158.24 秒，專用 VRAM 取樣峰值 1486.86/1454.86 MiB）；Medium CUDA 標準模式 3600 秒亦成功（1331.97 秒，專用 VRAM 取樣峰值 1966.86 MiB，四個取樣 PID 退出及暫存目錄清除）；代表性品質及跨硬體負載待驗收。
+
+獨立六句 held-out WinRT 三聲線 Large-v3 CUDA INT8_FLOAT16 測試，標準詞級時間戳 2/3、批次 3/3 通過，整體等價品質門檻 5/6；Hanhan 標準模式仍有「液態」誤辨及時間對齊失敗。此為合成語音泛化證據，不能替代自然人聲驗收。詳見 `docs/ACCEPTANCE.md`。
+
+獨立 VAD 解碼參數診斷（Hanhan）：原始教材等價門檻 0/2，held-out 兩套門檻均 2/2；內角和仍誤辨，未採用參數調整。
+
+Large-v2 CUDA INT8_FLOAT16 獨立 VAD 三聲線標準及批次：原始教材及 held-out 各六組，原始及等價門檻共 12/12，兩組等價 CER 均 0%；原始教材原始 CER 6.25%、held-out CER 0%，四術語及兩算式全部正確。正式預設未改，合成無噪音語音結果；另以 SAPI Hanhan 正常、快速及慢速加 15 dB 噪音三條件各兩模式驗收，原始及等價門檻均 6/6，等價 CER 0%；自然人聲及跨硬體待驗收。詳見 `docs/ACCEPTANCE.md`。
+
+Large-v2 正式 CUDA INT8 worker 3600 秒資源驗收於模型初始化記憶體配置失敗，原因待確認；4 GiB 限額與正式預設未改。d7b3e18 CI／CodeQL 成功。詳見驗收清冊。
+
+Large-v2 30 秒有界診斷 INT8 與 INT8_FLOAT16 均初始化失敗，Job 峰值分別 4387254272、4384014336 bytes，4 GiB 限制未調整。458876b CI／CodeQL 均成功。
+
+2026-12-01：OCR 語言模型 HTTP 404 初始化失敗已修復，Chrome 實測失敗後無殘留 Worker、無未捕捉例外，恢復模型後可重新辨識。初始化逾時／取消與長期記憶體穩定性仍待驗收。
+
+2026-12-01：OCR 初始化取消、逾時及模型失敗後的 Worker 清理與重新辨識，Chrome 合成資料故障注入通過；正式初始化逾時上限 60 秒。長期記憶體穩定性與真實教材／跨硬體驗收仍待完成。
+
+2026-12-01: Direct synthetic OCR comparison, 30 recognitions per arm, completed with zero worker targets after each batch. Sampled renderer private memory increased 13.48 MiB with per-image workers and 106.50 MiB with one worker per ten images; retain the current lifecycle pending further evidence. Long-duration stability remains open. See docs/ACCEPTANCE.md.
+
+2026-12-01: OCR isolation diagnostic (25 recognitions per arm): separate top-level pages kept two persistent renderer samples nearly flat; hidden same-origin iframe removal retained the growing renderer (28.08 to 45.00 MiB). Both arms reached zero worker targets. No production isolation change; long-duration stability remains open. See docs/ACCEPTANCE.md.
+
+2026-12-01: OCR image-message transfer comparison (30 recognitions per arm): renderer private memory after GC increased 13.31 MiB with structured clone and 14.18 MiB with transferable buffers. Both arms matched the synthetic marker and reached zero worker targets. Retain the production message path; long-duration stability remains open. See docs/ACCEPTANCE.md.
+
+2026-12-01: Linux real Whisper workflow adds an optional ARM64 hosted runner (x64 remains the default). The 3600-second synthetic cgroup acceptance on ARM64 is pending actual execution; representative speech and other hardware remain open.
+
+2026-12-01: ARM64 one-hour synthetic Whisper run 46654093550 failed at the existing 1800-second timeout (HTTP 504); worker cgroup cleanup confirmed, PID and OOM events zero. ARM64 throughput remains open. See docs/ACCEPTANCE.md.
+
+2026-12-01: ARM64 short two-thread PID diagnostic run 46667408918 stopped before transcription because the runner strace build lacks native stack support. Probe stack support and retain failed clone tracing on runners without it; rerun pending.
+
+2026-12-01: ARM64 two-thread short diagnostic retry run 46667740621 completed the 60-second synthetic M4A in 31.69 s with 5 cues and cleanup. PID max events and failed clone3 calls both reached 210; native stack evidence is unavailable. The one-hour ARM64 throughput gate remains open. See docs/ACCEPTANCE.md.
+
+2026-12-01: Add opt-in two-CPU affinity for the short Linux PID diagnostic to test whether constraining the process tree before native library initialization reduces ARM64 clone contention. Production defaults and resource limits remain unchanged; actual diagnostic evidence pending.
+
+2026-12-01: ARM64 two-CPU affinity diagnostic run 46669548549 completed 60 seconds of synthetic M4A in 56.10 s with 306 PID-limit events and cleanup. Compared with the earlier unrestricted two-thread run (31.69 s, 210 events), this single-run comparison offers no support for adopting affinity. Keep it opt-in; ARM64 throughput remains open.
+
+2026-12-01: Add opt-in same-runner ARM64 CPU Small int8/float32 comparison using 60-second synthetic HTTP jobs with one inference thread, existing resource limits and per-job cleanup. Production default remains int8; live evidence pending.
+
+2026-12-01: ARM64 same-runner CPU compute diagnostic run 46671209556 passed both 60-second synthetic jobs. INT8: 43.73 s, 949567488 bytes peak memory; FP32: 77.44 s, 1729146880 bytes. Both had zero PID and memory events and confirmed worker cgroup cleanup. Retain INT8 production default; this short comparison does not establish representative recognition quality or satisfy the one-hour ARM64 throughput gate.
+
+2026-12-01: Add opt-in same-runner ARM64 INT8 single-thread batch size 2/4 comparison with 120-second synthetic HTTP jobs and existing resource limits. Production batch size remains 2; live evidence pending.
+
+2026-12-01: ARM64 batch-size diagnostic run 46673347576 passed both 120-second synthetic jobs. Batch 2: 77.43 s, 1302618112 bytes peak memory; batch 4: 73.11 s, 2079633408 bytes. Both had zero PID and memory events and confirmed worker cgroup cleanup. Keep batch 2 as the production default: the modest single-run wall-time improvement does not justify the higher memory footprint or establish one-hour throughput. Actual clip grouping was not independently measured.
+
+2026-12-02: ARM64 single-thread phase profiling run 46769621961 passed a 600-second synthetic HTTP transcription in 377.86 s (39 cues, final cue 599.96 s), with zero PID and memory events and confirmed cgroup cleanup. Model generation, encoding and word alignment are visible costs; the selective profile is incomplete and cumulative times overlap. The 3600-second throughput gate remains open. See docs/ACCEPTANCE.md.
+
+2026-12-01: Chrome memory-infra diagnostic after 30 synthetic OCR calls observed renderer private memory 30.57 to 43.37 MiB and browser-wide private memory 301.91 to 665.24 MiB; GPU private memory was 471.62 and 471.34 MiB after batches two and three. The renderer allocator event aggregation is incomplete; root cause and long-duration stability remain open. See docs/ACCEPTANCE.md.
+
+2026-12-01: Corrected Chrome memory-infra event aggregation for 30 synthetic OCR calls. Main renderer CC effective-size accounting grew from 7.50 to 396.50 MiB; renderer private memory grew from 31.52 to 43.86 MiB. GPU process private memory plateaued near 469 MiB after 20 calls. CC suballocation and long-duration stability remain open. See docs/ACCEPTANCE.md.
+
+2026-12-01: Paired Chrome OCR Canvas diagnostic identified retained GPU image-cache accounting. OCR downsampling now requests willReadFrequently; targeted initialization/cancellation and automated regression passed. The 2,000-page retest passed (100/100 rounds); sampled peak Private Bytes / Working Set were 1281.15 / 977.16 MiB. The main renderer post-GC Private Bytes first/last ten-round mean still increased from 60.46 to 146.83 MiB. All seven post-GC sampled browser process identities exited (one PID was reused by PowerShell). Renderer stability remains open. See docs/ACCEPTANCE.md.
+
+2026-12-02: PDF rendering-only paired Canvas diagnostic completed 400 synthetic pages. The willReadFrequently option did not materially reduce end-of-run GPU or renderer private memory and took longer in this run; PDF rendering Canvas options are retained. Renderer stability remains open. See docs/ACCEPTANCE.md.
+
+2026-12-02: Add opt-in ARM64 same-runner beam size 5/3 diagnostic using two 120-second synthetic HTTP jobs and per-job cgroup cleanup. Production beam size and resource limits remain unchanged; live results and representative quality pending.
+
+2026-12-02: ARM64 same-runner beam comparison run 46773824991 completed both 120-second synthetic HTTP jobs. Beam 5: 75.57 s, 1309974528 bytes peak memory, 8 cues; beam 3: 42.85 s, 1135153152 bytes, 5 cues. Both had zero PID and memory events and per-job cleanup. Beam 3 reduced wall time 43.3% and peak memory 13.3%; cue counts differ, so representative recognition quality and one-hour throughput remain open. See docs/ACCEPTANCE.md.
+
+2026-12-02: Windows CPU Small INT8 batch-2 single-thread paired synthetic teaching-quality diagnostic completed 12 cases (six identical-waveform pairs). Beam 5/3 raw gate passes were 2/6 and 1/6, equivalent gate passes 0/6 for both; total inference time was 203.28/196.75 s. Beam 3 degraded baseline fast and held-out clean recognition, so keep beam 5. ARM64 representative quality and one-hour throughput remain open. See docs/ACCEPTANCE.md.
+
+2026-12-02: Paired synthetic PDF memory diagnostic completed 60 render/PNG-only pages and 60 full OCR pages, using three 20-page rounds per fresh browser. Final GPU private memory was 646.83/644.26 MiB, respectively; both arms had zero worker targets and external page requests after each round. OCR detailed trace was incomplete, so allocator attribution and long-duration stability remain open. See docs/ACCEPTANCE.md.
+
+2026-12-02: Full OCR memory-infra trace completed using CDP ReturnAsStream (60 synthetic scanned pages). Final main-renderer CC image-cache accounting was 769935840 bytes; GPU private memory plateaued near 638 MiB. All eight sampled PIDs were absent in a subsequent lookup. PDF rendering cache remains a diagnostic target; long-duration stability is open. See docs/ACCEPTANCE.md.
+
+2026-12-02: Paired PDF render/PNG diagnostic (120 synthetic pages) found disabling both isOffscreenCanvasSupported and isImageDecoderSupported reduced final GPU private memory from 645.30 to 473.60 MiB, but increased summed rendering time from 6.51 to 25.75 s and changed PNG hashes. Keep production defaults pending isolated-option and OCR-quality evidence. See docs/ACCEPTANCE.md.
+
+2026-12-02: Three-arm PDF render and OCR diagnostic (120 synthetic pages) isolated the image decoder setting. Disabling isImageDecoderSupported reduced final GPU private memory 638.61 to 351.48 MiB, but increased renderer total 100.98 to 143.76 MiB and two-round wall time 39.12 to 59.01 s. All arms recognized every synthetic page exactly after whitespace normalization. Offscreen-only change offered smaller GPU reduction. Production defaults retained pending representative-quality and long-duration evidence. See docs/ACCEPTANCE.md.
+
+2026-12-02: Varied synthetic scanned-PDF paired OCR diagnostic (24 pages) found identical aggregate CER 2.857% and 10/12 exact pages per arm, but distinct normalized-text hashes. Decoder-off reduced final GPU private memory 394.40 to 282.80 MiB, increased aggregate renderer memory 101.21 to 143.86 MiB and elapsed time 9.18 to 13.90 s. Keep production defaults; representative source material and long-run stability remain open. See docs/ACCEPTANCE.md.
+
+2026-12-02: The Windows active OCR browser-close smoke is now reproducible via --engine chromium/firefox/webkit. All three passed with 8/7/7 live sampled process handles exiting after close; see docs/ACCEPTANCE.md. P0 remains open.
+
+2026-12-02: Add opt-in same-runner ARM64 native thread-count snapshots for one and two CPU inference threads using 60-second synthetic HTTP jobs under existing resource limits. Live comparison pending.
+
+2026-12-02: ARM64 same-runner thread-count diagnostic run 46877188956 completed both 60-second synthetic jobs. One/two inference threads: wall 42.99/24.19 s, worker CPU 42.828210/55.055360 s, peak memory 948379648/1035264000 bytes, PID-limit events 0/181. Both produced 5 cues ending at 60.0 s, with no memory events and per-job cgroup cleanup. Two threads reduced wall time by 43.7% but the PID-limit events preclude adopting that configuration. Native pool source and one-hour throughput remain open. See docs/ACCEPTANCE.md.
