@@ -6,6 +6,7 @@ Outputs only process measurements. The synthetic media and transcript are tempor
 import argparse
 import ctypes
 import json
+import math
 import os
 import re
 import subprocess
@@ -214,7 +215,7 @@ def validate_timeline(target, duration):
         )
         previous = end
         windows.add(int(start // 120))
-    assert windows == set(range((duration + 119) // 120)), 'Missing speech window'
+    assert windows == set(range(math.ceil(duration / 120))), 'Missing speech window'
     assert previous >= duration - 15, 'Transcript ends too early'
     return len(timestamps), previous
 
