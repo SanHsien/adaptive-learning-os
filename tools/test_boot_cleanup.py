@@ -17,6 +17,18 @@ from boot_cleanup import boot_id, prepare_storage, register_job
 from local_server import transcription_directory
 
 
+@unittest.skipUnless(sys.platform == 'win32', 'Windows boot identity')
+class WindowsBootIdentityTests(unittest.TestCase):
+    def test_boot_identity_is_stable_across_processes(self):
+        first = boot_id()
+        self.assertNotEqual(uuid.UUID(first).int, 0)
+        self.assertEqual(first, boot_id())
+        result = subprocess.check_output(
+            [sys._base_executable, '-c', 'from boot_cleanup import boot_id; print(boot_id())'],
+            cwd=Path(__file__).resolve().parent, text=True, timeout=10)
+        self.assertEqual(first, result.strip())
+
+
 @unittest.skipUnless(sys.platform.startswith('linux') or sys.platform == 'darwin',
                      'POSIX boot storage')
 class BootCleanupTests(unittest.TestCase):

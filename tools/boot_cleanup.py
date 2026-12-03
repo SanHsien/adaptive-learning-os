@@ -17,7 +17,29 @@ def ownership_record(folder, info):
     return f'{folder.name}:{info.st_ino}\n'.encode('ascii')
 
 
+def windows_boot_id():
+    """Read the kernel boot environment UUID; fail closed on unavailable data."""
+    import ctypes
+    from ctypes import wintypes
+
+    query = ctypes.WinDLL('ntdll').NtQuerySystemInformation
+    query.argtypes = [ctypes.c_int, ctypes.c_void_p, wintypes.ULONG,
+                      ctypes.POINTER(wintypes.ULONG)]
+    query.restype = ctypes.c_long
+    buffer = ctypes.create_string_buffer(64)
+    returned = wintypes.ULONG()
+    status = query(90, buffer, len(buffer), ctypes.byref(returned))
+    if status != 0 or not 16 <= returned.value <= len(buffer):
+        raise OSError(f'Cannot read Windows boot identifier (NTSTATUS 0x{status & 0xffffffff:08x})')
+    identity = uuid.UUID(bytes_le=buffer.raw[:16])
+    if identity.int == 0:
+        raise OSError('Windows boot identifier is empty')
+    return str(identity)
+
+
 def boot_id():
+    if sys.platform == 'win32':
+        return windows_boot_id()
     if sys.platform == 'darwin':
         value = subprocess.check_output(
             ['/usr/sbin/sysctl', '-n', 'kern.bootsessionuuid'],
