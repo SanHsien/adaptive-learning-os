@@ -655,3 +655,5 @@ Large-v2 30 秒有界診斷 INT8 與 INT8_FLOAT16 均初始化失敗，Job 峰�
 2026-12-04：Windows WebKit 27.2 合成圖片全 OCR 成功／取消 300 輪，commit `8e84369`，session 78717，chunks e5f0ca、c4812c、e0510b、01b3e4，exit 0。117.61 秒，600/600 Worker 關閉、每輪零存活 Worker、未觀察到外部頁面請求，7 個保留程序 handle 均退出。Private memory 基線 1071.92 MiB，第 1/100/200/300 輪 1208.62/1173.54/1173.06/1164.21 MiB，取樣範圍 1161.38–1208.62 MiB，首末 50 輪均值 1182.69/1167.11 MiB（−1.32%），context 關閉後 1161.09 MiB。此有界取樣呈現平穩趨勢，但不涵蓋全部短命程序、JS heap、實際 OS 記憶體壓力或長時間使用；原始教材準確率仍待驗收。P0 仍未完成。
 
 2026-12-04：macOS 跨開機暫存清理實作接續 Linux 所有權標記與復原順序，採用 kern.bootsessionuuid 及使用者 Library/Application Support 狀態目錄。macOS 專用 workflow 新增 POSIX boot cleanup 測試；本機 Windows 11 項全略過（chunk 2792e1），尚待 macOS runner 實測。實際斷電仍待驗收。
+
+2026-12-04: Fix commit de030ea6ec99477111424b077838ea7611337226 avoids reverse DNS during numeric loopback server startup. macOS CI run 47200156977/job 144589282694 showed socket.getfqdn blocking HTTPServer.server_bind; focused Windows regression passed (chunk c8a456, 1 test). macOS retest pending.
