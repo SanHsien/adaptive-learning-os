@@ -27,11 +27,15 @@ SYSTEM_POPEN = subprocess.Popen
 
 
 @contextmanager
-def transcription_directory():
+def transcription_directory(storage=None):
     """Give the upload a separate cleanup owner before accepting material bytes."""
     watcher = None
     try:
-        with tempfile.TemporaryDirectory(prefix='adaptive-transcribe-') as folder:
+        options = {'dir': storage} if storage is not None else {}
+        with tempfile.TemporaryDirectory(prefix='adaptive-transcribe-', **options) as folder:
+            if storage is not None:
+                from boot_cleanup import register_job
+                register_job(folder)
             if os.name in ('nt', 'posix'):
                 watcher = SYSTEM_POPEN(
                     [sys._base_executable, '-I', str(ROOT / 'tools' / 'temp_cleanup.py'), folder],
@@ -171,11 +175,12 @@ def valid_media(ext, header):
 class LocalServer(ThreadingHTTPServer):
     daemon_threads = True
 
-    def __init__(self, address, handler, model='small', *, batched=False):
+    def __init__(self, address, handler, model='small', *, batched=False, storage=None):
         super().__init__(address, handler)
         self.token = secrets.token_urlsafe(32)
         self.model = model
         self.batched = batched
+        self.storage = storage
         self.lock = threading.Lock()
         self.active = None
         self.closing = False
@@ -323,7 +328,7 @@ class Handler(SimpleHTTPRequestHandler):
                 job['cancel'].set()
             self.server.active = job
         try:
-            with transcription_directory() as folder:
+            with transcription_directory(self.server.storage) as folder:
                 # Select a server-owned literal filename; never concatenate request data.
                 if ext == '.mp3':
                     source = Path(folder) / 'input.mp3'
@@ -468,7 +473,14 @@ def main():
     parser.add_argument('--model', default='small')
     parser.add_argument('--batched', action='store_true', help='啟用 CPU 批次轉錄')
     options = parser.parse_args()
-    with LocalServer(('127.0.0.1', options.port), Handler, options.model, batched=options.batched) as server:
+    storage = None
+    if sys.platform.startswith('linux'):
+        from boot_cleanup import boot_id, prepare_storage
+        state = Path(os.environ.get('XDG_STATE_HOME') or Path.home() / '.local' / 'state')
+        state.mkdir(parents=True, exist_ok=True)
+        storage = prepare_storage(state / 'adaptive-learning-os-transcription', boot_id())
+    with LocalServer(('127.0.0.1', options.port), Handler, options.model,
+                     batched=options.batched, storage=storage) as server:
         print(f'本機自修網站：http://127.0.0.1:{server.server_port}', flush=True)
         try:
             server.serve_forever()

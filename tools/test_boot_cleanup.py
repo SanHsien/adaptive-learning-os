@@ -1,0 +1,98 @@
+"""Synthetic cross-boot cleanup tests; never use the real user state directory."""
+
+import os
+import sys
+import tempfile
+import unittest
+import uuid
+from pathlib import Path
+from unittest.mock import patch
+
+from boot_cleanup import prepare_storage, register_job
+from local_server import transcription_directory
+
+
+@unittest.skipUnless(sys.platform.startswith('linux'), 'Linux boot storage')
+class BootCleanupTests(unittest.TestCase):
+    def test_previous_boot_cleanup_preserves_current_and_unknown_data(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch) / 'state'
+            old_id, current_id = str(uuid.uuid4()), str(uuid.uuid4())
+            old = prepare_storage(root, old_id)
+            stale = old / 'adaptive-transcribe-stale'
+            stale.mkdir(mode=0o700)
+            register_job(stale)
+            (stale / 'input.wav').write_bytes(b'synthetic material')
+            unknown = old / 'adaptive-transcribe-unknown'
+            unknown.mkdir(mode=0o700)
+            (unknown / 'keep').write_text('unknown')
+            external = Path(scratch) / 'external'
+            external.mkdir(mode=0o700)
+            (external / 'keep').write_text('external')
+            (old / 'adaptive-transcribe-link').symlink_to(external, target_is_directory=True)
+            current = root / current_id
+            current.mkdir(mode=0o700)
+            active = current / 'adaptive-transcribe-active'
+            active.mkdir(mode=0o700)
+            register_job(active)
+            (active / 'input.wav').write_bytes(b'active')
+            self.assertEqual(prepare_storage(root, current_id), current)
+            self.assertFalse(stale.exists())
+            self.assertEqual((unknown / 'keep').read_text(), 'unknown')
+            self.assertEqual((external / 'keep').read_text(), 'external')
+            self.assertEqual((active / 'input.wav').read_bytes(), b'active')
+            self.assertEqual(prepare_storage(root, current_id), current)
+
+    def test_unsafe_state_root_is_rejected(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch) / 'state'
+            root.mkdir(mode=0o755)
+            root.chmod(0o755)
+            with self.assertRaises(OSError):
+                prepare_storage(root, str(uuid.uuid4()))
+            link = Path(scratch) / 'link'
+            link.symlink_to(root, target_is_directory=True)
+            with self.assertRaises(OSError):
+                prepare_storage(link, str(uuid.uuid4()))
+
+    def test_replacement_with_copied_marker_is_preserved(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch) / 'state'
+            old = prepare_storage(root, str(uuid.uuid4()))
+            target = old / 'adaptive-transcribe-original'
+            target.mkdir(mode=0o700)
+            register_job(target)
+            original = old / 'original'
+            target.rename(original)
+            target.mkdir(mode=0o700)
+            marker = target / '.adaptive-owned'
+            marker.write_bytes((original / marker.name).read_bytes())
+            marker.chmod(0o600)
+            (target / 'keep').write_text('replacement')
+            prepare_storage(root, str(uuid.uuid4()))
+            self.assertEqual((target / 'keep').read_text(), 'replacement')
+            self.assertTrue(original.is_dir())
+
+    def test_transcription_directory_registers_before_yield_and_cleans(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch) / 'state'
+            storage = prepare_storage(root, str(uuid.uuid4()))
+            with transcription_directory(storage) as folder:
+                job = Path(folder)
+                self.assertEqual(job.parent, storage)
+                self.assertTrue((job / '.adaptive-owned').is_file())
+                (job / 'input.wav').write_bytes(b'synthetic')
+            self.assertFalse(job.exists())
+
+    def test_registration_failure_prevents_material_access(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            storage = prepare_storage(Path(scratch) / 'state', str(uuid.uuid4()))
+            with patch('boot_cleanup.register_job', side_effect=OSError('synthetic failure')):
+                with self.assertRaises(OSError):
+                    with transcription_directory(storage):
+                        self.fail('material access after failed registration')
+            self.assertEqual(list(storage.iterdir()), [])
+
+
+if __name__ == '__main__':
+    unittest.main()
