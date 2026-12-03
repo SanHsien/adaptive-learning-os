@@ -67,8 +67,24 @@ def current_user_sid():
 
 
 def is_private_directory(path):
+    return _is_private(path, directory=True)
+
+
+def is_private_file(path):
+    return _is_private(path, directory=False)
+
+
+def _valid_type(info, directory):
+    if info.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+        return False
+    if directory:
+        return stat.S_ISDIR(info.st_mode)
+    return stat.S_ISREG(info.st_mode) and info.st_nlink == 1
+
+
+def _is_private(path, *, directory):
     info = path.lstat()
-    if not stat.S_ISDIR(info.st_mode) or info.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+    if not _valid_type(info, directory):
         return False
     user = current_user_sid()
     owner, acl, descriptor = c.c_void_p(), c.c_void_p(), c.c_void_p()
@@ -80,7 +96,8 @@ def is_private_directory(path):
             return False
         control, revision = w.WORD(), w.DWORD()
         checked(security.GetSecurityDescriptorControl(descriptor, c.byref(control), c.byref(revision)))
-        if control.value & 0x1004 != 0x1004:
+        required_control = 0x1004 if directory else 0x4
+        if control.value & required_control != required_control:
             return False
         allowed = {user, 'S-1-5-18', 'S-1-5-32-544'}
         seen = set()
@@ -88,7 +105,8 @@ def is_private_directory(path):
             ace = c.c_void_p()
             checked(security.GetAce(acl, index, c.byref(ace)))
             header = AceHeader.from_address(ace.value)
-            if header.type != 0 or header.flags != 3 or header.mask != 0x1f01ff:
+            expected_flags = 3 if directory else 0x10
+            if header.type != 0 or header.flags != expected_flags or header.mask != 0x1f01ff:
                 return False
             sid = sid_string(ace.value + c.sizeof(AceHeader))
             if sid not in allowed or sid in seen:
@@ -96,8 +114,7 @@ def is_private_directory(path):
             seen.add(sid)
         after = path.lstat()
         return (seen == allowed and os.path.samestat(info, after)
-                and stat.S_ISDIR(after.st_mode)
-                and not after.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT)
+                and _valid_type(after, directory))
     finally:
         kernel.LocalFree(descriptor)
 

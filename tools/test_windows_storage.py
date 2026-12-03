@@ -1,5 +1,6 @@
 """Windows ACL tests using synthetic directories."""
 
+import os
 import subprocess
 import sys
 import tempfile
@@ -34,6 +35,22 @@ class WindowsStorageTests(unittest.TestCase):
             with self.assertRaises(OSError):
                 private_directory(path)
             self.assertEqual(path.read_text(), 'synthetic')
+
+    def test_private_marker_and_hardlink(self):
+        from windows_storage import private_directory, is_private_file
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch) / 'private'
+            private_directory(root)
+            marker = root / '.adaptive-owned'
+            marker.write_bytes(b'synthetic')
+            self.assertTrue(is_private_file(marker))
+            outside = Path(scratch) / 'outside'
+            outside.write_bytes(b'synthetic')
+            self.assertFalse(is_private_file(outside))
+            alias = root / 'alias'
+            os.link(marker, alias)
+            self.assertFalse(is_private_file(marker))
+            self.assertFalse(is_private_file(alias))
 
     def test_reject_junction(self):
         from windows_storage import private_directory, is_private_directory
