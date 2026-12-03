@@ -70,3 +70,5 @@ MP3 truncation fix commit: e2cdbb2afea9558fc65c5d27861aa64811c13872; date 2026-1
 2026-12-01: OCR Canvas GPU image-cache retention mitigation, fix commit 7f5a4649a34cfe6cf405702a3255b291d129a522. Paired Chrome synthetic diagnostic and focused OCR/browser regressions support the willReadFrequently option; sustained PDF stress and renderer growth remain open. See docs/ACCEPTANCE.md.
 
 2026-12-03: Linux WebKit OCR exit smoke initially targeted the Bash launcher, orphaning MiniBrowser and its two sampled children (run 46931301794). Fixed in efcc83011e894f282661a670b6b8058234b58cc0; run 46931841410 confirmed MiniBrowser termination and 4/4 sampled identities exited in 0.079 s, with all three engine jobs successful. Shell-only termination and exhaustive process-tree coverage remain separate open cases.
+
+2026-12-04：直接 POSIX worker setsid 逃逸清理修復 commit da6d49f；macOS ARM64 run 47148696887 的直接 worker 檔案鎖釋放回歸通過。未受 Sandbox 約束的後代逃逸仍可重現，正式轉錄入口隔離及記憶體硬限制尚待驗收。
