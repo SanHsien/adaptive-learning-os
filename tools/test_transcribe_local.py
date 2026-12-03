@@ -155,12 +155,63 @@ class TranscriptionTests(unittest.TestCase):
             self.assertFalse(dest.exists())
         fake_module.WhisperModel.assert_not_called()
 
+    def test_webm_live_segment_truncation(self):
+        import importlib.util
+        if not importlib.util.find_spec('av') or not importlib.util.find_spec('numpy'):
+            self.skipTest('Optional PyAV and NumPy dependencies')
+        import av
+        import numpy as np
+        from unittest.mock import Mock
+        from transcribe_local import decode_bounded, read_ebml_vint
+        fake_module = ModuleType('faster_whisper')
+        fake_module.WhisperModel = Mock()
+        with tempfile.TemporaryDirectory() as folder:
+            source = Path(folder) / 'synthetic.webm'
+            with av.open(str(source), 'w', options={'live': '1'}) as container:
+                stream = container.add_stream('libopus', rate=48000)
+                stream.layout = 'mono'
+                for index in range(20):
+                    frame = av.AudioFrame.from_ndarray(
+                        np.full((1, 4800), index * 100, dtype=np.int16), format='s16', layout='mono')
+                    frame.sample_rate = 48000
+                    for packet in stream.encode(frame):
+                        container.mux(packet)
+                for packet in stream.encode(None):
+                    container.mux(packet)
+            self.assertGreaterEqual(len(decode_bounded(source)), 30000)
+            with source.open('rb') as media:
+                self.assertEqual(read_ebml_vint(media, element_id=True), 0x1a45dfa3)
+                media.seek(read_ebml_vint(media), 1)
+                self.assertEqual(read_ebml_vint(media, element_id=True), 0x18538067)
+                self.assertIsNone(read_ebml_vint(media))
+            source.write_bytes(source.read_bytes()[:-1])
+            dest = source.with_suffix('.srt')
+            with patch.dict(sys.modules, {'faster_whisper': fake_module}):
+                with self.assertRaisesRegex(ValueError, 'WebM.*截斷'):
+                    transcribe(source, dest)
+            self.assertFalse(dest.exists())
+        fake_module.WhisperModel.assert_not_called()
+
     def test_webm_unknown_segment_size(self):
         import io
         from transcribe_local import validate_webm_bounds
         validate_webm_bounds(io.BytesIO(bytes.fromhex('1a45dfa38018538067ff')))
         with self.assertRaises(ValueError):
             validate_webm_bounds(io.BytesIO(bytes.fromhex('1a45dfa381')))
+
+    def test_webm_streaming_segment_and_cluster_bounds(self):
+        import io
+        from transcribe_local import validate_webm_bounds
+        header = bytes.fromhex('1a45dfa38018538067ff')
+        cluster = bytes.fromhex('1f43b675ff')
+        block = bytes.fromhex('a383010203')
+        for body in (bytes.fromhex('1f43b67585') + block,
+                     cluster + block + cluster + block):
+            validate_webm_bounds(io.BytesIO(header + body))
+            with self.assertRaisesRegex(ValueError, 'WebM.*截斷'):
+                validate_webm_bounds(io.BytesIO(header + body[:-1]))
+        with self.assertRaisesRegex(ValueError, 'WebM.*截斷'):
+            validate_webm_bounds(io.BytesIO(header + cluster + b'\xa3'))
 
     def test_mp3_declared_byte_count(self):
         import importlib.util

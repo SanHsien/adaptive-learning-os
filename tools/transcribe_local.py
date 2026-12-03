@@ -66,19 +66,41 @@ def read_ebml_vint(media, *, element_id=False):
 
 
 def validate_webm_bounds(media):
-    """Check declared top-level EBML element sizes; allow streaming segments."""
+    """Check EBML and Segment child bounds, including streaming segments."""
     end = media.seek(0, io.SEEK_END)
     media.seek(0)
-    while media.tell() < end:
-        element = read_ebml_vint(media, element_id=True)
-        size = read_ebml_vint(media)
-        if size is None:
-            if element != 0x18538067:
+
+    def check_elements(boundary, in_segment=False):
+        while media.tell() < boundary:
+            element = read_ebml_vint(media, element_id=True)
+            size = read_ebml_vint(media)
+            if media.tell() > boundary or (size is not None and size > boundary - media.tell()):
+                raise ValueError('WebM 宣告長度超過實際檔案，影音已截斷')
+            if not in_segment and element == 0x18538067:
+                segment_end = boundary if size is None else media.tell() + size
+                check_elements(segment_end, in_segment=True)
+            elif size is None:
+                if in_segment and element == 0x1F43B675:
+                    # A streaming Cluster may end implicitly at the next Segment child.
+                    # Check its immediate elements until that boundary or EOF.
+                    return check_streaming_clusters(boundary)
                 raise ValueError('WebM 區塊長度無效')
-            return
-        if size > end - media.tell():
-            raise ValueError('WebM 宣告長度超過實際檔案，影音已截斷')
-        media.seek(size, io.SEEK_CUR)
+            else:
+                media.seek(size, io.SEEK_CUR)
+
+    def check_streaming_clusters(boundary):
+        while media.tell() < boundary:
+            element = read_ebml_vint(media, element_id=True)
+            size = read_ebml_vint(media)
+            if media.tell() > boundary or (size is not None and size > boundary - media.tell()):
+                raise ValueError('WebM 宣告長度超過實際檔案，影音已截斷')
+            if size is None:
+                if element != 0x1F43B675:
+                    raise ValueError('WebM 區塊長度無效')
+            else:
+                media.seek(size, io.SEEK_CUR)
+
+    check_elements(end)
 
 
 def validate_mp3_declared_length(media):
