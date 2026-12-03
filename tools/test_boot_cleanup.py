@@ -1,6 +1,11 @@
 """Synthetic cross-boot cleanup tests; never use the real user state directory."""
 
 import os
+import re
+import select
+import subprocess
+import time
+import urllib.request
 import sys
 import tempfile
 import unittest
@@ -8,7 +13,7 @@ import uuid
 from pathlib import Path
 from unittest.mock import patch
 
-from boot_cleanup import prepare_storage, register_job
+from boot_cleanup import boot_id, prepare_storage, register_job
 from local_server import transcription_directory
 
 
@@ -42,6 +47,60 @@ class BootCleanupTests(unittest.TestCase):
             self.assertEqual((external / 'keep').read_text(), 'external')
             self.assertEqual((active / 'input.wav').read_bytes(), b'active')
             self.assertEqual(prepare_storage(root, current_id), current)
+
+    def test_cli_startup_recovers_previous_boot(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch) / 'adaptive-learning-os-transcription'
+            old = prepare_storage(root, str(uuid.uuid4()))
+            stale = old / 'adaptive-transcribe-stale'
+            stale.mkdir(mode=0o700)
+            register_job(stale)
+            (stale / 'input.wav').write_bytes(b'synthetic')
+            unknown = old / 'unknown'
+            unknown.mkdir(mode=0o700)
+            (unknown / 'keep').write_text('unknown')
+            current = root / boot_id()
+            current.mkdir(mode=0o700)
+            active = current / 'adaptive-transcribe-active'
+            active.mkdir(mode=0o700)
+            register_job(active)
+            (active / 'input.wav').write_bytes(b'current')
+            env = dict(os.environ, XDG_STATE_HOME=scratch, PYTHONIOENCODING='utf-8')
+            command = [sys.executable, str(Path(__file__).with_name('local_server.py')),
+                       '--port', '0']
+            with subprocess.Popen(command, env=env, stdout=subprocess.PIPE,
+                                  stderr=subprocess.STDOUT) as server:
+                try:
+                    deadline = time.monotonic() + 15
+                    output = b''
+                    match = None
+                    while time.monotonic() < deadline:
+                        ready, _, _ = select.select(
+                            [server.stdout], [], [], max(0, deadline - time.monotonic()))
+                        if not ready:
+                            break
+                        chunk = os.read(server.stdout.fileno(), 4096)
+                        if not chunk:
+                            break
+                        output += chunk
+                        match = re.search(rb'http://127\.0\.0\.1:(\d+)', output)
+                        if match:
+                            break
+                    self.assertIsNotNone(match, output.decode('utf-8', errors='replace'))
+                    url = 'http://127.0.0.1:' + match.group(1).decode('ascii') + '/'
+                    with urllib.request.urlopen(url, timeout=5) as response:
+                        self.assertEqual(response.status, 200)
+                    self.assertFalse(stale.exists())
+                    self.assertEqual((unknown / 'keep').read_text(), 'unknown')
+                    self.assertEqual((active / 'input.wav').read_bytes(), b'current')
+                finally:
+                    if server.poll() is None:
+                        server.terminate()
+                        try:
+                            server.wait(timeout=5)
+                        except subprocess.TimeoutExpired:
+                            server.kill()
+                            server.wait(timeout=5)
 
     def test_interrupted_recovery_keeps_marker_and_retries(self):
         with tempfile.TemporaryDirectory() as scratch:
