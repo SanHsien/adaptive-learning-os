@@ -635,3 +635,5 @@ Large-v2 30 秒有界診斷 INT8 與 INT8_FLOAT16 均初始化失敗，Job 峰�
 2026-12-04：相依版本更新 commit b377499；GitHub Actions CI 47180734542、Dependency freshness 47180734528、CodeQL 47180734527 均為 completed/success，head SHA 均為 b377499d39ca5ec2c517db5be26a97dd2a83d0c6。此證據涵蓋該版本的 CI 與相依檢查，未涵蓋所有選用 Python 相依或 P0 實機驗收缺口。
 
 2026-12-04：Linux delegated cgroup v2 CI run 47183740009、job 144529829153、commit c0ab1efee790aab5523514e52b5ad7c192b1a2cc。HTTP partial upload 與 active worker abrupt host exit 兩項測試均為 ok，涵蓋合成資料清理、程序及後代退出、無關哨兵保留；整套 88 項（73 通過、15 略過、0 失敗），19.257 秒。Windows local server 同版 38 項（32 通過、6 略過），17.886 秒，exit 0（chunk 2c3153）。CodeQL run 47183739959 同 SHA completed/success。Linux 測試僅證明受測情境的最終清理，尚未證明所有清理競態、跨重啟復原或 P0 整體完成。
+
+2026-12-04：Linux 跨開機暫存清理，CI run `47187086591`、job `144541945254`、commit `730b653`。93 項測試，78 通過、15 略過、0 失敗，20.473 秒；五項 boot cleanup 測試均通過，涵蓋模擬 boot ID 切換、保留目前開機與未知資料、拒絕不安全目錄與複製標記替換，以及寫入教材前登記與正常清理。CodeQL run `47187086552` 同 commit 成功（chunk 328530）。實際斷電、清理中途再次中斷與其他平台仍待驗收。
