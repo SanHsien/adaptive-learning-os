@@ -31,7 +31,12 @@ SYSTEM_POPEN = subprocess.Popen
 def registered_transcription_directory(storage):
     from boot_cleanup import register_job, remove_registered_job
 
-    folder = tempfile.mkdtemp(prefix='adaptive-transcribe-', dir=storage)
+    if sys.platform == 'win32':
+        from boot_cleanup import private_directory
+        folder = str(Path(storage) / ('adaptive-transcribe-' + uuid.uuid4().hex))
+        private_directory(Path(folder), exist_ok=False)
+    else:
+        folder = tempfile.mkdtemp(prefix='adaptive-transcribe-', dir=storage)
     try:
         register_job(folder)
         yield folder
@@ -491,7 +496,13 @@ def main():
     parser.add_argument('--batched', action='store_true', help='啟用 CPU 批次轉錄')
     options = parser.parse_args()
     storage = None
-    if sys.platform.startswith('linux') or sys.platform == 'darwin':
+    if sys.platform == 'win32':
+        from boot_cleanup import boot_id, prepare_storage
+        state = Path(os.environ.get('LOCALAPPDATA', ''))
+        if not state.is_absolute() or not state.is_dir():
+            raise OSError('LOCALAPPDATA must be an existing absolute directory')
+        storage = prepare_storage(state / 'adaptive-learning-os-transcription', boot_id())
+    elif sys.platform.startswith('linux') or sys.platform == 'darwin':
         from boot_cleanup import boot_id, prepare_storage
         if sys.platform == 'darwin':
             state = Path.home() / 'Library' / 'Application Support'

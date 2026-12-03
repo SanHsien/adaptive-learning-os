@@ -2,6 +2,8 @@
 
 import ctypes as c
 import os
+import hashlib
+from contextlib import contextmanager
 import stat
 from ctypes import wintypes as w
 
@@ -135,3 +137,48 @@ def private_directory(path, *, exist_ok=True):
         kernel.LocalFree(descriptor)
     if not is_private_directory(path):
         raise OSError(f'Unsafe transcription storage: {path}')
+
+
+kernel.CreateMutexW.argtypes = [c.POINTER(SecurityAttributes), w.BOOL, w.LPCWSTR]
+kernel.CreateMutexW.restype = w.HANDLE
+kernel.WaitForSingleObject.argtypes = [w.HANDLE, w.DWORD]
+kernel.WaitForSingleObject.restype = w.DWORD
+kernel.ReleaseMutex.argtypes = [w.HANDLE]
+
+
+@contextmanager
+def storage_lock(root):
+    """Serialize recovery across processes and Windows login sessions."""
+    if not is_private_directory(root):
+        raise OSError('Unsafe recovery root')
+    info = root.lstat()
+    user = current_user_sid()
+    identity = hashlib.sha256(f'{user}:{info.st_dev}:{info.st_ino}'.encode()).hexdigest()
+    name = 'Global\\AdaptiveLearningOS-' + identity
+    descriptor = c.c_void_p()
+    principals = dict.fromkeys(('S-1-5-18', 'S-1-5-32-544', user))
+    sddl = f'O:{user}D:P' + ''.join(f'(A;;GA;;;{sid})' for sid in principals)
+    checked(security.ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl, 1, c.byref(descriptor), None))
+    try:
+        attrs = SecurityAttributes(c.sizeof(SecurityAttributes), descriptor, False)
+        handle = kernel.CreateMutexW(c.byref(attrs), False, name)
+        checked(handle)
+    finally:
+        kernel.LocalFree(descriptor)
+    acquired = False
+    try:
+        result = kernel.WaitForSingleObject(handle, 30000)
+        if result == 258:
+            raise TimeoutError('Windows recovery lock timed out')
+        if result not in (0, 0x80):
+            raise c.WinError(c.get_last_error())
+        acquired = True
+        if not os.path.samestat(info, root.lstat()) or not is_private_directory(root):
+            raise OSError('Recovery root changed while acquiring lock')
+        yield
+    finally:
+        try:
+            if acquired:
+                checked(kernel.ReleaseMutex(handle))
+        finally:
+            kernel.CloseHandle(handle)

@@ -293,5 +293,262 @@ class BootCleanupTests(unittest.TestCase):
             self.assertEqual(list(storage.iterdir()), [])
 
 
+
+@unittest.skipUnless(sys.platform == 'win32', 'Windows boot storage')
+class WindowsBootCleanupTests(unittest.TestCase):
+
+    def test_recovery_preserves_replaced_and_hardlinked_markers(self):
+        from boot_cleanup import private_directory
+
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch) / 'state'
+            old = prepare_storage(root, str(uuid.uuid4()))
+            replaced = old / 'adaptive-transcribe-replaced'
+            private_directory(replaced, exist_ok=False)
+            register_job(replaced)
+            original = old / 'original'
+            replaced.rename(original)
+            private_directory(replaced, exist_ok=False)
+            (replaced / '.adaptive-owned').write_bytes(
+                (original / '.adaptive-owned').read_bytes())
+            (replaced / 'keep').write_bytes(b'replacement')
+            linked = old / 'adaptive-transcribe-hardlink'
+            private_directory(linked, exist_ok=False)
+            register_job(linked)
+            os.link(linked / '.adaptive-owned', old / 'marker-copy')
+            (linked / 'keep').write_bytes(b'hardlink')
+            prepare_storage(root, str(uuid.uuid4()))
+            self.assertEqual((replaced / 'keep').read_bytes(), b'replacement')
+            self.assertEqual((linked / 'keep').read_bytes(), b'hardlink')
+            self.assertTrue(original.is_dir())
+
+    def test_recovery_does_not_follow_junctions(self):
+        from boot_cleanup import private_directory
+
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch) / 'state'
+            old = prepare_storage(root, str(uuid.uuid4()))
+            external = Path(scratch) / 'external'
+            private_directory(external, exist_ok=False)
+            (external / 'keep').write_bytes(b'external')
+            stale = old / 'adaptive-transcribe-stale'
+            private_directory(stale, exist_ok=False)
+            register_job(stale)
+            top_link = old / 'adaptive-transcribe-link'
+            nested_link = stale / 'junction'
+            for link in (top_link, nested_link):
+                result = subprocess.run(
+                    ['cmd.exe', '/d', '/c', 'mklink', '/J', str(link), str(external)],
+                    capture_output=True, timeout=5)
+                self.assertEqual(result.returncode, 0, result.stderr)
+            try:
+                prepare_storage(root, str(uuid.uuid4()))
+                self.assertFalse(stale.exists())
+                self.assertTrue(top_link.exists())
+                self.assertEqual((external / 'keep').read_bytes(), b'external')
+            finally:
+                for link in (top_link, nested_link):
+                    if link.exists():
+                        link.rmdir()
+
+
+    def test_concurrent_recovery_waits_for_storage_lock(self):
+        import queue
+        import threading
+        from boot_cleanup import private_directory
+        from windows_storage import storage_lock
+
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch) / 'state'
+            old = prepare_storage(root, str(uuid.uuid4()))
+            job = old / 'adaptive-transcribe-stale'
+            private_directory(job, exist_ok=False)
+            register_job(job)
+            (job / 'input.wav').write_bytes(b'synthetic')
+            command = [sys._base_executable, '-c',
+                       'from boot_cleanup import prepare_storage; from pathlib import Path; '
+                       'import sys; print("ready", flush=True); '
+                       'prepare_storage(Path(sys.argv[1]), sys.argv[2])',
+                       str(root), str(uuid.uuid4())]
+            child = None
+            try:
+                with storage_lock(root):
+                    child = subprocess.Popen(command, cwd=Path(__file__).resolve().parent,
+                                             stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+                    ready = queue.Queue()
+                    reader = threading.Thread(target=lambda: ready.put(child.stdout.readline()),
+                                              daemon=True)
+                    reader.start()
+                    self.assertEqual(ready.get(timeout=5).strip(), b'ready')
+                    with self.assertRaises(subprocess.TimeoutExpired):
+                        child.wait(timeout=0.2)
+                    self.assertTrue(job.exists())
+                _, errors = child.communicate(timeout=10)
+                self.assertEqual(child.returncode, 0, errors.decode(errors='replace'))
+                self.assertFalse(job.exists())
+            finally:
+                if child is not None:
+                    if child.poll() is None:
+                        child.kill()
+                        child.wait(timeout=5)
+                    child.stdout.close()
+                    child.stderr.close()
+
+    def test_interrupted_recovery_retains_marker_for_retry(self):
+        from boot_cleanup import private_directory
+
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch) / 'state'
+            old = prepare_storage(root, str(uuid.uuid4()))
+            job = old / 'adaptive-transcribe-interrupted'
+            private_directory(job, exist_ok=False)
+            register_job(job)
+            material = job / 'material'
+            material.mkdir()
+            (material / 'input.wav').write_bytes(b'synthetic')
+            current = str(uuid.uuid4())
+            with patch('boot_cleanup.shutil.rmtree', side_effect=OSError('interrupted')):
+                with self.assertRaises(OSError):
+                    prepare_storage(root, current)
+            self.assertTrue((job / '.adaptive-owned').is_file())
+            self.assertTrue(material.is_dir())
+            prepare_storage(root, current)
+            self.assertFalse(job.exists())
+
+    def test_cli_startup_recovers_previous_boot(self):
+        import queue
+        import threading
+        from boot_cleanup import private_directory
+
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch) / 'adaptive-learning-os-transcription'
+            old = prepare_storage(root, str(uuid.uuid4()))
+            stale = old / 'adaptive-transcribe-stale'
+            private_directory(stale, exist_ok=False)
+            register_job(stale)
+            (stale / 'input.wav').write_bytes(b'synthetic')
+            unknown = old / 'unknown'
+            private_directory(unknown, exist_ok=False)
+            (unknown / 'keep').write_bytes(b'unknown')
+            current = root / boot_id()
+            private_directory(current)
+            active = current / 'adaptive-transcribe-active'
+            private_directory(active, exist_ok=False)
+            register_job(active)
+            (active / 'keep').write_bytes(b'active')
+            env = dict(os.environ, LOCALAPPDATA=scratch, PYTHONIOENCODING='utf-8')
+            script = Path(__file__).resolve().with_name('local_server.py')
+            command = [sys._base_executable, '-u', str(script), '--port', '0']
+            with subprocess.Popen(command, env=env, stdout=subprocess.PIPE,
+                                  stderr=subprocess.STDOUT) as server:
+                lines = queue.Queue()
+
+                def read_output():
+                    for line in iter(server.stdout.readline, b''):
+                        lines.put(line)
+                    lines.put(None)
+
+                reader = threading.Thread(target=read_output, daemon=True)
+                reader.start()
+                try:
+                    deadline = time.monotonic() + 15
+                    output = b''
+                    match = None
+                    while time.monotonic() < deadline:
+                        try:
+                            line = lines.get(timeout=max(0, deadline - time.monotonic()))
+                        except queue.Empty:
+                            break
+                        if line is None:
+                            break
+                        output += line
+                        match = re.search(rb'http://127[.]0[.]0[.]1:(\d+)', output)
+                        if match:
+                            break
+                    self.assertIsNotNone(match, output.decode('utf-8', errors='replace'))
+                    url = 'http://127.0.0.1:' + match.group(1).decode('ascii') + '/'
+                    with urllib.request.urlopen(url, timeout=5) as response:
+                        self.assertEqual(response.status, 200)
+                    self.assertFalse(stale.exists())
+                    self.assertEqual((unknown / 'keep').read_bytes(), b'unknown')
+                    self.assertEqual((active / 'keep').read_bytes(), b'active')
+                finally:
+                    if server.poll() is None:
+                        server.terminate()
+                        try:
+                            server.wait(timeout=5)
+                        except subprocess.TimeoutExpired:
+                            server.kill()
+                            server.wait(timeout=5)
+                    reader.join(timeout=5)
+
+    def test_previous_boot_cleanup_preserves_unknown_and_current_jobs(self):
+        from boot_cleanup import private_directory
+
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch) / 'state'
+            old = prepare_storage(root, str(uuid.uuid4()))
+            stale = old / 'adaptive-transcribe-stale'
+            private_directory(stale, exist_ok=False)
+            register_job(stale)
+            (stale / 'input.wav').write_bytes(b'synthetic')
+            unknown = old / 'adaptive-transcribe-unknown'
+            private_directory(unknown, exist_ok=False)
+            (unknown / 'keep').write_bytes(b'unknown')
+            current_id = str(uuid.uuid4())
+            current = prepare_storage(root, current_id)
+            active = current / 'adaptive-transcribe-active'
+            private_directory(active, exist_ok=False)
+            register_job(active)
+            (active / 'keep').write_bytes(b'active')
+            self.assertEqual(prepare_storage(root, current_id), current)
+            self.assertFalse(stale.exists())
+            self.assertEqual((unknown / 'keep').read_bytes(), b'unknown')
+            self.assertEqual((active / 'keep').read_bytes(), b'active')
+
+    def test_transcription_directory_registers_and_cleans(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            storage = prepare_storage(Path(scratch) / 'state', str(uuid.uuid4()))
+            with transcription_directory(storage) as folder:
+                job = Path(folder)
+                self.assertEqual(job.parent, storage)
+                self.assertTrue((job / '.adaptive-owned').is_file())
+                (job / 'input.wav').write_bytes(b'synthetic')
+            self.assertFalse(job.exists())
+
+    def test_registered_watchdog_cleans_material(self):
+        from boot_cleanup import private_directory
+
+        with tempfile.TemporaryDirectory() as scratch:
+            storage = prepare_storage(Path(scratch) / 'state', str(uuid.uuid4()))
+            job = storage / 'adaptive-transcribe-watchdog'
+            private_directory(job, exist_ok=False)
+            register_job(job)
+            (job / 'input.wav').write_bytes(b'synthetic')
+            watchdog = Path(__file__).resolve().with_name('temp_cleanup.py')
+            with subprocess.Popen(
+                [sys._base_executable, '-I', str(watchdog), str(job), 'registered'],
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE
+            ) as child:
+                try:
+                    self.assertEqual(child.stdout.read(1), b'1')
+                    child.stdin.close()
+                    self.assertEqual(child.wait(timeout=10), 0)
+                finally:
+                    if child.poll() is None:
+                        child.kill()
+                        child.wait(timeout=5)
+            self.assertFalse(job.exists())
+
+    def test_registration_failure_prevents_material_access(self):
+        with tempfile.TemporaryDirectory() as scratch:
+            storage = prepare_storage(Path(scratch) / 'state', str(uuid.uuid4()))
+            with patch('boot_cleanup.register_job', side_effect=OSError('synthetic failure')):
+                with self.assertRaises(OSError):
+                    with transcription_directory(storage):
+                        self.fail('material access after failed registration')
+            self.assertEqual(list(storage.iterdir()), [])
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -1,4 +1,4 @@
-"""POSIX boot-scoped transcription storage and recovery."""
+"""Boot-scoped transcription storage and recovery."""
 
 import os
 import re
@@ -49,8 +49,11 @@ def boot_id():
     return str(uuid.UUID(value))
 
 
-def private_directory(path):
-    path.mkdir(mode=0o700, exist_ok=True)
+def private_directory(path, *, exist_ok=True):
+    if sys.platform == 'win32':
+        from windows_storage import private_directory as create_private
+        return create_private(path, exist_ok=exist_ok)
+    path.mkdir(mode=0o700, exist_ok=exist_ok)
     info = path.lstat()
     if (not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid()
             or stat.S_IMODE(info.st_mode) != 0o700):
@@ -58,6 +61,10 @@ def private_directory(path):
 
 
 def sync_directory(path):
+    if sys.platform == 'win32':
+        # Windows does not expose POSIX directory fsync through os.open.
+        # File contents are flushed separately; power-loss durability is unproven.
+        return
     fd = os.open(path, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
         os.fsync(fd)
@@ -68,6 +75,11 @@ def sync_directory(path):
 def prepare_storage(root, current_boot):
     """Return a private current-boot directory; recover known older boot jobs."""
     current_boot = str(uuid.UUID(current_boot))
+    if sys.platform == 'win32':
+        from windows_storage import storage_lock
+        private_directory(root)
+        with storage_lock(root):
+            return recover_storage(root, current_boot)
     import fcntl
 
     private_directory(root)
@@ -78,6 +90,39 @@ def prepare_storage(root, current_boot):
         return recover_storage(root, current_boot)
     finally:
         os.close(fd)
+
+
+def is_private_job_directory(path, info):
+    if sys.platform == 'win32':
+        from windows_storage import is_private_directory
+        return is_private_directory(path) and os.path.samestat(info, path.lstat())
+    return (stat.S_ISDIR(info.st_mode) and info.st_uid == os.getuid()
+            and stat.S_IMODE(info.st_mode) == 0o700)
+
+
+def marker_matches(marker, job, info):
+    try:
+        if sys.platform == 'win32':
+            from windows_storage import is_private_file
+            if not is_private_file(marker):
+                return False
+            before = marker.lstat()
+            flags = os.O_RDONLY | os.O_BINARY
+        else:
+            flags = os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK
+        with os.fdopen(os.open(marker, flags), 'rb') as stream:
+            marker_info = os.fstat(stream.fileno())
+            if sys.platform == 'win32':
+                if (not os.path.samestat(before, marker_info)
+                        or not os.path.samestat(before, marker.lstat())
+                        or not is_private_file(marker)):
+                    return False
+            elif (not stat.S_ISREG(marker_info.st_mode) or marker_info.st_uid != os.getuid()
+                  or stat.S_IMODE(marker_info.st_mode) != 0o600):
+                return False
+            return marker_info.st_nlink == 1 and stream.read(256) == ownership_record(job, info)
+    except OSError:
+        return False
 
 
 def recover_storage(root, current_boot):
@@ -91,28 +136,16 @@ def recover_storage(root, current_boot):
         except ValueError:
             continue
         info = previous.lstat()
-        if (not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid()
-                or stat.S_IMODE(info.st_mode) != 0o700):
+        if not is_private_job_directory(previous, info):
             continue
         for job in previous.iterdir():
             if not JOB_NAME.fullmatch(job.name):
                 continue
             info = job.lstat()
-            if (not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid()
-                    or stat.S_IMODE(info.st_mode) != 0o700):
+            if not is_private_job_directory(job, info):
                 continue
-            marker = job / '.adaptive-owned'
-            try:
-                fd = os.open(marker, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
-            except OSError:
+            if not marker_matches(job / '.adaptive-owned', job, info):
                 continue
-            with os.fdopen(fd, 'rb') as stream:
-                marker_info = os.fstat(stream.fileno())
-                if (not stat.S_ISREG(marker_info.st_mode) or marker_info.st_uid != os.getuid()
-                        or stat.S_IMODE(marker_info.st_mode) != 0o600
-                        or marker_info.st_nlink != 1
-                        or stream.read(256) != ownership_record(job, info)):
-                    continue
             if not os.path.samestat(info, job.lstat()):
                 continue
             remove_registered_job(job)
@@ -127,7 +160,14 @@ def remove_registered_job(job):
     for child in job.iterdir():
         if child == marker:
             continue
-        if child.is_symlink() or not child.is_dir():
+        if sys.platform == 'win32' and child.lstat().st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+            if child.is_symlink():
+                child.unlink()
+            elif child.lstat().st_reparse_tag == stat.IO_REPARSE_TAG_MOUNT_POINT:
+                child.rmdir()
+            else:
+                raise OSError('Unrecognized reparse point in transcription job')
+        elif child.is_symlink() or not child.is_dir():
             child.unlink()
         else:
             shutil.rmtree(child)
@@ -141,13 +181,14 @@ def register_job(folder):
     """Persist ownership before the caller writes any uploaded material."""
     folder = Path(folder)
     info = folder.lstat()
-    if (not JOB_NAME.fullmatch(folder.name) or not stat.S_ISDIR(info.st_mode)
-            or info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) != 0o700):
+    if not JOB_NAME.fullmatch(folder.name) or not is_private_job_directory(folder, info):
         raise OSError('Unsafe transcription job directory')
     fd = os.open(folder / '.adaptive-owned', os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(fd, 'wb') as stream:
         stream.write(ownership_record(folder, info))
         stream.flush()
         os.fsync(stream.fileno())
+    if sys.platform == 'win32' and not marker_matches(folder / '.adaptive-owned', folder, info):
+        raise OSError('Unsafe transcription ownership marker')
     sync_directory(folder)
     sync_directory(folder.parent)
