@@ -1,6 +1,11 @@
 name: macOS POSIX acceptance
 on:
   workflow_dispatch:
+    inputs:
+      diagnostic_only:
+        description: Run only native resource probes
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -19,8 +24,10 @@ jobs:
       - name: Probe native macOS worker limits
         run: python3 tools/macos_resource_probe.py
       - name: Run local server acceptance tests
+        if: ${{ !inputs.diagnostic_only }}
         run: python3 -m unittest discover -s tools -p test_local_server.py -v
   real-whisper:
+    if: ${{ !inputs.diagnostic_only }}
     runs-on: macos-latest
     timeout-minutes: 40
     steps:
