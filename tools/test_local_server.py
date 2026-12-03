@@ -294,6 +294,52 @@ class ServerTests(unittest.TestCase):
                     host.kill()
                 host.wait(timeout=5)
 
+    @unittest.skipUnless(sys.platform == 'darwin', 'macOS production worker sandbox')
+    def test_macos_transcription_entry_denies_child_processes(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            proof = root / 'proof'
+            # Exercise the same main() and launch_worker() entry points as HTTP.
+            # Replace only inference with a synthetic workload so no model is downloaded.
+            code = """
+import errno, os, pathlib, resource, sys, threading
+import transcribe_local
+proof = pathlib.Path(sys.argv[1])
+def synthetic(*args, **kwargs):
+    for operation in (os.fork, lambda: os.posix_spawn('/usr/bin/true', ['true'], os.environ)):
+        try:
+            pid = operation()
+        except OSError as exc:
+            assert exc.errno == errno.EPERM, exc
+        else:
+            if pid == 0:
+                os._exit(0)
+            os.waitpid(pid, 0)
+            raise AssertionError('child process was allowed')
+    assert resource.getrlimit(resource.RLIMIT_CPU) == (14400, 14400)
+    completed = []
+    thread = threading.Thread(target=lambda: completed.append(True))
+    thread.start()
+    thread.join()
+    assert completed == [True]
+    proof.write_text('sandbox and thread checks passed')
+    return proof
+transcribe_local.transcribe = synthetic
+sys.argv = ['transcribe_local.py', str(proof)]
+transcribe_local.main()
+"""
+            command = [sys.executable, '-c',
+                       'import sys; sys.path.insert(0, sys.argv.pop(1)); ' + code,
+                       str(Path(__file__).resolve().parent), str(proof)]
+            worker = launch_worker(command)
+            try:
+                self.assertEqual(worker.wait(timeout=10), 0)
+                self.assertEqual(proof.read_text(), 'sandbox and thread checks passed')
+            finally:
+                worker.close()
+
     @unittest.skipUnless(sys.platform == 'darwin', 'macOS worker session cleanup')
     def test_posix_direct_worker_session_cleanup(self):
         import fcntl
