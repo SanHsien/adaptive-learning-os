@@ -255,6 +255,31 @@ class BootCleanupTests(unittest.TestCase):
                 (job / 'input.wav').write_bytes(b'synthetic')
             self.assertFalse(job.exists())
 
+    def test_final_rmdir_failure_restores_marker_for_retry(self):
+        # POSIX job storage uses owner-only directory permissions.
+
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch) / 'state'
+            old = prepare_storage(root, str(uuid.uuid4()))
+            job = old / 'adaptive-transcribe-rmdir'
+            job.mkdir(mode=0o700)
+            register_job(job)
+            (job / 'input.wav').write_bytes(b'synthetic')
+            current = str(uuid.uuid4())
+            original_rmdir = Path.rmdir
+
+            def fail_job_rmdir(path):
+                if path == job:
+                    raise PermissionError('injected final rmdir failure')
+                return original_rmdir(path)
+
+            with patch.object(Path, 'rmdir', fail_job_rmdir):
+                with self.assertRaises(PermissionError):
+                    prepare_storage(root, current)
+            self.assertEqual(list(job.iterdir()), [job / '.adaptive-owned'])
+            prepare_storage(root, current)
+            self.assertFalse(job.exists())
+
     def test_normal_cleanup_interruption_preserves_marker_for_watchdog(self):
         with tempfile.TemporaryDirectory() as scratch:
             storage = prepare_storage(Path(scratch) / 'state', str(uuid.uuid4()))
