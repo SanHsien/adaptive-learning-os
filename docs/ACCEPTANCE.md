@@ -646,4 +646,4 @@ Large-v2 30 秒有界診斷 INT8 與 INT8_FLOAT16 均初始化失敗，Job 峰�
 
 2026-12-04：XDG 狀態目錄選擇及同步專項驗收，commit `6578eba`、CI run `47191884422`、job `144559320019`。97 項測試，82 通過、15 略過、0 失敗，20.292 秒；`test_cli_state_directory_selection` 通過，覆蓋空值及相對路徑回退、絕對路徑及父目錄同步。CodeQL run `47191884475` 同 SHA completed/success（chunk 639023）。此測試使用模擬服務及實際目錄操作，未驗證實際斷電。
 
-2026-12-04：Linux 已登記暫存工作目錄的正常退出、watchdog 與跨開機復原共用教材先清除、同步、最後移除所有權標記的順序。新增正常清理中斷及獨立 watchdog 測試，Linux CI 待執行。Windows HTTP 回歸 38 項，32 通過、6 略過、0 失敗，14.380 秒（chunk 596713）；Linux 專屬 11 項在 Windows 略過（chunk 3d7e5d）。實際斷電仍待驗收。
+2026-12-04：Linux 已登記暫存工作目錄的正常退出、watchdog 與跨開機復原共用教材先清除、同步、最後移除所有權標記的順序。Linux CI run `47193400962`、job `144564765698`、commit `dbdbac2`：99 項，84 通過、15 略過、0 失敗，19.435 秒；`test_normal_cleanup_interruption_preserves_marker_for_watchdog` 與 `test_registered_watchdog_cleans_material` 均通過。CodeQL run `47193400815` 同 SHA 成功（chunk 21bb4b、67fcf3）。Windows HTTP 回歸 38 項，32 通過、6 略過、0 失敗，14.380 秒（chunk 596713）；Linux 專屬 11 項在 Windows 略過（chunk 3d7e5d）。實際斷電仍待驗收。
