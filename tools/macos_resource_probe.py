@@ -18,6 +18,12 @@ def sandbox_probe():
     print('SANDBOX_INIT', result, error.value, flush=True)
     if result:
         return
+    for name, operation in (('setsid', os.setsid), ('setpgid', lambda: os.setpgid(0, 0))):
+        try:
+            operation()
+            print('SELF_SESSION', name, 'ALLOWED', flush=True)
+        except OSError as exc:
+            print('SELF_SESSION', name, 'DENIED', exc.errno, flush=True)
     thread = threading.Thread(target=lambda: print('THREAD_OK', flush=True))
     thread.start()
     thread.join()
@@ -36,6 +42,7 @@ def sandbox_probe():
 
 
 def memory_probe():
+    print('RLIMIT_AS_INITIAL', resource.getrlimit(resource.RLIMIT_AS), flush=True)
     limit = 256 * 1024 * 1024
     try:
         resource.setrlimit(resource.RLIMIT_AS, (limit, limit))
