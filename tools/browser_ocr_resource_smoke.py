@@ -53,7 +53,7 @@ def process_memory(processes):
             "reported_processes": len(processes), "by_process": details}
 
 
-def run(cycles, engine="chromium", summary_only=False, preprocess_only=False):
+def run(cycles, engine="chromium", summary_only=False, preprocess_only=False, init_only=False):
     with local_server() as origin, sync_playwright() as playwright:
         executable = os.environ.get('PLAYWRIGHT_CHROMIUM_EXECUTABLE')
         options = {'executable_path': executable} if executable else {'channel': 'chrome'}
@@ -135,6 +135,22 @@ def run(cycles, engine="chromium", summary_only=False, preprocess_only=False):
                         Tesseract.createWorker = previous;
                     }
                 };
+                window.initializeOCR = async () => {
+                    const previous = Tesseract.createWorker;
+                    Tesseract.createWorker = async (...args) => {
+                        const worker = await original(...args);
+                        worker.recognize = () => { throw new Error('init-only'); };
+                        return worker;
+                    };
+                    try {
+                        await recognizeImage(window.fixture);
+                        throw new Error('initialization did not reach recognition');
+                    } catch (error) {
+                        if (error.message !== 'init-only') throw error;
+                    } finally {
+                        Tesseract.createWorker = previous;
+                    }
+                };
             }""")
             baseline = worker_count()
             print(json.dumps({"phase": "baseline", "browser_memory": memory_sample()}), flush=True)
@@ -149,12 +165,15 @@ def run(cycles, engine="chromium", summary_only=False, preprocess_only=False):
                         assert worker_count() == baseline, 'Unexpected worker target'
                         assert created_workers == prior_workers, 'Unexpected worker creation'
                         continue
-                    expected = page.evaluate('window.ocrStarted') + 1
-                    page.evaluate('cancel => window.startOCR(cancel)', cancel)
-                    page.wait_for_function('count => window.ocrStarted >= count', arg=expected, timeout=45000)
-                    page.wait_for_function('window.outcome !== null', timeout=45000)
-                    outcome = page.evaluate('window.outcome')
-                    assert outcome == ({'error': 'AbortError'} if cancel else {'ok': True}), outcome
+                    if init_only:
+                        page.evaluate('window.initializeOCR()')
+                    else:
+                        expected = page.evaluate('window.ocrStarted') + 1
+                        page.evaluate('cancel => window.startOCR(cancel)', cancel)
+                        page.wait_for_function('count => window.ocrStarted >= count', arg=expected, timeout=45000)
+                        page.wait_for_function('window.outcome !== null', timeout=45000)
+                        outcome = page.evaluate('window.outcome')
+                        assert outcome == ({'error': 'AbortError'} if cancel else {'ok': True}), outcome
                     deadline = time.monotonic() + 10
                     while (worker_count() > baseline or not (created_workers - prior_workers)
                            or not (created_workers - prior_workers) <= destroyed_targets) and time.monotonic() < deadline:
@@ -175,7 +194,7 @@ def run(cycles, engine="chromium", summary_only=False, preprocess_only=False):
                                   'page_js_heap_mib': samples[-1], 'browser_memory': memory_samples[-1]}), flush=True)
             assert not external, external[:5]
             print(json.dumps({'result': 'PASS', 'cycles': cycles, 'browser': browser.version, 'engine': engine,
-                              'mode': 'preprocess-only' if preprocess_only else 'full-ocr',
+                              'mode': 'preprocess-only' if preprocess_only else 'init-only' if init_only else 'full-ocr',
                               'elapsed_seconds': round(time.monotonic() - started, 2),
                               'page_js_heap_mib': [samples[0], samples[-1]] if summary_only else samples,
                               'created_workers': len(created_workers),
@@ -193,6 +212,8 @@ if __name__ == '__main__':
     parser.add_argument('--cycles', type=int, default=20, choices=range(1, 1001), metavar='1-1000')
     parser.add_argument('--engine', choices=('chromium', 'firefox', 'webkit'), default='chromium')
     parser.add_argument('--summary-only', action='store_true', help='Print bounded progress and first/last samples')
-    parser.add_argument('--preprocess-only', action='store_true', help='Measure actual image preprocessing without starting OCR workers')
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument('--preprocess-only', action='store_true', help='Measure actual image preprocessing without starting OCR workers')
+    modes.add_argument('--init-only', action='store_true', help='Measure preprocessing and real worker initialization/termination without recognition')
     args = parser.parse_args()
-    run(args.cycles, args.engine, args.summary_only, args.preprocess_only)
+    run(args.cycles, args.engine, args.summary_only, args.preprocess_only, args.init_only)
