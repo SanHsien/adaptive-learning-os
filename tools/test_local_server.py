@@ -294,6 +294,34 @@ class ServerTests(unittest.TestCase):
                     host.kill()
                 host.wait(timeout=5)
 
+    @unittest.skipUnless(sys.platform == 'darwin', 'macOS worker session cleanup')
+    def test_posix_direct_worker_session_cleanup(self):
+        import fcntl
+        import tempfile
+        from posix_worker import PosixWorker
+
+        with tempfile.TemporaryDirectory() as directory:
+            lock_path = Path(directory) / 'worker.lock'
+            ready = Path(directory) / 'ready'
+            code = (
+                'import fcntl,os,pathlib,sys,time; os.setsid(); '
+                'lock=open(sys.argv[1], "w"); fcntl.flock(lock, fcntl.LOCK_EX); '
+                'pathlib.Path(sys.argv[2]).touch(); time.sleep(60)'
+            )
+            worker = PosixWorker([sys.executable, '-c', code, str(lock_path), str(ready)])
+            try:
+                deadline = time.monotonic() + 5
+                while not ready.exists() and time.monotonic() < deadline:
+                    time.sleep(.02)
+                self.assertTrue(ready.exists())
+                with lock_path.open() as lock:
+                    with self.assertRaises(BlockingIOError):
+                        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    worker.close()
+                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            finally:
+                worker.close()
+
     @unittest.skipUnless(sys.platform == 'darwin', 'macOS process-group diagnostic')
     def test_posix_setsid_escape_diagnostic(self):
         import fcntl

@@ -10,27 +10,36 @@ import threading
 def supervise(command):
     # This process is the session/group leader; the worker never owns the
     # control pipe. EOF therefore also covers abrupt server termination.
-    def watch_owner():
-        sys.stdin.buffer.read()
-        os.killpg(os.getpgrp(), signal.SIGKILL)
-
-    threading.Thread(target=watch_owner, daemon=True).start()
     try:
         worker = subprocess.Popen(command, stdin=subprocess.DEVNULL,
                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        print(worker.wait(), flush=True)
     except OSError:
-        print(1, flush=True)
+        worker = None
+
+    def watch_owner():
+        sys.stdin.buffer.read()
+        if worker is not None:
+            # A worker can create its own session. Reap it directly before
+            # terminating the anchored group, including on owner death.
+            worker.kill()
+            worker.wait()
+        os.killpg(os.getpgrp(), signal.SIGKILL)
+
+    threading.Thread(target=watch_owner, daemon=True).start()
+    print(worker.wait() if worker is not None else 1, flush=True)
     # Preserve group identity after the worker exits, until owner cleanup.
     threading.Event().wait()
 
 
 class PosixWorker:
-    def __init__(self, command):
+    def __init__(self, command, *, contained=False):
+        env = os.environ.copy()
+        if contained:
+            env['ADAPTIVE_MACOS_CONTAINED'] = '1'
         self._supervisor = subprocess.Popen(
             [sys._base_executable, '-I', os.path.abspath(__file__), *command],
             stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-            stderr=subprocess.DEVNULL, start_new_session=True, close_fds=True,
+            stderr=subprocess.DEVNULL, start_new_session=True, close_fds=True, env=env,
         )
         self.pid = self._supervisor.pid
         self.returncode = None

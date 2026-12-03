@@ -109,7 +109,7 @@ def launch_worker(command):
 
     if os.name == 'posix':
         from posix_worker import PosixWorker
-        process = PosixWorker(command)
+        process = PosixWorker(command, contained=sys.platform == 'darwin')
         process._transcription_supervisor = process
         return process
 

@@ -438,6 +438,16 @@ def main():
     args = parser.parse_args()
     source = Path(args.input)
     try:
+        if sys.platform == 'darwin' and os.environ.get('ADAPTIVE_MACOS_CONTAINED') == '1':
+            import ctypes
+            import resource
+            lib = ctypes.CDLL('/usr/lib/libsandbox.dylib')
+            lib.sandbox_init.argtypes = [ctypes.c_char_p, ctypes.c_uint64, ctypes.POINTER(ctypes.c_char_p)]
+            lib.sandbox_init.restype = ctypes.c_int
+            error = ctypes.c_char_p()
+            if lib.sandbox_init(b'(version 1) (allow default) (deny process-fork)', 0, ctypes.byref(error)):
+                raise TranscriptionLimitError('macOS worker sandbox initialization failed')
+            resource.setrlimit(resource.RLIMIT_CPU, (14400, 14400))
         result = transcribe(source, args.output or source.with_suffix('.srt'), args.model, args.language, args.device, batched=args.batched)
     except TranscriptionLimitError as exc:
         parser.exit(LIMIT_EXIT_CODE, str(exc) + '\n')
