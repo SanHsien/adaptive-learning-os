@@ -601,3 +601,5 @@ Large-v2 30 秒有界診斷 INT8 與 INT8_FLOAT16 均初始化失敗，Job 峰�
 2026-12-04：macOS ARM64 run 47150035320、job 144408649484、commit d3c655f，local server unittest 36 項（29 通過、7 略過、0 失敗，78.336 秒）。test_macos_transcription_entry_denies_child_processes 通過，涵蓋正式 launcher 與轉錄入口的 fork、posix_spawn 限制及執行緒相容性（合成替代推論）。未驗證真實 Whisper 推論；RLIMIT_AS 仍回傳 ValueError，4 GiB 硬限制及其他 P0 缺口尚未完成。
 
 2026-12-04：macOS ARM64 run 47153083478、commit def180d0ff990e914b2260b867b25633cfee6019。真實 Whisper job 144419615828 透過正式 launcher 使用 Small CPU 推論，合成音訊 42.371882 秒、2 個字幕區段、末段 42.28 秒、耗時 18.95 秒；監督程序退出及暫存目錄清理成功。前次 run 47152160223 因時間軸驗證將浮點數傳入 range 而失敗，已修復並驗證 120 秒邊界。server-tests job 144419616314 共 36 項（29 通過、7 略過、0 失敗，113.032 秒），CPU 探測 SIGXCPU（-24），RLIMIT_AS 仍回傳 ValueError。此證據僅涵蓋短合成音訊；macOS 一小時推論與整組 4 GiB 硬限制仍待驗收。P0 未完成。
+
+2026-12-04：macOS ARM64 原生資源診斷 run 47154899335、job 144426136126、commit 0d3c370。Python RLIMIT_AS 回傳 ValueError；直接 libc setrlimit(RLIMIT_AS, 256 MiB) 回傳 -1、errno 22 (EINVAL)，因此未執行超額 mmap。診斷工作流程成功僅代表探測完成，未證明 4 GiB 硬限制。需另行驗證可強制執行的隔離機制；一小時 Whisper run 47153941132 尚未結束。
