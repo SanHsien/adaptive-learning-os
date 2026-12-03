@@ -1,0 +1,120 @@
+"""Windows private directory creation using native security descriptors."""
+
+import ctypes as c
+import os
+import stat
+from ctypes import wintypes as w
+
+
+kernel = c.WinDLL('kernel32', use_last_error=True)
+security = c.WinDLL('advapi32', use_last_error=True)
+kernel.GetCurrentProcess.restype = w.HANDLE
+kernel.CloseHandle.argtypes = [w.HANDLE]
+kernel.LocalFree.argtypes = [c.c_void_p]
+kernel.LocalFree.restype = c.c_void_p
+security.OpenProcessToken.argtypes = [w.HANDLE, w.DWORD, c.POINTER(w.HANDLE)]
+security.GetTokenInformation.argtypes = [w.HANDLE, c.c_int, c.c_void_p, w.DWORD, c.POINTER(w.DWORD)]
+security.ConvertSidToStringSidW.argtypes = [c.c_void_p, c.POINTER(w.LPWSTR)]
+security.ConvertStringSecurityDescriptorToSecurityDescriptorW.argtypes = [w.LPCWSTR, w.DWORD, c.POINTER(c.c_void_p), c.c_void_p]
+security.GetNamedSecurityInfoW.argtypes = [w.LPWSTR, c.c_int, w.DWORD, c.POINTER(c.c_void_p), c.c_void_p, c.POINTER(c.c_void_p), c.c_void_p, c.POINTER(c.c_void_p)]
+security.GetNamedSecurityInfoW.restype = w.DWORD
+security.GetSecurityDescriptorControl.argtypes = [c.c_void_p, c.POINTER(w.WORD), c.POINTER(w.DWORD)]
+security.GetAce.argtypes = [c.c_void_p, w.DWORD, c.POINTER(c.c_void_p)]
+
+
+class SecurityAttributes(c.Structure):
+    _fields_ = [('length', w.DWORD), ('descriptor', c.c_void_p), ('inherit', w.BOOL)]
+
+
+class AclHeader(c.Structure):
+    _fields_ = [('revision', c.c_ubyte), ('reserved', c.c_ubyte), ('size', w.WORD), ('count', w.WORD), ('reserved2', w.WORD)]
+
+
+class AceHeader(c.Structure):
+    _fields_ = [('type', c.c_ubyte), ('flags', c.c_ubyte), ('size', w.WORD), ('mask', w.DWORD)]
+
+
+kernel.CreateDirectoryW.argtypes = [w.LPCWSTR, c.POINTER(SecurityAttributes)]
+
+
+def checked(result):
+    if not result:
+        raise c.WinError(c.get_last_error())
+
+
+def sid_string(sid):
+    value = w.LPWSTR()
+    checked(security.ConvertSidToStringSidW(sid, c.byref(value)))
+    try:
+        return value.value
+    finally:
+        kernel.LocalFree(c.cast(value, c.c_void_p))
+
+
+def current_user_sid():
+    token = w.HANDLE()
+    checked(security.OpenProcessToken(kernel.GetCurrentProcess(), 8, c.byref(token)))
+    try:
+        size = w.DWORD()
+        security.GetTokenInformation(token, 1, None, 0, c.byref(size))
+        if not size.value:
+            raise c.WinError(c.get_last_error())
+        buffer = c.create_string_buffer(size.value)
+        checked(security.GetTokenInformation(token, 1, buffer, size, c.byref(size)))
+        return sid_string(c.cast(buffer, c.POINTER(c.c_void_p))[0])
+    finally:
+        kernel.CloseHandle(token)
+
+
+def is_private_directory(path):
+    info = path.lstat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT:
+        return False
+    user = current_user_sid()
+    owner, acl, descriptor = c.c_void_p(), c.c_void_p(), c.c_void_p()
+    status = security.GetNamedSecurityInfoW(str(path), 1, 5, c.byref(owner), None, c.byref(acl), None, c.byref(descriptor))
+    if status:
+        raise c.WinError(status)
+    try:
+        if not owner.value or not acl.value or sid_string(owner) != user:
+            return False
+        control, revision = w.WORD(), w.DWORD()
+        checked(security.GetSecurityDescriptorControl(descriptor, c.byref(control), c.byref(revision)))
+        if control.value & 0x1004 != 0x1004:
+            return False
+        allowed = {user, 'S-1-5-18', 'S-1-5-32-544'}
+        seen = set()
+        for index in range(AclHeader.from_address(acl.value).count):
+            ace = c.c_void_p()
+            checked(security.GetAce(acl, index, c.byref(ace)))
+            header = AceHeader.from_address(ace.value)
+            if header.type != 0 or header.flags != 3 or header.mask != 0x1f01ff:
+                return False
+            sid = sid_string(ace.value + c.sizeof(AceHeader))
+            if sid not in allowed or sid in seen:
+                return False
+            seen.add(sid)
+        after = path.lstat()
+        return (seen == allowed and os.path.samestat(info, after)
+                and stat.S_ISDIR(after.st_mode)
+                and not after.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT)
+    finally:
+        kernel.LocalFree(descriptor)
+
+
+def private_directory(path, *, exist_ok=True):
+    user = current_user_sid()
+    descriptor = c.c_void_p()
+    principals = dict.fromkeys(('S-1-5-18', 'S-1-5-32-544', user))
+    sddl = f'O:{user}D:P' + ''.join(f'(A;OICI;FA;;;{sid})' for sid in principals)
+    checked(security.ConvertStringSecurityDescriptorToSecurityDescriptorW(sddl, 1, c.byref(descriptor), None))
+    try:
+        attrs = SecurityAttributes(c.sizeof(SecurityAttributes), descriptor, False)
+        if not kernel.CreateDirectoryW(str(path), c.byref(attrs)):
+            error = c.get_last_error()
+            if error != 183 or not exist_ok:
+                raise c.WinError(error)
+    finally:
+        kernel.LocalFree(descriptor)
+    if not is_private_directory(path):
+        raise OSError(f'Unsafe transcription storage: {path}')
