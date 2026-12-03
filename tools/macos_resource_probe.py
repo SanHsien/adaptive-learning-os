@@ -109,6 +109,36 @@ def data_limit_probe():
         print('RLIMIT_DATA_OVERSIZE_MMAP_DENIED', repr(exc), flush=True)
 
 
+def footprint_probe():
+    # Diagnostic only: the Mach task API is not a portable resource limit.
+    # Probe this subprocess only, without privileges or external targets.
+    lib = ctypes.CDLL('/usr/lib/libSystem.B.dylib')
+    try:
+        set_limit = lib.task_set_phys_footprint_limit
+        task = ctypes.c_uint.in_dll(lib, 'mach_task_self_').value
+    except (AttributeError, ValueError) as exc:
+        print('FOOTPRINT_API_UNAVAILABLE', repr(exc), flush=True)
+        return
+    set_limit.argtypes = [ctypes.c_uint, ctypes.c_int, ctypes.POINTER(ctypes.c_int)]
+    set_limit.restype = ctypes.c_int
+    previous = ctypes.c_int(-1)
+    limit_mib = 128
+    result = set_limit(task, limit_mib, ctypes.byref(previous))
+    print('FOOTPRINT_SET', result, 'PREVIOUS_MIB', previous.value, flush=True)
+    if result != 0:
+        return
+    # Touch each page in a bounded anonymous mapping; an accepted setter
+    # alone does not establish that the kernel enforces the requested limit.
+    size = 192 * 1024 * 1024
+    try:
+        with mmap.mmap(-1, size) as allocation:
+            for offset in range(0, size, mmap.PAGESIZE):
+                allocation[offset] = 1
+            print('FOOTPRINT_OVERSIZE_SURVIVED', size, flush=True)
+    except (OSError, MemoryError, ValueError) as exc:
+        print('FOOTPRINT_ALLOCATION_ERROR', repr(exc), flush=True)
+
+
 def cpu_probe():
     resource.setrlimit(resource.RLIMIT_CPU, (1, 2))
     print('RLIMIT_CPU', resource.getrlimit(resource.RLIMIT_CPU), flush=True)
@@ -119,7 +149,7 @@ def cpu_probe():
 if __name__ == '__main__':
     if sys.platform != 'darwin':
         raise SystemExit('macOS only')
-    probes = {'sandbox': sandbox_probe, 'memory': memory_probe, 'native-memory': native_memory_probe, 'data-limit': data_limit_probe, 'cpu': cpu_probe}
+    probes = {'sandbox': sandbox_probe, 'memory': memory_probe, 'native-memory': native_memory_probe, 'data-limit': data_limit_probe, 'footprint': footprint_probe, 'cpu': cpu_probe}
     if len(sys.argv) == 2:
         probes[sys.argv[1]]()
     else:
