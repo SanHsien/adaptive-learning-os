@@ -20,3 +20,22 @@ jobs:
         run: python3 tools/macos_resource_probe.py
       - name: Run local server acceptance tests
         run: python3 -m unittest discover -s tools -p test_local_server.py -v
+  real-whisper:
+    runs-on: macos-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.13'
+      - name: Prepare synthetic speech and model
+        run: |
+          brew install espeak-ng
+          python -m pip install --only-binary=:all: faster-whisper==1.2.1 av==16.1.0
+          python -c 'from faster_whisper.utils import download_model; print(download_model("small"))'
+      - name: Real Whisper through production launcher
+        env:
+          HF_HUB_OFFLINE: '1'
+        run: python tools/macos_real_whisper_smoke.py
