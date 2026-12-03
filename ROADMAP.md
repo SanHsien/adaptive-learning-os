@@ -8,7 +8,7 @@
 
 | 工作 | 已有驗收證據 | 剩餘驗收與限制 |
 | --- | --- | --- |
-| 多格式匯入 | 常見文字、文件、圖片 OCR 與字幕格式；合成資料隔離及 Chromium/Firefox/WebKit 完整 E2E | 代表性原始教材 OCR、自然人聲品質及其他瀏覽器格式組合 |
+| 多格式匯入 | 多格式匯入、三引擎 E2E；Chromium/Firefox 五格式短影音播放及三引擎切換清理 | 代表性 OCR/自然人聲、WebKit 播放及其他格式組合 |
 | 長影音轉錄 | Linux x64/ARM64、Windows GPU、macOS ARM64 一小時真模型及清理 | 代表性品質、其他硬體；Large-v2 初始化超出 4 GiB 限額 |
 | OCR 穩定性 | 三瀏覽器大量掃描 PDF、Chromium 1000 輪、Firefox/WebKit 各 300 輪含記憶體取樣及 Windows/Linux 退出清理 | 長期記憶體、OS 壓力、Chrome renderer 增長與 Firefox 波動 |
 | 影音完整性及資源治理 | 五種格式截斷（含串流 WebM）、Windows Job、Linux cgroup v2、Linux/macOS HTTP 異常退出、三平台 CLI 模擬跨開機復原、退出清理及 Windows ACL/深層 junction 回歸 | macOS 整組硬限額、OS 終止拒絕、實際斷電、遺留暫存及缺可信總長度的截斷 |
