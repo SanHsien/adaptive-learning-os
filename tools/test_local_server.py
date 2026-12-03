@@ -71,7 +71,7 @@ class ServerTests(unittest.TestCase):
                 self.assertEqual((target / 'sentinel.txt').read_text(encoding='utf-8'), 'preserve')
                 self.assertEqual((root / 'original' / 'original.txt').read_text(encoding='utf-8'), 'synthetic')
 
-    @unittest.skipUnless(os.name == 'nt' or (os.name == 'posix' and not sys.platform.startswith('linux')),
+    @unittest.skipUnless(os.name in ('nt', 'posix'),
                          'independent temporary directory cleanup watchdog')
     def test_http_abrupt_host_exit_cleans_partial_upload(self):
         import tempfile
@@ -199,8 +199,9 @@ class ServerTests(unittest.TestCase):
                 for handle in handles:
                     _winapi.CloseHandle(handle)
 
-    @unittest.skipUnless(os.name == 'posix' and not sys.platform.startswith('linux'),
-                         'non-Linux POSIX HTTP worker ownership')
+    @unittest.skipUnless(os.name == 'posix' and (not sys.platform.startswith('linux')
+                         or bool(os.environ.get('ADAPTIVE_TRANSCRIBE_CGROUP'))),
+                         'POSIX HTTP worker ownership with delegated cgroup on Linux')
     def test_posix_http_abrupt_host_exit_cleans_active_worker(self):
         import fcntl
         import tempfile

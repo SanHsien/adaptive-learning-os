@@ -32,7 +32,7 @@ def transcription_directory():
     watcher = None
     try:
         with tempfile.TemporaryDirectory(prefix='adaptive-transcribe-') as folder:
-            if os.name == 'nt' or (os.name == 'posix' and not sys.platform.startswith('linux')):
+            if os.name in ('nt', 'posix'):
                 watcher = SYSTEM_POPEN(
                     [sys._base_executable, '-I', str(ROOT / 'tools' / 'temp_cleanup.py'), folder],
                     stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
