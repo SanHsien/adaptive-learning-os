@@ -20,6 +20,27 @@ WAV = b'RIFF\x24\x00\x00\x00WAVEfmt '
 
 
 class ServerTests(unittest.TestCase):
+    def test_temp_cleanup_rejects_replacement_directory(self):
+        import tempfile
+        watchdog = Path(__file__).resolve().with_name('temp_cleanup.py')
+        with tempfile.TemporaryDirectory(prefix='adaptive-test-') as scratch:
+            root = Path(scratch)
+            target = root / 'owned'
+            target.mkdir()
+            (target / 'original.txt').write_text('synthetic', encoding='utf-8')
+            with subprocess.Popen([sys._base_executable, '-I', str(watchdog), str(target)],
+                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE) as worker:
+                try:
+                    self.assertEqual(worker.stdout.read(1), b'1')
+                    target.rename(root / 'original')
+                    target.mkdir()
+                    (target / 'sentinel.txt').write_text('preserve', encoding='utf-8')
+                finally:
+                    worker.stdin.close()
+                self.assertEqual(worker.wait(timeout=10), 1)
+                self.assertEqual((target / 'sentinel.txt').read_text(encoding='utf-8'), 'preserve')
+                self.assertEqual((root / 'original' / 'original.txt').read_text(encoding='utf-8'), 'synthetic')
+
     @unittest.skipUnless(os.name == 'nt' or (os.name == 'posix' and not sys.platform.startswith('linux')),
                          'independent temporary directory cleanup watchdog')
     def test_http_abrupt_host_exit_cleans_partial_upload(self):
