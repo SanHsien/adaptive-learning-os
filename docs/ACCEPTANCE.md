@@ -1,5 +1,7 @@
 # 驗收清冊
 
+2026-12-04：Linux Chromium／Firefox／WebKit OCR 執行中退出驗收，GitHub Actions run `47246053180` attempt 2、commit `c9ce51995162f50c86bdc0993616baeb6efaab91`。三瀏覽器 job 全數成功。Firefox job `144758227753` 實際執行正常關閉及 OS 終止兩種情境，均在 OCR 活躍時觸發，取樣程序全部退出，child exit 0；正常關閉耗時 0.319 秒，OS 終止後退出耗時 0.071 秒。Chromium 與 WebKit job 同次 workflow 亦成功。此為 Ubuntu runner、合成 OCR 及本次瀏覽器版本的程序退出證據，未涵蓋真實教材品質、長期記憶體回收或其他 OS。P0 仍未完成。
+
 2026-12-04：WebM 未知長度 Segment 及串流 Cluster 的子區塊邊界檢查。PyAV live=1 合成 Opus 實測 Segment 未宣告總長度，正常解碼 32000 樣本，刪除末位元組後拒絕（chunk d4bb86）；永久回歸確認模型未建立、未產生 SRT，轉錄測試 28/28（chunk 54a54e）。完整元素邊界截斷且無可信總長度仍可能無法辨識。
 
 2026-12-02：Windows 實機使用 Playwright Firefox 159.0 與 WebKit 27.2，透過正式 recognizeImage() 辨識 2200×2200 合成圖片，在 Tesseract recognize() 已開始且 Promise 尚未完成時呼叫 browser.close()。以啟動 Playwright 後的程序快照為基準，保留新出現後代程序的 Windows handle，Firefox 與 WebKit 各 7 個仍存活的取樣程序均退出，關閉及確認退出分別耗時 1.201 與 0.316 秒，測試 exit 0（chunks 73b61b、0ccba9）。此為單次正常關閉、取樣後代及合成資料證據，尚未涵蓋強制終止、其他 OS 或長期穩定性。P0 仍未完成。
