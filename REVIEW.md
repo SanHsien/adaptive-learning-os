@@ -85,4 +85,4 @@ MP3 truncation fix commit: e2cdbb2afea9558fc65c5d27861aa64811c13872; date 2026-1
 
 2026-12-04：工作區非同步載入期間可能顯示舊教材或版本；延後顯示並使 E2E 等待教材與版本一致。修復 commit：6cf4cc290f26d7e0ec75bc3144eb196942429d77。三瀏覽器合成 E2E 詳見驗收紀錄。
 
-2026-12-04：修復 `refreshSubjects()` 非同步回應競態，避免舊學習者科目清單覆寫新選取者；穩定瀏覽器 smoke 的教材保存完成判斷，並修復 Windows PID marker 建立與寫入之間的測試競態。修復 commit 待本次提交後補入。
+2026-12-04：修復 `refreshSubjects()` 非同步回應競態，避免舊學習者科目清單覆寫新選取者；穩定瀏覽器 smoke 的教材保存完成判斷，並修復 Windows PID marker 建立與寫入之間的測試競態。修復 commit：b49df2bc5302b3f3660c589ff77e637082e60e83。
