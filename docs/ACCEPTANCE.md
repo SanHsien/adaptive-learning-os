@@ -1,5 +1,7 @@
 # 驗收清冊
 
+2026-12-04：Whisper 字幕時間窗回歸，commit `4bf5d726277145b8be485f6ce8f09d0cfcd3c369`。修正跨越 120 秒推論邊界的字幕 cue 僅計入起始視窗，改為計入所有實際重疊視窗，並新增跨界覆蓋及缺漏視窗兩項回歸測試。Focused unittest 2/2、Python unittest discovery 123 項（100 通過、23 平台略過、0 失敗）、`py_compile` 與 `git diff --check` 通過。GitHub Actions CI run `47342086505` 及 CodeQL run `47342086514` 均成功。此修正驗證 smoke transcript 的時間窗覆蓋判定，不增加真實 Whisper 品質、macOS 4 GiB 硬限制或其他 P0 項目的驗收範圍。
+
 2026-12-04：Windows 11 本機回歸驗收，commit `c266d3677b28b337e38ee2026d46b2b703fd6b6f`。環境為 Windows 11 Pro build 26300、Python 3.14.10、Node.js 26.12.1。`npm ci` 安裝 42 套件，npm audit 0 vulnerabilities；安裝時 Tesseract.js 的 postinstall 因 npm install-scripts allowlist 未核准而略過，未變更允許清單。`npm test` 36/36 通過；Python unittest discovery 121 項，98 通過、23 項依平台條件略過；`compileall` 成功；21 個 tracked JavaScript 檔案 `node --check` 全數通過；`git diff --check` 通過。GitHub Actions 同一 commit 的 CI run `47325090847` 成功，包含 Ubuntu delegated cgroup v2 與轉錄測試；CodeQL run `47325090982` 的 Python 及 JavaScript/TypeScript security scan 均成功。此輪本機 Windows 測試不能替代 macOS／Linux 原生實機測試，23 項略過項目仍須依各平台證據驗收。P0 仍未完成。
 
 2026-12-04：macOS ARM64 一小時真實 Whisper 重測，GitHub Actions run `47251636677`、job `144768584467`、commit `b38189317ac2d9b8471f3be70831bc442cd6a406`。正式 launcher 執行至 1800 秒逾時，`PosixWorker.wait()` 拋出 `subprocess.TimeoutExpired`，未產生完整字幕或品質結果。工作程序清理位於 `finally`，但本次沒有輸出監督程序退出及暫存目錄移除證據，故清理狀態未驗證。同一 runner 類型前次 run `47237767355` 成功，3600 秒音訊、311 段字幕、末段 3599.74 秒、耗時 1459.86 秒，監督程序及暫存目錄均確認清理。此次將 macOS 專項等待上限調為 2700 秒，workflow job 上限調為 55 分鐘，以涵蓋已觀察到的執行時間差異；須由下一次 ARM64 實測確認。P0 仍未完成。
