@@ -9,6 +9,7 @@ let subjectId = '';
 let snapshot = [];
 let pendingMaterialSource = null;
 let importGeneration = 0;
+let subjectRefreshGeneration = 0;
 let imagePreviewUrl = null;
 let mediaPreviewUrl = null;
 let pendingImageFile = null;
@@ -78,11 +79,14 @@ async function refreshLearners(selectId = learnerId) {
 }
 
 async function refreshSubjects(selectId = subjectId) {
-  const available = Boolean(learnerId);
+  const generation = ++subjectRefreshGeneration;
+  const requestedLearner = learnerId;
+  const available = Boolean(requestedLearner);
   $('subject').disabled = !available;
   $('subjectName').disabled = !available;
   $('addSubject').querySelector('button').disabled = !available;
-  const subjects = available ? await listSubjects(learnerId) : [];
+  const subjects = available ? await listSubjects(requestedLearner) : [];
+  if (generation !== subjectRefreshGeneration || requestedLearner !== learnerId) return;
   setOptions($('subject'), subjects, available ? '請選擇科目' : '請先選擇學習者');
   $('subject').value = subjects.some(s => s.id === selectId) ? selectId : '';
   subjectId = $('subject').value;

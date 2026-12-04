@@ -660,9 +660,9 @@ transcribe_local.main()
                                       creationflags=subprocess.CREATE_NEW_PROCESS_GROUP)
             try:
                 deadline = time.monotonic() + 10
-                while not marker.exists() and time.monotonic() < deadline:
+                while (not marker.exists() or not marker.read_text().strip()) and time.monotonic() < deadline:
                     time.sleep(.05)
-                self.assertTrue(marker.exists(), 'descendant did not start')
+                self.assertTrue(marker.exists() and marker.read_text().strip(), 'descendant did not start')
                 descendant_pid = int(marker.read_text())
                 stop_process_tree(parent)
                 parent.wait(timeout=10)
@@ -691,9 +691,9 @@ transcribe_local.main()
                                       creationflags=subprocess.CREATE_NEW_PROCESS_GROUP)
             try:
                 deadline = time.monotonic() + 10
-                while not marker.exists() and time.monotonic() < deadline:
+                while (not marker.exists() or not marker.read_text().strip()) and time.monotonic() < deadline:
                     time.sleep(.05)
-                self.assertTrue(marker.exists(), 'child did not start')
+                self.assertTrue(marker.exists() and marker.read_text().strip(), 'child did not start')
                 descendant_pid = int(marker.read_text())
                 self.assertIn(descendant_pid, descendant_pids(parent.pid))
                 usage = {}

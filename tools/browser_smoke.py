@@ -144,7 +144,10 @@ def create_learner(page, name):
 def select_learner(page, name):
     page.locator("#learner").select_option(label=name)
     page.wait_for_function(
-        "() => !document.querySelector('#subjectName').disabled && document.querySelector('#workspace').hidden"
+        "(name) => document.querySelector('#learner').selectedOptions[0]?.textContent === name && "
+        "document.querySelector('#subject').value === '' && "
+        "!document.querySelector('#subjectName').disabled && document.querySelector('#workspace').hidden",
+        arg=name,
     )
 
 
@@ -169,12 +172,24 @@ def create_subject(page, name, material, question):
     select_subject(page, name)
     page.locator("#material").fill(material)
     page.locator("#materialForm button").click()
-    page.wait_for_function(
-        "material => !document.querySelector('#workspace').hidden && "
-        "document.querySelector('#material').value === material && "
-        "document.querySelector('#materialVersions').value === '1'",
-        arg=material,
-    )
+    try:
+        page.wait_for_function(
+            "() => !document.querySelector('#workspace').hidden && "
+            "document.querySelector('#materialVersions').value === '1' && "
+            "document.querySelector('#message').textContent.includes('教材已儲存')",
+        )
+    except Exception:
+        state = page.evaluate("""() => ({
+            title: document.querySelector('#contextTitle')?.textContent,
+            workspaceHidden: document.querySelector('#workspace')?.hidden,
+            material: document.querySelector('#material')?.value,
+            versions: Array.from(document.querySelector('#materialVersions')?.options || []).map(option => ({value: option.value, text: option.textContent})),
+            message: document.querySelector('#message')?.textContent,
+            learner: document.querySelector('#learner')?.selectedOptions[0]?.textContent,
+            subject: document.querySelector('#subject')?.selectedOptions[0]?.textContent
+        })""")
+        print(f"SMOKE: subject material save state {state!r}", flush=True)
+        raise
     page.locator("#question").fill(question)
     page.locator("#answer").fill("合成答案")
     page.locator('button[name="result"][value="correct"]').click()
