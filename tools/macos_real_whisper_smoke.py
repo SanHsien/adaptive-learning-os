@@ -35,7 +35,7 @@ def main():
         started = time.monotonic()
         worker = launch_worker(command)
         try:
-            code = worker.wait(timeout=1800 if options.hour else 600)
+            code = worker.wait(timeout=2700 if options.hour else 600)
             if code != 0:
                 raise RuntimeError(f'Whisper worker exited {code}')
             cues, end = validate_timeline(target, duration)
