@@ -9,7 +9,7 @@
 | 範圍 | 已有證據 | 尚待驗收 |
 | --- | --- | --- |
 | 教材匯入與播放 | TXT、MD、CSV、PDF、DOCX、圖片；Chromium／Firefox 多格式 E2E | WebKit 播放、代表性教材 OCR 與格式組合 |
-| OCR 與轉錄 | 三瀏覽器大量 OCR、退出清理；Linux／Windows／macOS 一小時轉錄紀錄 | 長期記憶體與 OS 壓力、自然人聲品質、其他硬體 |
+| OCR 與轉錄 | Windows 三瀏覽器各完成 1,000 輪 OCR 成功／取消，Worker 與程序退出檢查通過；三平台各有一小時轉錄紀錄 | 記憶體與 OS 壓力回收、自然人聲品質及其他硬體 |
 | 影音與程序治理 | 容器截斷檢查、Windows Job、Linux cgroup v2、部分 POSIX 異常退出清理 | macOS 整組硬限額、實際終止失敗、暫存殘留及斷電復原 |
 | 資料與交付 | 教材版本／雜湊／備份、IndexedDB 升級、CI／CodeQL | 其餘格式回歸及持續相依安全檢查 |
 
