@@ -214,8 +214,14 @@ def validate_timeline(target, duration):
             f'start={start:.3f}, end={end:.3f}, duration={duration}'
         )
         previous = end
-        windows.add(int(start // 120))
-    assert windows == set(range(math.ceil(duration / 120))), 'Missing speech window'
+        # A cue may legitimately straddle an inference-window boundary.
+        # Count every 120-second window it overlaps, not only the window in
+        # which its start timestamp falls.
+        first_window = int(start // 120)
+        last_window = int(math.nextafter(end, -math.inf) // 120)
+        windows.update(range(first_window, last_window + 1))
+    missing = sorted(set(range(math.ceil(duration / 120))) - windows)
+    assert not missing, f'Missing speech in 120-second windows: {missing}'
     assert previous >= duration - 15, 'Transcript ends too early'
     return len(timestamps), previous
 

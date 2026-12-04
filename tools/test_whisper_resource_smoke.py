@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 from real_whisper_resource_smoke import (
     gpu_memory_sample, try_gpu_memory_sample, retain_process_handles,
-    wait_for_process_exits, close_process_handles,
+    wait_for_process_exits, close_process_handles, validate_timeline,
 )
 
 
@@ -82,6 +82,35 @@ class ProcessExitTests(unittest.TestCase):
                 process.kill()
                 process.wait(timeout=5)
             close_process_handles(handles)
+
+
+class TimelineValidationTests(unittest.TestCase):
+    def test_cue_crossing_inference_boundary_covers_both_windows(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+
+        with TemporaryDirectory() as directory:
+            target = Path(directory) / 'transcript.srt'
+            target.write_text(
+                '1\n00:01:59,900 --> 00:02:00,100\nfirst\n\n'
+                '2\n00:03:59,000 --> 00:04:00,000\nlast\n',
+                encoding='utf-8',
+            )
+            self.assertEqual(validate_timeline(target, 240), (2, 240.0))
+
+    def test_missing_inference_window_is_reported(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+
+        with TemporaryDirectory() as directory:
+            target = Path(directory) / 'transcript.srt'
+            target.write_text(
+                '1\n00:00:00,000 --> 00:00:10,000\nfirst\n\n'
+                '2\n00:04:00,000 --> 00:06:00,000\nlast\n',
+                encoding='utf-8',
+            )
+            with self.assertRaisesRegex(AssertionError, r'Missing speech.*\[1\]'):
+                validate_timeline(target, 360)
 
 if __name__ == '__main__':
     unittest.main()
