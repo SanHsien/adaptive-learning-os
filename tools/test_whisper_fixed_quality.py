@@ -22,6 +22,15 @@ class FixedQualityTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             quality.score(' ... ', 'abc', IdentityConverter())
 
+    def test_parse_srt(self):
+        first = '1\n00:00:00,000 --> 00:00:00,400\nabc'
+        second = '2\n00:00:00,400 --> 00:00:01,000\ndef'
+        self.assertEqual(quality.parse_srt(first + '\n\n' + second, 1), ('abcdef', 2))
+        for invalid in ('', first + '\n\n' + second.replace('00:00:00,400', '00:00:00,300'),
+                        first + '\n\n' + second.replace('00:00:01,000', '00:00:02,000')):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                quality.parse_srt(invalid, 1)
+
     def test_cli(self):
         with tempfile.TemporaryDirectory() as directory:
             audio = Path(directory) / 'sample.wav'
