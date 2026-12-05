@@ -747,3 +747,12 @@ Large-v2 30 秒有界診斷 INT8 與 INT8_FLOAT16 均初始化失敗，Job 峰�
 2026-12-05：原生 Safari 27.2 複驗，commit `88e10ef31477c4fda5730f14aea060f8bf92a487`，Actions run `47481615596` / job `145553641952`，failure（exit 1）。科目選擇完成，磁碟 WAV 的四種原生 File 讀取仍回傳 NotReadableError；相同 176,478 bytes 建立的記憶體 File 可完整讀取及讀取 32-byte slice。此對照縮小問題範圍至磁碟支援的 File 存取路徑，未證明 WebDriver、Safari sandbox 或其他機制何者為根因。未完成原生上傳、播放及清理驗收。
 
 2026-12-05：Intel macOS 15／Safari 26.6 對照 run `47482385820` / job `145556109996`（`d44e707`）及 POSIX 權限對照 run `47483047102` / job `145558222112`（`69a5ca1616ff2182964ceb8eecda431b3be1ff0a`）均失敗。後者合成目錄 0755、WAV 0644，祖先目錄 traversal 斷言通過；176,478 bytes WAV 的可信 input/change 事件均收到，四種磁碟 File 讀取仍為 NotReadableError，記憶體 File 完整讀取及 32-byte slice 成功。一般 POSIX 權限調整未解決問題；跨 CPU、OS 與 Safari 版本的比較不能單獨定位根因。原生 Safari 驗收仍開放。相同 SHA 的 Windows 回歸（session 76819，exit 0）：Node 36/36、Python 123 項（100 通過、23 跳過）、10 個 JS 語法檢查通過。
+
+2026-12-05：Linux cgroup v2 OCR 實機記憶體壓力驗收擴充至 Firefox、WebKit，commit `910e57f5e2f1467179ea676ce1b3705ff7b4a43b`，Actions run `47483666257` / job `145560203746`（Firefox）及 run `47483668585` / job `145560211883`（WebKit）均 success。兩者 memory.max 均為 1,610,612,736 bytes；同一瀏覽器完成壓力前、壓力中及解除後的成功與取消 OCR，壓力 worker 釋放、同一瀏覽器復原及 cgroup populated=0 均通過。
+
+| 引擎 | memory.high (bytes) | current 壓力前／取樣峰值／解除後 (bytes) | high events 增量 | pgsteal 增量 | PSI some 增量 (μs) |
+| --- | ---: | --- | ---: | ---: | ---: |
+| Firefox | 666,877,952 | 566,214,656／666,742,784／442,986,496 | 419 | 77,790 | 306,752 |
+| WebKit | 644,157,440 | 543,494,144／644,128,768／356,360,192 | 273 | 73,960 | 237,051 |
+
+Linux 三引擎的上述有限輪數實機壓力與解除後復原已取得成功證據；其他 OS 的壓力回收及 1,000 輪長期記憶體分析仍待驗收。
