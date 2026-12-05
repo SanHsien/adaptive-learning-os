@@ -1,5 +1,6 @@
 """Native Safari playback acceptance using the same synthetic media fixtures."""
 import json
+import base64
 import tempfile
 from pathlib import Path
 
@@ -95,6 +96,24 @@ def run():
                             done({slice, whole, readerSlice, readerWhole}));
                     """)
                     print(json.dumps({'format': extension, 'nativeFileReads': reads}), flush=True)
+                    # Isolate WebDriver's disk-backed upload from browser File APIs.
+                    # This control is diagnostic only and never substitutes for native upload.
+                    control = driver.execute_async_script("""
+                        const encoded = arguments[0], name = arguments[1], type = arguments[2];
+                        const done = arguments[arguments.length - 1];
+                        (async () => {
+                            try {
+                                const bytes = Uint8Array.from(atob(encoded), ch => ch.charCodeAt(0));
+                                const file = new File([bytes], name, {type});
+                                const whole = await file.arrayBuffer();
+                                const slice = await file.slice(0, 32).arrayBuffer();
+                                done({size: file.size, whole: whole.byteLength, slice: slice.byteLength});
+                            } catch (error) {
+                                done({name: error.name, message: error.message});
+                            }
+                        })();
+                    """, base64.b64encode(fixture.read_bytes()).decode('ascii'), fixture.name, mime)
+                    print(json.dumps({'format': extension, 'inMemoryFileControl': control}), flush=True)
                     raise
                 preview = element('#mediaPreview')
                 assert preview.tag_name == ('audio' if mime.startswith('audio/') else 'video')
