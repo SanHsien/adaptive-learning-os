@@ -2,13 +2,22 @@ name: macOS Safari media acceptance
 
 on:
   workflow_dispatch:
+    inputs:
+      runner:
+        description: macOS runner for native Safari acceptance
+        type: choice
+        default: macos-latest
+        options:
+          - macos-latest
+          - macos-15
+          - macos-15-intel
 
 permissions:
   contents: read
 
 jobs:
   media:
-    runs-on: macos-latest
+    runs-on: ${{ inputs.runner }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
