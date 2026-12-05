@@ -29,6 +29,15 @@ printf '%s' '+cpu +memory +pids' > "$scope_cgroup/cgroup.subtree_control"
 printf '%s' '+cpu +memory +pids' > "$test_base/cgroup.subtree_control"
 
 export ADAPTIVE_TRANSCRIBE_CGROUP="$test_base"
+if [[ "${1:-}" == "--fixed-quality" ]]; then
+  shift
+  status=0
+  "$MEDIA_PYTHON" -u tools/real_whisper_fixed_quality.py --http "$@" || status=$?
+  cat "$test_base/cpu.stat" "$test_base/memory.peak"
+  test "$(find "$test_base" -mindepth 1 -maxdepth 1 -type d -printf '%f\n')" = runner
+  echo "Worker cgroup cleanup confirmed"
+  exit "$status"
+fi
 if [[ "${1:-}" == "--real-whisper" || "${1:-}" == "--pid-diagnostic" || "${1:-}" == "--compute-diagnostic" || "${1:-}" == "--batch-diagnostic" || "${1:-}" == "--timing-diagnostic" || "${1:-}" == "--beam-diagnostic" || "${1:-}" == "--thread-diagnostic" || "${1:-}" == "--vad-preload-diagnostic" || "${1:-}" == "--vad-isolation-diagnostic" ]]; then
   status=0
   if [[ "$1" == "--vad-isolation-diagnostic" ]]; then

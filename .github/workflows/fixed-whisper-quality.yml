@@ -1,0 +1,56 @@
+name: Fixed Whisper quality acceptance
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  quality:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-latest
+            architecture: x86_64
+          - runner: ubuntu-24.04-arm
+            architecture: aarch64
+          - runner: macos-latest
+            architecture: arm64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+      - name: Prepare pinned fixture and model
+        env:
+          EXPECTED_ARCH: ${{ matrix.architecture }}
+          HF_HOME: ${{ runner.temp }}/adaptive-hf
+        run: |
+          test "$(uname -m)" = "$EXPECTED_ARCH"
+          python -m venv "$RUNNER_TEMP/media-venv"
+          py="$RUNNER_TEMP/media-venv/bin/python"
+          "$py" -m pip install --only-binary=:all: faster-whisper==1.2.1 av==19.0.2 opencc-python-reimplemented==0.1.7 pyarrow
+          "$py" tools/prepare_fixed_whisper_corpus.py "$RUNNER_TEMP/fixed-quality"
+          "$py" -c 'from faster_whisper.utils import download_model; print(download_model("small"))'
+      - name: Production HTTP quality and cleanup
+        env:
+          HF_HUB_OFFLINE: '1'
+          HF_HOME: ${{ runner.temp }}/adaptive-hf
+        run: |
+          py="$RUNNER_TEMP/media-venv/bin/python"
+          args=("$RUNNER_TEMP/fixed-quality/fixed.wav" "$RUNNER_TEMP/fixed-quality/reference.txt"
+            --audio-sha256 1f2bfa7d1c9590b7b0d1db75ed6c92b6fcfc491490f63d3190d1a80c4c068730
+            --reference-sha256 547e641b1c363d91ef1e5e6bdc8ddf42a4930c20c4443343c4ccd2c93623776d
+            --cer-limit 0.20)
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            sudo systemd-run --scope --property=Delegate=yes \
+              --working-directory="$GITHUB_WORKSPACE" \
+              --setenv=MEDIA_PYTHON="$py" --setenv=HF_HOME="$HF_HOME" \
+              --setenv=HF_HUB_OFFLINE=1 \
+              /usr/bin/bash "$GITHUB_WORKSPACE/work-cgroup-ci.sh" --fixed-quality "${args[@]}"
+          else
+            "$py" tools/real_whisper_fixed_quality.py --http "${args[@]}"
+          fi
