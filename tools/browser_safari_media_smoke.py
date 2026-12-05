@@ -17,6 +17,11 @@ def run():
     results = []
     # Keep fixtures in the user's home directory, outside macOS private temporary paths.
     with tempfile.TemporaryDirectory(dir=Path.home(), prefix='adaptive-safari-') as directory, local_server() as origin:
+        directory_path = Path(directory)
+        # Safari WebDriver requires uploaded files to be world-readable. The
+        # TemporaryDirectory default is 0700, which also blocks traversal to
+        # otherwise-readable fixtures from Safari's sandboxed process.
+        directory_path.chmod(0o755)
         driver = webdriver.Safari()
         try:
             print(json.dumps({'browser': driver.capabilities.get('browserName'),
@@ -62,7 +67,13 @@ def run():
 
             for extension, mime, codecs in FORMATS:
                 select_subject('Media A')
-                fixture = generate_fixture(Path(directory), extension, mime, codecs).resolve(strict=True)
+                fixture = generate_fixture(directory_path, extension, mime, codecs).resolve(strict=True)
+                fixture.chmod(0o644)
+                assert fixture.stat().st_mode & 0o004, 'Safari fixture must be world-readable'
+                assert all(parent.stat().st_mode & 0o001 for parent in fixture.parents), 'Safari fixture path must be traversable'
+                print(json.dumps({'format': extension, 'fixturePermissions': {
+                    'directory': oct(directory_path.stat().st_mode & 0o777),
+                    'file': oct(fixture.stat().st_mode & 0o777)}}), flush=True)
                 driver.execute_script("""
                     window.mediaSmokeEvents = [];
                     const input = document.querySelector('#materialFile');
