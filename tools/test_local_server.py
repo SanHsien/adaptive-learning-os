@@ -457,6 +457,74 @@ else:
                 target.wait(timeout=5)
 
     @unittest.skipUnless(sys.platform == 'darwin', 'macOS worker session cleanup')
+    def test_macos_supervisor_retries_transient_signal_denial(self):
+        import fcntl
+        import signal
+        import tempfile
+        from local_server import close_worker_job
+
+        wrapper = """
+import errno, os, runpy, signal, sys
+
+def deny_once(send):
+    denied = False
+    def wrapped(pid, sig):
+        nonlocal denied
+        if sig == signal.SIGKILL and not denied:
+            denied = True
+            print(send.__name__, file=sys.stderr, flush=True)
+            raise PermissionError(errno.EPERM, 'injected transient denial')
+        return send(pid, sig)
+    return wrapped
+
+os.kill = deny_once(os.kill)
+os.killpg = deny_once(os.killpg)
+sys.argv = sys.argv[1:]
+runpy.run_path(sys.argv[0], run_name='__main__')
+"""
+        with tempfile.TemporaryDirectory() as directory:
+            lock_path = Path(directory) / 'worker.lock'
+            ready = Path(directory) / 'ready'
+            code = (
+                'import fcntl,pathlib,sys,time; '
+                'lock=open(sys.argv[1], "w"); fcntl.flock(lock, fcntl.LOCK_EX); '
+                'pathlib.Path(sys.argv[2]).touch(); time.sleep(60)'
+            )
+            real_popen = subprocess.Popen
+
+            def wrapped_supervisor(command, **kwargs):
+                kwargs['stderr'] = subprocess.PIPE
+                return real_popen([*command[:2], '-c', wrapper, *command[2:]], **kwargs)
+
+            with patch('posix_worker.subprocess.Popen', side_effect=wrapped_supervisor):
+                worker = launch_worker([sys.executable, '-c', code, str(lock_path), str(ready)])
+            supervisor = worker._supervisor
+            try:
+                deadline = time.monotonic() + 5
+                while not ready.exists() and time.monotonic() < deadline:
+                    time.sleep(.02)
+                self.assertTrue(ready.exists(), 'worker did not start')
+                with lock_path.open() as lock:
+                    with self.assertRaises(BlockingIOError):
+                        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    close_worker_job(worker)
+                    self.assertIsNone(worker._transcription_supervisor)
+                    self.assertEqual(supervisor.returncode, -signal.SIGKILL)
+                    fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            finally:
+                if supervisor.poll() is None:
+                    os.killpg(supervisor.pid, signal.SIGKILL)
+                supervisor.wait(timeout=5)
+                worker._reader.join(timeout=5)
+                supervisor.stdin.close()
+                supervisor.stdout.close()
+                stderr = supervisor.stderr.read().decode(errors='replace')
+                supervisor.stderr.close()
+            self.assertIn('kill', stderr.splitlines())
+            self.assertIn('killpg', stderr.splitlines())
+            self.assertEqual(stderr.count('injected transient denial'), 2)
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'macOS worker session cleanup')
     def test_macos_supervisor_signal_denial_retains_ownership(self):
         import fcntl
         import signal

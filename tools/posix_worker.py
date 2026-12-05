@@ -5,6 +5,20 @@ import signal
 import subprocess
 import sys
 import threading
+import time
+
+
+def retry_cleanup(operation):
+    reported = False
+    while True:
+        try:
+            operation()
+            return
+        except OSError as exc:
+            if not reported:
+                print(f'{type(exc).__name__}: {exc}', file=sys.stderr, flush=True)
+                reported = True
+            time.sleep(1)
 
 
 def supervise(command):
@@ -21,9 +35,9 @@ def supervise(command):
         if worker is not None:
             # A worker can create its own session. Reap it directly before
             # terminating the anchored group, including on owner death.
-            worker.kill()
+            retry_cleanup(worker.kill)
             worker.wait()
-        os.killpg(os.getpgrp(), signal.SIGKILL)
+        retry_cleanup(lambda: os.killpg(os.getpgrp(), signal.SIGKILL))
 
     threading.Thread(target=watch_owner, daemon=True).start()
     print(worker.wait() if worker is not None else 1, flush=True)
