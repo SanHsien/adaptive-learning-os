@@ -717,3 +717,7 @@ Large-v2 30 秒有界診斷 INT8 與 INT8_FLOAT16 均初始化失敗，Job 峰�
 
 2026-12-04：Windows 11 本機回歸，main `58e0dbad94bb79038474ba9d1851aa5c697ab7e7`：`npm test` 36/36；Python unittest 121 項（98 通過、23 平台略過、0 失敗）；`src/`、`tests/` JavaScript 語法檢查通過；`tools/` Python compileall 通過；`npm audit --omit=dev` 0 vulnerabilities；`git diff --check` 通過。此筆為本機回歸紀錄，不增加 macOS 硬限制、斷電、自然人聲或 OS 壓力回收的驗收範圍，P0 仍未結案。
 2026-12-04：Linux delegated cgroup v2 目前版本回歸，GitHub Actions CI run `47322310022`、job `145004612518`，commit `112663cdbd66c1ee684ae567fe96fe7a6a1999a4`，Ubuntu 26.04.1，成功。`test_posix_cgroup.py` 的核心實機整合測試通過：核心強制 `memory.max`、`pids.max`、累計 CPU 限額、`setsid` 後代仍留在 cgroup 並可清除，以及宿主程序退出後由獨立 watchdog 清除後代。該 CI job Python 共 121 項（88 通過、33 略過、0 失敗，18.581 秒），Node 與 JavaScript syntax 步驟亦成功；CodeQL run `47322310008` 的 JavaScript、Python jobs 均成功。這是 Ubuntu delegated cgroup 環境的自動化實機證據，不代表其他 Linux 發行版或未委派環境，也未涵蓋 OS 拒絕終止、cgroup 外逃逸或斷電。macOS 4 GiB 整組硬記憶體限制及其他 P0 缺口仍未完成。
+
+2026-12-05：macOS ARM64 Playwright WebKit 27.2，run `47468313609` / job `145510494221`（`4c3111a`），WAV、M4A、MP4、WebM 共 4/5 實際播放；MP3 play promise 已完成，但 5 秒內時間僅 0.000133541 秒，未回報 MediaError。5/5 切換科目後清理成功。整體驗收失敗，待比較原生 audio/video 元素；此為 Playwright WebKit，Safari 尚待驗收。
+
+2026-12-05：Windows WebKit 27.2 MP3 原生元素診斷（session 48445，exit 1）：相同 MP3 bytes 的獨立 audio 與 video context 均回報 NotSupportedError、MediaError 4、readyState 0、networkState 3，canPlayType 為 probably；五格式播放 0/5、切換科目清理 5/5。原生元素亦重現 Windows 解碼失敗；macOS MP3 時間停滯的根因仍待對照。

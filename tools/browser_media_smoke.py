@@ -30,6 +30,55 @@ def generate_fixture(directory, extension, mime, codecs):
     return path
 
 
+
+def diagnose_mp3(browser, fixture):
+    """Compare native audio and video playback with identical MP3 bytes."""
+    import base64
+
+    encoded = base64.b64encode(fixture.read_bytes()).decode('ascii')
+    for tag in ('audio', 'video'):
+        context = browser.new_context()
+        try:
+            page = context.new_page()
+            result = page.evaluate("""async ({tag, encoded}) => {
+                const media = document.createElement(tag);
+                const events = [];
+                for (const name of ['loadedmetadata', 'canplay', 'playing', 'waiting', 'stalled', 'pause', 'ended', 'error']) {
+                    media.addEventListener(name, () => events.push(name));
+                }
+                const bytes = Uint8Array.from(atob(encoded), c => c.charCodeAt(0));
+                const url = URL.createObjectURL(new Blob([bytes], {type: 'audio/mpeg'}));
+                media.muted = true;
+                media.controls = true;
+                document.body.append(media);
+                media.src = url;
+                let exception = null;
+                try {
+                    await Promise.race([media.play(), new Promise((_, reject) => setTimeout(() => reject(new Error('play timeout')), 5000))]);
+                    const until = performance.now() + 5000;
+                    while (media.currentTime < 0.28 && !media.error && performance.now() < until) {
+                        await new Promise(resolve => setTimeout(resolve, 50));
+                    }
+                } catch (error) {
+                    exception = String(error);
+                }
+                const result = {tag, events: [...events], time: media.currentTime,
+                    error: media.error?.code ?? null, exception, paused: media.paused,
+                    readyState: media.readyState, networkState: media.networkState,
+                    duration: Number.isFinite(media.duration) ? media.duration : null,
+                    canPlayType: media.canPlayType('audio/mpeg')};
+                media.pause();
+                media.removeAttribute('src');
+                media.load();
+                media.remove();
+                URL.revokeObjectURL(url);
+                return result;
+            }""", {'tag': tag, 'encoded': encoded})
+            print(json.dumps({'mp3_diagnostic': result}), flush=True)
+        finally:
+            context.close()
+
+
 def run(engine):
     results = []
     with tempfile.TemporaryDirectory() as directory, local_server() as origin, sync_playwright() as playwright:
@@ -72,6 +121,8 @@ def run(engine):
                 record = {'format': extension, 'played': played, 'cleanup': True, **result}
                 results.append(record)
                 print(json.dumps(record), flush=True)
+                if extension == 'mp3' and not played:
+                    diagnose_mp3(browser, fixture)
             print(json.dumps({'engine': engine, 'version': browser.version, 'played': sum(item['played'] for item in results), 'total': len(results)}), flush=True)
         finally:
             browser.close()
