@@ -51,8 +51,10 @@ def add_block(blocks, total, budget, state):
         return False
     block = mmap.mmap(-1, CHUNK)
     try:
-        for offset in range(0, CHUNK, mmap.PAGESIZE):
-            block[offset:offset + 8] = (offset + len(blocks)).to_bytes(8, 'little')
+        # Sparse page markers compress readily under Darwin's memory compressor.
+        # Fill each block with independent random bytes to exercise real pressure.
+        for offset in range(0, CHUNK, MIB):
+            block[offset:offset + MIB] = os.urandom(MIB)
         blocks.append(block)
     except BaseException:
         block.close()
@@ -83,7 +85,7 @@ def run(engine):
             if before['level'] != 1:
                 raise RuntimeError(f'Runner already under pressure: {before}')
             budget = total * 75 // 100
-            deadline = time.monotonic() + 45
+            deadline = time.monotonic() + 90
             current = before
             while current['level'] == 1:
                 if time.monotonic() >= deadline or not add_block(blocks, total, budget, current):
