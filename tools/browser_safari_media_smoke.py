@@ -4,6 +4,7 @@ import tempfile
 from pathlib import Path
 
 from selenium import webdriver
+from selenium.common.exceptions import TimeoutException
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support.ui import Select, WebDriverWait
 
@@ -16,6 +17,8 @@ def run():
     with tempfile.TemporaryDirectory() as directory, local_server() as origin:
         driver = webdriver.Safari()
         try:
+            print(json.dumps({'browser': driver.capabilities.get('browserName'),
+                              'version': driver.capabilities.get('browserVersion')}), flush=True)
             driver.set_script_timeout(15)
             wait = WebDriverWait(driver, 10)
             driver.get(origin)
@@ -41,10 +44,33 @@ def run():
 
             for extension, mime, codecs in FORMATS:
                 select_subject('Media A')
-                fixture = generate_fixture(Path(directory), extension, mime, codecs)
+                fixture = generate_fixture(Path(directory), extension, mime, codecs).resolve(strict=True)
+                driver.execute_script("""
+                    window.mediaSmokeEvents = [];
+                    const input = document.querySelector('#materialFile');
+                    for (const type of ['input', 'change']) {
+                        input.addEventListener(type, event => window.mediaSmokeEvents.push({
+                            type, trusted: event.isTrusted, files: event.target.files.length
+                        }), {once: true});
+                    }
+                """)
                 element('#materialFile').send_keys(str(fixture))
-                wait.until(lambda _: driver.execute_script(
-                    "return !document.querySelector('#mediaPanel').hidden && document.querySelector('#mediaPreview').src.startsWith('blob:')"))
+                try:
+                    wait.until(lambda _: driver.execute_script(
+                        "return !document.querySelector('#mediaPanel').hidden && document.querySelector('#mediaPreview').src.startsWith('blob:')"))
+                except TimeoutException:
+                    state = driver.execute_script("""
+                        const input = document.querySelector('#materialFile');
+                        const media = document.querySelector('#mediaPreview');
+                        return {files: Array.from(input.files, f => ({name: f.name, type: f.type, size: f.size})),
+                            events: window.mediaSmokeEvents, context: document.querySelector('#contextTitle').textContent,
+                            message: document.querySelector('#message')?.textContent,
+                            hidden: document.querySelector('#mediaPanel').hidden,
+                            tag: media.tagName, hasBlob: media.src.startsWith('blob:'), error: media.error?.code ?? null};
+                    """)
+                    print(json.dumps({'format': extension, 'fixtureSize': fixture.stat().st_size,
+                                      'previewTimeout': state}), flush=True)
+                    raise
                 preview = element('#mediaPreview')
                 assert preview.tag_name == ('audio' if mime.startswith('audio/') else 'video')
                 assert preview.get_attribute('aria-label') == fixture.name

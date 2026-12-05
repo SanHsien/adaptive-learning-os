@@ -183,7 +183,7 @@ def test_npm_manifest_collects_every_declared_dependency() -> None:
     packages = checker.load_direct_dependencies()
     assert {p["name"] for p in packages} == set(manifest["devDependencies"])
     assert all(p["minimum"] and p["kind"] == "npm" for p in packages)
-    assert next(p for p in packages if p["name"] == "fake-indexeddb")["minimum"] == "6.2.8"
+    assert next(p for p in packages if p["name"] == "fake-indexeddb")["minimum"] == "6.2.9"
 
 
 def test_npm_scoped_name_is_encoded_and_latest_tag_used() -> None:

@@ -9,7 +9,7 @@
   },
   "devDependencies": {
     "@tesseract.js-data/chi_tra": "^1.0.0",
-    "fake-indexeddb": "^6.2.8",
+    "fake-indexeddb": "^6.2.9",
     "mammoth": "^1.13.0",
     "pdfjs-dist": "^6.5.438",
     "tesseract.js": "^7.0.0"
