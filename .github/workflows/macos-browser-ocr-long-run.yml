@@ -12,6 +12,11 @@ on:
         type: choice
         default: all
         options: [all, chromium, firefox, webkit]
+      branch:
+        description: OCR branch (paired is formal acceptance; others are diagnostic)
+        type: choice
+        default: paired
+        options: [paired, success, cancel]
 
 permissions:
   contents: read
@@ -65,4 +70,5 @@ jobs:
         env:
           BROWSER_ENGINE: ${{ matrix.engine }}
           OCR_CYCLES: ${{ inputs.cycles }}
-        run: python -u tools/browser_ocr_resource_smoke.py --engine "$BROWSER_ENGINE" --cycles "$OCR_CYCLES" --summary-only
+          OCR_BRANCH: ${{ inputs.branch }}
+        run: python -u tools/browser_ocr_resource_smoke.py --engine "$BROWSER_ENGINE" --cycles "$OCR_CYCLES" --summary-only --branch "$OCR_BRANCH"

@@ -263,7 +263,12 @@ def darwin_recent_crash_reports(started_at, engine, observed_pids):
 
 
 def run(cycles, engine="chromium", summary_only=False, preprocess_only=False, init_only=False,
-        ready_file=None, continue_file=None):
+        ready_file=None, continue_file=None, branch="paired"):
+    if branch not in ("paired", "success", "cancel"):
+        raise ValueError("Invalid OCR branch")
+    if branch != "paired" and (preprocess_only or init_only or ready_file):
+        raise ValueError("Independent branch diagnostics require full OCR without pressure gate")
+    branches = {"paired": (False, True), "success": (False,), "cancel": (True,)}[branch]
     if bool(ready_file) != bool(continue_file):
         raise ValueError("ready-file and continue-file must be provided together")
     if ready_file and (cycles != 3 or preprocess_only or init_only):
@@ -427,7 +432,7 @@ def run(cycles, engine="chromium", summary_only=False, preprocess_only=False, in
             memory_samples = []
             started = time.monotonic()
             for index in range(cycles):
-                for cancel in (False, True):
+                for cancel in branches:
                     current_operation.update({
                         'phase': 'start_ocr',
                         'cycle': index + 1,
@@ -514,6 +519,7 @@ def run(cycles, engine="chromium", summary_only=False, preprocess_only=False, in
                 }
             print(json.dumps({'result': 'PASS', 'cycles': cycles, 'browser': browser.version, 'engine': engine,
                               'mode': 'preprocess-only' if preprocess_only else 'init-only' if init_only else 'full-ocr',
+                              'branch_mode': branch,
                               'elapsed_seconds': round(time.monotonic() - started, 2),
                               'page_js_heap_mib': [samples[0], samples[-1]] if summary_only else samples,
                               'memory_summary': memory_summary,
@@ -531,6 +537,7 @@ def run(cycles, engine="chromium", summary_only=False, preprocess_only=False, in
                 'error_type': type(error).__name__,
                 'error': str(error)[:500],
                 'operation': dict(current_operation),
+                'branch_mode': branch,
                 'page_closed': page.is_closed() if page is not None else None,
                 'browser_connected': browser.is_connected(),
                 'events': diagnostic_events[-20:],
@@ -608,6 +615,8 @@ if __name__ == '__main__':
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument('--preprocess-only', action='store_true', help='Measure actual image preprocessing without starting OCR workers')
     modes.add_argument('--init-only', action='store_true', help='Measure preprocessing and real worker initialization/termination without recognition')
+    parser.add_argument('--branch', choices=('paired', 'success', 'cancel'), default='paired',
+                        help='Independent diagnostic branch; paired remains the formal acceptance mode')
     args = parser.parse_args()
     if args.native_abi_only:
         if sys.platform != 'darwin':
@@ -629,4 +638,4 @@ if __name__ == '__main__':
         }), flush=True)
         raise SystemExit(0)
     run(args.cycles, args.engine, args.summary_only, args.preprocess_only, args.init_only,
-        args.ready_file, args.continue_file)
+        args.ready_file, args.continue_file, args.branch)
