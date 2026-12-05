@@ -399,6 +399,63 @@ transcribe_local.main()
             finally:
                 worker.close()
 
+    @unittest.skipUnless(sys.platform == 'darwin', 'macOS signal-denial cleanup')
+    def test_macos_cleanup_preserves_owned_group_when_signal_is_denied(self):
+        import json
+        import tempfile
+
+        code = """
+import ctypes, errno, json, pathlib, sys
+from types import SimpleNamespace
+from local_server import close_worker_job
+
+lib = ctypes.CDLL('/usr/lib/libsandbox.dylib')
+lib.sandbox_init.argtypes = [ctypes.c_char_p, ctypes.c_uint64, ctypes.POINTER(ctypes.c_char_p)]
+lib.sandbox_init.restype = ctypes.c_int
+error = ctypes.c_char_p()
+profile = b'(version 1) (allow default) (deny signal)'
+if lib.sandbox_init(profile, 0, ctypes.byref(error)):
+    detail = error.value.decode('utf-8', errors='replace') if error.value else 'unknown error'
+    raise RuntimeError('sandbox_init failed: ' + detail)
+
+group = int(sys.argv[1])
+process = SimpleNamespace(_transcription_group=group)
+try:
+    close_worker_job(process)
+except PermissionError as exc:
+    assert exc.errno == errno.EPERM, exc
+    assert process._transcription_group == group
+    pathlib.Path(sys.argv[2]).write_text(
+        json.dumps({'errno': exc.errno, 'group_retained': process._transcription_group == group}),
+        encoding='utf-8')
+else:
+    raise AssertionError('sandbox unexpectedly allowed process-group termination')
+"""
+        with tempfile.TemporaryDirectory() as directory:
+            proof = Path(directory) / 'proof.json'
+            target = subprocess.Popen(
+                [sys.executable, '-c', 'import time; time.sleep(60)'],
+                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL, start_new_session=True,
+            )
+            try:
+                command = [
+                    sys.executable, '-c',
+                    'import sys; sys.path.insert(0, sys.argv.pop(1)); ' + code,
+                    str(Path(__file__).resolve().parent), str(target.pid), str(proof),
+                ]
+                result = subprocess.run(command, capture_output=True, text=True, timeout=10)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(
+                    json.loads(proof.read_text(encoding='utf-8')),
+                    {'errno': 1, 'group_retained': True},
+                )
+                self.assertIsNone(target.poll(), 'denied cleanup unexpectedly stopped the target')
+            finally:
+                if target.poll() is None:
+                    target.kill()
+                target.wait(timeout=5)
+
     @unittest.skipUnless(sys.platform == 'darwin', 'macOS worker session cleanup')
     def test_posix_direct_worker_session_cleanup(self):
         import fcntl
