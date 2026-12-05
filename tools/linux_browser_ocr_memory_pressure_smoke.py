@@ -75,7 +75,7 @@ def _launch_in_cgroup(directory, command, *, stdout=subprocess.DEVNULL):
         uid = os.environ.get("SUDO_UID")
         gid = os.environ.get("SUDO_GID")
         if not uid or not gid:
-            raise RuntimeError("Root execution requires SUDO_UID and SUDO_GID to launch Chromium unprivileged")
+            raise RuntimeError("Root execution requires SUDO_UID and SUDO_GID to launch the browser unprivileged")
         command = ["/usr/bin/setpriv", "--reuid", uid, "--regid", gid, "--init-groups", *command]
     return subprocess.Popen(
         [sys.executable, "-u", str(Path(__file__).resolve()), "--enter", str(directory), *command],
@@ -285,5 +285,5 @@ if __name__ == "__main__":
     if len(sys.argv) == 4 and sys.argv[1] == "--pressure":
         raise SystemExit(_pressure_worker(sys.argv[2], sys.argv[3]))
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--engine", choices=("chromium",), default="chromium")
+    parser.add_argument("--engine", choices=("chromium", "firefox", "webkit"), default="chromium")
     run(parser.parse_args().engine)
