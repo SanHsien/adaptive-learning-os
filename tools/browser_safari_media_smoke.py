@@ -14,7 +14,8 @@ from browser_smoke import local_server
 
 def run():
     results = []
-    with tempfile.TemporaryDirectory() as directory, local_server() as origin:
+    # Keep fixtures in the user's home directory, outside macOS private temporary paths.
+    with tempfile.TemporaryDirectory(dir=Path.home(), prefix='adaptive-safari-') as directory, local_server() as origin:
         driver = webdriver.Safari()
         try:
             print(json.dumps({'browser': driver.capabilities.get('browserName'),
@@ -70,6 +71,30 @@ def run():
                     """)
                     print(json.dumps({'format': extension, 'fixtureSize': fixture.stat().st_size,
                                       'previewTimeout': state}), flush=True)
+                    # Compare native File reads outside the application's validation code.
+                    reads = driver.execute_async_script("""
+                        const done = arguments[arguments.length - 1];
+                        const file = document.querySelector('#materialFile').files[0];
+                        if (!file) { done({missingFile: true}); return; }
+                        const read = async operation => {
+                            try { return {size: (await operation()).byteLength}; }
+                            catch (error) { return {name: error.name, message: error.message}; }
+                        };
+                        const legacyRead = blob => new Promise((resolve, reject) => {
+                            const reader = new FileReader();
+                            reader.onload = () => resolve(reader.result);
+                            reader.onerror = () => reject(reader.error);
+                            reader.readAsArrayBuffer(blob);
+                        });
+                        Promise.all([
+                            read(() => file.slice(0, 32).arrayBuffer()),
+                            read(() => file.arrayBuffer()),
+                            read(() => legacyRead(file.slice(0, 32))),
+                            read(() => legacyRead(file))
+                        ]).then(([slice, whole, readerSlice, readerWhole]) =>
+                            done({slice, whole, readerSlice, readerWhole}));
+                    """)
+                    print(json.dumps({'format': extension, 'nativeFileReads': reads}), flush=True)
                     raise
                 preview = element('#mediaPreview')
                 assert preview.tag_name == ('audio' if mime.startswith('audio/') else 'video')
