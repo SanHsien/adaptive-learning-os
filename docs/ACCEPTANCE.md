@@ -721,3 +721,5 @@ Large-v2 30 秒有界診斷 INT8 與 INT8_FLOAT16 均初始化失敗，Job 峰�
 2026-12-05：macOS ARM64 Playwright WebKit 27.2，run `47468313609` / job `145510494221`（`4c3111a`），WAV、M4A、MP4、WebM 共 4/5 實際播放；MP3 play promise 已完成，但 5 秒內時間僅 0.000133541 秒，未回報 MediaError。5/5 切換科目後清理成功。整體驗收失敗，待比較原生 audio/video 元素；此為 Playwright WebKit，Safari 尚待驗收。
 
 2026-12-05：Windows WebKit 27.2 MP3 原生元素診斷（session 48445，exit 1）：相同 MP3 bytes 的獨立 audio 與 video context 均回報 NotSupportedError、MediaError 4、readyState 0、networkState 3，canPlayType 為 probably；五格式播放 0/5、切換科目清理 5/5。原生元素亦重現 Windows 解碼失敗；macOS MP3 時間停滯的根因仍待對照。
+
+2026-12-05：macOS ARM64 Playwright WebKit 27.2 原生元素對照 run `47469206745` / job `145513416436`（`22a4806`）仍為 4/5；相同 MP3 bytes 的原生 audio 播放 0.308985 秒（duration 2.037551 秒），video 僅 0.000139042 秒即 ended，無 MediaError。修正 `ba01374cd1b6383f05a932b39555028a8931bb3f` 依可信 MIME 選擇 audio/video 並隔離舊元素事件。Windows Chromium 159.0.8154.6、Firefox 159.0 各 5/5 實際播放，10/10 科目切換清理成功，元素類型、名稱及 controls 斷言通過；合成本機轉錄、範圍限定儲存與跨學習者取消通過（session 20067、chunks 396bd4/a1f5c4/37a40d，exit 0）。Node 36/36、JS/Python 語法與 diff 檢查通過（02702e）。macOS 修正後實機複驗及 Safari 品牌瀏覽器驗收仍待完成。P0 未結案。
