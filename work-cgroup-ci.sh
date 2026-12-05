@@ -29,6 +29,14 @@ printf '%s' '+cpu +memory +pids' > "$scope_cgroup/cgroup.subtree_control"
 printf '%s' '+cpu +memory +pids' > "$test_base/cgroup.subtree_control"
 
 export ADAPTIVE_TRANSCRIBE_CGROUP="$test_base"
+if [[ "${1:-}" == "--cli-exit" ]]; then
+  shift
+  status=0
+  "$MEDIA_PYTHON" -u tools/real_whisper_cli_exit.py "$@" || status=$?
+  test "$(find "$test_base" -mindepth 1 -maxdepth 1 -type d -printf '%f\n')" = runner
+  echo "Worker cgroup cleanup confirmed"
+  exit "$status"
+fi
 if [[ "${1:-}" == "--fixed-quality" ]]; then
   shift
   status=0

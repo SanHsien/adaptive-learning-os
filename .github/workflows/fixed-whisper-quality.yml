@@ -2,6 +2,10 @@ name: Fixed Whisper quality acceptance
 on:
   workflow_dispatch:
     inputs:
+      exit_only:
+        description: Run only the CLI owner-death acceptance
+        type: boolean
+        default: false
       arm_only:
         description: Run only the two ARM64 platforms
         type: boolean
@@ -42,7 +46,7 @@ jobs:
           "$py" tools/prepare_fixed_whisper_corpus.py "$RUNNER_TEMP/fixed-quality"
           "$py" -c 'from faster_whisper.utils import download_model; print(download_model("small"))'
       - name: Production HTTP quality and cleanup
-        if: ${{ !inputs.arm_only || matrix.architecture != 'x86_64' }}
+        if: ${{ !inputs.exit_only && (!inputs.arm_only || matrix.architecture != 'x86_64') }}
         env:
           HF_HUB_OFFLINE: '1'
           HF_HOME: ${{ runner.temp }}/adaptive-hf
@@ -60,4 +64,22 @@ jobs:
               /usr/bin/bash "$GITHUB_WORKSPACE/work-cgroup-ci.sh" --fixed-quality "${args[@]}"
           else
             "$py" tools/real_whisper_fixed_quality.py --http "${args[@]}"
+          fi
+      - name: Production CLI owner-death and cleanup
+        if: ${{ inputs.exit_only && (!inputs.arm_only || matrix.architecture != 'x86_64') }}
+        env:
+          HF_HUB_OFFLINE: '1'
+          HF_HOME: ${{ runner.temp }}/adaptive-hf
+        run: |
+          py="$RUNNER_TEMP/media-venv/bin/python"
+          model="$("$py" -c 'from faster_whisper.utils import download_model; print(download_model("small", local_files_only=True))')"
+          audio="$RUNNER_TEMP/fixed-quality/fixed.wav"
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            sudo systemd-run --scope --property=Delegate=yes \
+              --working-directory="$GITHUB_WORKSPACE" \
+              --setenv=MEDIA_PYTHON="$py" --setenv=HF_HOME="$HF_HOME" \
+              --setenv=HF_HUB_OFFLINE=1 \
+              /usr/bin/bash "$GITHUB_WORKSPACE/work-cgroup-ci.sh" --cli-exit "$audio" --model "$model"
+          else
+            "$py" tools/real_whisper_cli_exit.py "$audio" --model "$model"
           fi
