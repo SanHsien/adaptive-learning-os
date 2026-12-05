@@ -17,6 +17,11 @@ on:
         type: choice
         default: paired
         options: [paired, success, cancel]
+      mode:
+        description: Diagnostic isolation (full is formal acceptance)
+        type: choice
+        default: full
+        options: [full, preprocess, init]
 
 permissions:
   contents: read
@@ -71,4 +76,14 @@ jobs:
           BROWSER_ENGINE: ${{ matrix.engine }}
           OCR_CYCLES: ${{ inputs.cycles }}
           OCR_BRANCH: ${{ inputs.branch }}
-        run: python -u tools/browser_ocr_resource_smoke.py --engine "$BROWSER_ENGINE" --cycles "$OCR_CYCLES" --summary-only --branch "$OCR_BRANCH"
+          OCR_MODE: ${{ inputs.mode }}
+        run: |
+          set -eu
+          args=()
+          case "$OCR_MODE" in
+            full) ;;
+            preprocess) args+=(--preprocess-only) ;;
+            init) args+=(--init-only) ;;
+            *) exit 2 ;;
+          esac
+          python -u tools/browser_ocr_resource_smoke.py --engine "$BROWSER_ENGINE" --cycles "$OCR_CYCLES" --summary-only --branch "$OCR_BRANCH" "${args[@]}"
