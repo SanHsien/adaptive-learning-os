@@ -458,19 +458,28 @@ else:
 
     @unittest.skipUnless(sys.platform == 'darwin', 'macOS worker session cleanup')
     def test_macos_supervisor_retries_transient_signal_denial(self):
+        self._check_macos_supervisor_retry(delayed=False)
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'macOS worker session cleanup')
+    def test_macos_supervisor_retries_after_close_timeout(self):
+        self._check_macos_supervisor_retry(delayed=True)
+
+    def _check_macos_supervisor_retry(self, *, delayed):
         import fcntl
         import signal
         import tempfile
         from local_server import close_worker_job
 
         wrapper = """
-import errno, os, runpy, signal, sys
+import errno, os, pathlib, runpy, signal, sys
+
+gate = pathlib.Path(sys.argv.pop(1))
 
 def deny_once(send):
     denied = False
     def wrapped(pid, sig):
         nonlocal denied
-        if sig == signal.SIGKILL and not denied:
+        if sig == signal.SIGKILL and (not denied or gate.exists()):
             denied = True
             print(send.__name__, file=sys.stderr, flush=True)
             raise PermissionError(errno.EPERM, 'injected transient denial')
@@ -485,6 +494,9 @@ runpy.run_path(sys.argv[0], run_name='__main__')
         with tempfile.TemporaryDirectory() as directory:
             lock_path = Path(directory) / 'worker.lock'
             ready = Path(directory) / 'ready'
+            gate = Path(directory) / 'deny-signal'
+            if delayed:
+                gate.touch()
             code = (
                 'import fcntl,pathlib,sys,time; '
                 'lock=open(sys.argv[1], "w"); fcntl.flock(lock, fcntl.LOCK_EX); '
@@ -494,7 +506,7 @@ runpy.run_path(sys.argv[0], run_name='__main__')
 
             def wrapped_supervisor(command, **kwargs):
                 kwargs['stderr'] = subprocess.PIPE
-                return real_popen([*command[:2], '-c', wrapper, *command[2:]], **kwargs)
+                return real_popen([*command[:2], '-c', wrapper, str(gate), *command[2:]], **kwargs)
 
             with patch('posix_worker.subprocess.Popen', side_effect=wrapped_supervisor):
                 worker = launch_worker([sys.executable, '-c', code, str(lock_path), str(ready)])
@@ -507,6 +519,14 @@ runpy.run_path(sys.argv[0], run_name='__main__')
                 with lock_path.open() as lock:
                     with self.assertRaises(BlockingIOError):
                         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    if delayed:
+                        with self.assertRaisesRegex(OSError, 'cleanup not confirmed'):
+                            close_worker_job(worker)
+                        self.assertIs(worker._transcription_supervisor, worker)
+                        self.assertIsNone(supervisor.poll())
+                        with self.assertRaises(BlockingIOError):
+                            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                        gate.unlink()
                     close_worker_job(worker)
                     self.assertIsNone(worker._transcription_supervisor)
                     self.assertEqual(supervisor.returncode, -signal.SIGKILL)
