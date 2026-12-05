@@ -18,9 +18,9 @@ def run():
     # Keep fixtures in the user's home directory, outside macOS private temporary paths.
     with tempfile.TemporaryDirectory(dir=Path.home(), prefix='adaptive-safari-') as directory, local_server() as origin:
         directory_path = Path(directory)
-        # Safari WebDriver requires uploaded files to be world-readable. The
-        # TemporaryDirectory default is 0700, which also blocks traversal to
-        # otherwise-readable fixtures from Safari's sandboxed process.
+        # Diagnostic control: allow other processes to traverse this synthetic
+        # fixture directory. POSIX permissions alone do not establish Safari
+        # sandbox access to the files.
         directory_path.chmod(0o755)
         driver = webdriver.Safari()
         try:
