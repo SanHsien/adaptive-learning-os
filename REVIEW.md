@@ -92,3 +92,5 @@ MP3 truncation fix commit: e2cdbb2afea9558fc65c5d27861aa64811c13872; date 2026-1
 2026-12-05：修復 macOS OCR workflow 在 full 模式以 `set -u` 展開空 Bash 陣列而於 OCR 啟動前退出（run `47495404654` / job `145597268042`，exit 1）；改用非空 positional parameters，修復 commit `d1fc671`。Git Bash 的 full/preprocess/init 三組參數測試通過；macOS 完整 OCR 複驗仍待執行。
 
 2026-12-05：修復 macOS OCR 崩潰診斷報告未限定取樣 PID 及未處理雙 JSON IPS 格式的問題，修復 commit `cbc4595`。報告讀取限定 PID、時間、大小與欄位；實機崩潰尚未取得可用報告，完整程序覆蓋與 PID 重用限制仍待確認。
+
+2026-12-05：修復 ARM64 固定音訊重建雜湊不符，明確採 float64 stereo mean 與 PCM16 ties-to-even rounding。修復 commit `fad8676`；Linux ARM64 與 macOS ARM64 在 run `47508263166` 以原始固定雜湊取得正式 HTTP 成功。
