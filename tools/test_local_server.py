@@ -457,6 +457,76 @@ else:
                 target.wait(timeout=5)
 
     @unittest.skipUnless(sys.platform == 'darwin', 'macOS worker session cleanup')
+    def test_macos_supervisor_signal_denial_retains_ownership(self):
+        import fcntl
+        import signal
+        import tempfile
+        from local_server import close_worker_job
+
+        # Apply Seatbelt only to the actual supervisor and its child, leaving
+        # this test process able to clean up the isolated group in finally.
+        sandbox_wrapper = """
+import ctypes, runpy, sys
+lib = ctypes.CDLL('/usr/lib/libsandbox.dylib')
+lib.sandbox_init.argtypes = [ctypes.c_char_p, ctypes.c_uint64, ctypes.POINTER(ctypes.c_char_p)]
+lib.sandbox_init.restype = ctypes.c_int
+error = ctypes.c_char_p()
+if lib.sandbox_init(b'(version 1) (allow default) (deny signal)', 0, ctypes.byref(error)):
+    raise RuntimeError(error.value)
+sys.argv = sys.argv[1:]
+runpy.run_path(sys.argv[0], run_name='__main__')
+"""
+        with tempfile.TemporaryDirectory() as directory:
+            lock_path = Path(directory) / 'worker.lock'
+            ready = Path(directory) / 'ready'
+            code = (
+                'import fcntl,pathlib,sys,time; '
+                'lock=open(sys.argv[1], "w"); fcntl.flock(lock, fcntl.LOCK_EX); '
+                'pathlib.Path(sys.argv[2]).touch(); time.sleep(30)'
+            )
+            real_popen = subprocess.Popen
+
+            def sandboxed_supervisor(command, **kwargs):
+                kwargs['stderr'] = subprocess.PIPE
+                return real_popen([*command[:2], '-c', sandbox_wrapper, *command[2:]], **kwargs)
+
+            with patch('posix_worker.subprocess.Popen', side_effect=sandboxed_supervisor):
+                worker = launch_worker([sys.executable, '-c', code, str(lock_path), str(ready)])
+            supervisor = worker._supervisor
+            try:
+                deadline = time.monotonic() + 5
+                while not ready.exists() and time.monotonic() < deadline:
+                    time.sleep(.02)
+                self.assertTrue(ready.exists(), 'sandboxed worker did not start')
+                with lock_path.open() as lock:
+                    with self.assertRaisesRegex(OSError, 'cleanup not confirmed'):
+                        close_worker_job(worker)
+                    self.assertIs(worker._transcription_supervisor, worker)
+                    self.assertIsNone(supervisor.poll())
+                    with self.assertRaises(BlockingIOError):
+                        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            finally:
+                if supervisor.poll() is None:
+                    os.killpg(supervisor.pid, signal.SIGKILL)
+                supervisor.wait(timeout=5)
+                worker._reader.join(timeout=5)
+                supervisor.stdin.close()
+                supervisor.stdout.close()
+                stderr = supervisor.stderr.read().decode(errors='replace')
+                supervisor.stderr.close()
+            self.assertIn('PermissionError: [Errno 1]', stderr)
+            with lock_path.open() as lock:
+                deadline = time.monotonic() + 5
+                while True:
+                    try:
+                        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                        break
+                    except BlockingIOError:
+                        if time.monotonic() >= deadline:
+                            self.fail('isolated worker did not release its lock')
+                        time.sleep(.02)
+
+    @unittest.skipUnless(sys.platform == 'darwin', 'macOS worker session cleanup')
     def test_posix_direct_worker_session_cleanup(self):
         import fcntl
         import tempfile
