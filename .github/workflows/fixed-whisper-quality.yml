@@ -1,6 +1,11 @@
 name: Fixed Whisper quality acceptance
 on:
   workflow_dispatch:
+    inputs:
+      arm_only:
+        description: Run only the two ARM64 platforms
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -25,6 +30,7 @@ jobs:
         with:
           python-version: '3.13'
       - name: Prepare pinned fixture and model
+        if: ${{ !inputs.arm_only || matrix.architecture != 'x86_64' }}
         env:
           EXPECTED_ARCH: ${{ matrix.architecture }}
           HF_HOME: ${{ runner.temp }}/adaptive-hf
@@ -36,6 +42,7 @@ jobs:
           "$py" tools/prepare_fixed_whisper_corpus.py "$RUNNER_TEMP/fixed-quality"
           "$py" -c 'from faster_whisper.utils import download_model; print(download_model("small"))'
       - name: Production HTTP quality and cleanup
+        if: ${{ !inputs.arm_only || matrix.architecture != 'x86_64' }}
         env:
           HF_HUB_OFFLINE: '1'
           HF_HOME: ${{ runner.temp }}/adaptive-hf

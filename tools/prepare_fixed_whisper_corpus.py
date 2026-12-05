@@ -16,28 +16,38 @@ REFERENCE_SHA256 = '547e641b1c363d91ef1e5e6bdc8ddf42a4930c20c4443343c4ccd2c93623
 
 def reconstruct(rows):
     import av
+    import numpy as np
 
     if len(rows) != 20:
         raise ValueError('Expected exactly twenty test rows')
     clips = []
     for row in rows:
         with av.open(io.BytesIO(row['audio']['bytes'])) as source:
-            resampler = av.AudioResampler(format='s16', layout='mono', rate=16000)
             frames = []
             for frame in source.decode(audio=0):
-                frames.extend(resampler.resample(frame))
-            frames.extend(resampler.resample(None))
-            clips.append(b''.join(frame.to_ndarray().astype('<i2', copy=False).tobytes()
-                                  for frame in frames))
+                if (frame.sample_rate != 16000 or len(frame.layout.channels) != 2
+                        or frame.format.name != 'flt'):
+                    raise ValueError('Unexpected source PCM format')
+                stereo = frame.to_ndarray().reshape(-1, 2).astype(np.float64)
+                if not np.isfinite(stereo).all():
+                    raise ValueError('Non-finite source PCM sample')
+                # Explicit averaging and ties-to-even rounding avoid architecture-
+                # dependent FFmpeg downmix and integer conversion routines.
+                mono = (stereo[:, 0] + stereo[:, 1]) * 0.5
+                pcm = np.clip(np.rint(mono * 32768), -32768, 32767)
+                frames.append(pcm.astype('<i2').tobytes())
+            clips.append(b''.join(frames))
     output = io.BytesIO()
     with wave.open(output, 'wb') as wav:
         wav.setparams((1, 2, 16000, 0, 'NONE', 'not compressed'))
         wav.writeframes((b'\0' * 8000).join(clips))
     reference = ('\n'.join(row['transcription'] for row in rows) + '\n').encode('utf-8')
     audio = output.getvalue()
-    for data, expected in ((audio, AUDIO_SHA256), (reference, REFERENCE_SHA256)):
-        if hashlib.sha256(data).hexdigest() != expected:
-            raise ValueError('Reconstructed fixture SHA-256 mismatch')
+    for name, data, expected in (('audio', audio, AUDIO_SHA256),
+                                 ('reference', reference, REFERENCE_SHA256)):
+        actual = hashlib.sha256(data).hexdigest()
+        if actual != expected:
+            raise ValueError(f'Reconstructed {name} SHA-256 mismatch: {actual}')
     return audio, reference
 
 
