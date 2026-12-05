@@ -215,6 +215,8 @@ def run(cycles, engine="chromium", summary_only=False, preprocess_only=False, in
                     assert new_workers, 'No real worker target creation observed'
                     assert new_workers <= destroyed_targets, 'Worker destruction event missing'
                 if ready_file and index == 1:
+                    print(json.dumps({'phase': 'pressure_cycle_complete',
+                                      'browser_memory': memory_sample()}), flush=True)
                     done_file = Path(str(ready_file) + '.done')
                     done_file.write_text('pressure_cycle_done', encoding='ascii')
                     deadline = time.monotonic() + 90
