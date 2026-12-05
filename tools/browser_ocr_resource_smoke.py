@@ -7,6 +7,8 @@ import ctypes
 from ctypes import wintypes
 import json
 import os
+import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -57,6 +59,67 @@ def process_memory(processes):
             "reported_processes": len(processes), "by_process": details}
 
 
+def darwin_process_snapshot():
+    """Snapshot PID, parent, start time and resident memory with native ps."""
+    with subprocess.Popen(['/bin/ps', '-axo', 'pid=,ppid=,rss=,lstart='],
+                          stdout=subprocess.PIPE, text=True,
+                          env={**os.environ, 'LC_ALL': 'C'}) as process:
+        try:
+            output, _ = process.communicate(timeout=10)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            process.communicate()
+            raise
+        if process.returncode:
+            raise RuntimeError(f'ps exited with {process.returncode}')
+        sampler_pid = process.pid
+    rows = {}
+    for line in output.splitlines():
+        pid, parent, rss, started = line.split(maxsplit=3)
+        if int(pid) != sampler_pid:
+            rows[int(pid)] = (int(parent), int(rss), started)
+    return rows
+
+
+def darwin_descendants(rows, root):
+    found = {root}
+    while True:
+        children = {pid for pid, row in rows.items() if row[0] in found} - found
+        if not children:
+            return found - {root}
+        found.update(children)
+
+
+def darwin_browser_memory(rows, processes, identities):
+    details = []
+    for pid, kind in sorted(processes.items()):
+        if pid not in rows:
+            continue
+        _, rss, started = rows[pid]
+        identities.add((pid, started))
+        details.append({'pid': pid, 'type': kind, 'rss_mib': round(rss / 1024, 2)})
+    if not details:
+        raise RuntimeError('No macOS browser process memory samples')
+    return {'rss_mib': round(sum(rows[item['pid']][1] for item in details) / 1024, 2),
+            'rss_includes_shared_pages': True,
+            'processes': len(details), 'reported_processes': len(processes),
+            'by_process': details}
+
+
+def wait_for_darwin_exits(identities, baseline):
+    deadline = time.monotonic() + 10
+    while True:
+        rows = darwin_process_snapshot()
+        remaining = {(pid, started) for pid, started in identities
+                     if pid in rows and rows[pid][2] == started}
+        new_descendants = {(pid, rows[pid][2]) for pid in darwin_descendants(rows, os.getpid())} - baseline
+        if not remaining and not new_descendants:
+            return
+        if time.monotonic() >= deadline:
+            raise RuntimeError(f'macOS browser processes remain: {sorted(remaining | new_descendants)}')
+        time.sleep(0.1)
+
+
 def run(cycles, engine="chromium", summary_only=False, preprocess_only=False, init_only=False,
         ready_file=None, continue_file=None):
     if bool(ready_file) != bool(continue_file):
@@ -66,6 +129,12 @@ def run(cycles, engine="chromium", summary_only=False, preprocess_only=False, in
     with local_server() as origin, sync_playwright() as playwright:
         baseline_pids = set(descendant_pids(os.getpid())) if os.name == "nt" else set()
         handles = {}
+        darwin = sys.platform == 'darwin'
+        darwin_baseline = set()
+        darwin_identities = set()
+        if darwin:
+            rows = darwin_process_snapshot()
+            darwin_baseline = {(pid, rows[pid][2]) for pid in darwin_descendants(rows, os.getpid())}
         executable = os.environ.get('PLAYWRIGHT_CHROMIUM_EXECUTABLE')
         options = {'executable_path': executable} if executable else ({'channel': 'chrome'} if os.name == 'nt' else {})
         if engine != 'chromium':
@@ -95,6 +164,14 @@ def run(cycles, engine="chromium", summary_only=False, preprocess_only=False, in
                 page.on('worker', observe_worker)
 
             def memory_sample():
+                if darwin:
+                    rows = darwin_process_snapshot()
+                    processes = {pid: 'descendant' for pid in darwin_descendants(rows, os.getpid())
+                                 if (pid, rows[pid][2]) not in darwin_baseline}
+                    if targets:
+                        processes.update({item['id']: item['type'] for item in
+                                          targets.send('SystemInfo.getProcessInfo')['processInfo']})
+                    return darwin_browser_memory(rows, processes, darwin_identities)
                 if os.name != 'nt':
                     return None
                 pids = set(descendant_pids(os.getpid())) - baseline_pids
@@ -235,18 +312,19 @@ def run(cycles, engine="chromium", summary_only=False, preprocess_only=False, in
                     print(json.dumps({'cycle': index + 1, 'worker_targets': worker_count(),
                                   'page_js_heap_mib': samples[-1], 'browser_memory': memory_samples[-1]}), flush=True)
             assert not external, external[:5]
-            private = [sample['private_mib'] for sample in memory_samples if sample is not None]
-            window = min(50, len(private))
-            memory_summary = ({'min_private_mib': min(private), 'max_private_mib': max(private),
-                               'first_window_mean_mib': round(sum(private[:window]) / window, 2),
-                               'last_window_mean_mib': round(sum(private[-window:]) / window, 2),
-                               'window_cycles': window} if private else None)
+            metric = 'rss_mib' if darwin else 'private_mib'
+            values = [sample[metric] for sample in memory_samples if sample is not None]
+            window = min(50, len(values))
+            memory_summary = ({f'min_{metric}': min(values), f'max_{metric}': max(values),
+                               'first_window_mean_mib': round(sum(values[:window]) / window, 2),
+                               'last_window_mean_mib': round(sum(values[-window:]) / window, 2),
+                               'window_cycles': window, 'metric': metric} if values else None)
             print(json.dumps({'result': 'PASS', 'cycles': cycles, 'browser': browser.version, 'engine': engine,
                               'mode': 'preprocess-only' if preprocess_only else 'init-only' if init_only else 'full-ocr',
                               'elapsed_seconds': round(time.monotonic() - started, 2),
                               'page_js_heap_mib': [samples[0], samples[-1]] if summary_only else samples,
                               'memory_summary': memory_summary,
-                              'memory_observation': 'cdp' if targets else 'sampled_descendants',
+                              'memory_observation': ('cdp_and_sampled_descendants' if targets else 'sampled_descendants') if darwin else ('cdp' if targets else 'sampled_descendants'),
                               'created_workers': len(created_workers),
                               'destroyed_workers': len(created_workers & destroyed_targets),
                               'browser_memory': [memory_samples[0], memory_samples[-1]] if summary_only else memory_samples}), flush=True)
@@ -257,10 +335,14 @@ def run(cycles, engine="chromium", summary_only=False, preprocess_only=False, in
                 browser.close()
                 if os.name == 'nt':
                     wait_for_process_exits(handles)
+                elif darwin:
+                    wait_for_darwin_exits(darwin_identities, darwin_baseline)
             finally:
                 if os.name == 'nt':
                     close_process_handles(handles)
-        print(json.dumps({'phase': 'browser_closed', 'sampled_exit_handles': len(handles)}), flush=True)
+        print(json.dumps({'phase': 'browser_closed', 'sampled_exit_handles': len(handles),
+                          'sampled_exit_identities': len(darwin_identities),
+                          'exit_observation': 'sampled_pid_and_start_time' if darwin else ('retained_handles' if os.name == 'nt' else None)}), flush=True)
 
 
 if __name__ == '__main__':
