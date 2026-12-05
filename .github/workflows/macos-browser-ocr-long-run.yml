@@ -79,11 +79,11 @@ jobs:
           OCR_MODE: ${{ inputs.mode }}
         run: |
           set -eu
-          args=()
+          set -- --engine "$BROWSER_ENGINE" --cycles "$OCR_CYCLES" --summary-only --branch "$OCR_BRANCH"
           case "$OCR_MODE" in
             full) ;;
-            preprocess) args+=(--preprocess-only) ;;
-            init) args+=(--init-only) ;;
+            preprocess) set -- "$@" --preprocess-only ;;
+            init) set -- "$@" --init-only ;;
             *) exit 2 ;;
           esac
-          python -u tools/browser_ocr_resource_smoke.py --engine "$BROWSER_ENGINE" --cycles "$OCR_CYCLES" --summary-only --branch "$OCR_BRANCH" "${args[@]}"
+          python -u tools/browser_ocr_resource_smoke.py "$@"
