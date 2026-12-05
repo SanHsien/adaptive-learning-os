@@ -370,12 +370,16 @@ def run(cycles, engine="chromium", summary_only=False, preprocess_only=False, in
                 window.fixture = await new Promise(resolve => canvas.toBlob(resolve));
                 const original = Tesseract.createWorker;
                 window.ocrStarted = 0;
+                window.ocrPhase = null;
                 window.pressureGateEnabled = false;
                 window.releasePressureGate = null;
                 Tesseract.createWorker = async (...args) => {
+                    window.ocrPhase = "worker_initializing";
                     const worker = await original(...args);
+                    window.ocrPhase = "worker_initialized";
                     const recognize = worker.recognize.bind(worker);
                     worker.recognize = (...params) => {
+                        window.ocrPhase = "recognition_entered";
                         window.ocrStarted++;
                         const recognizeNow = () => {
                             const result = recognize(...params);
@@ -391,6 +395,7 @@ def run(cycles, engine="chromium", summary_only=False, preprocess_only=False, in
                     window.cancelOnRecognize = cancel;
                     window.controller = new AbortController();
                     window.outcome = null;
+                    window.ocrPhase = "preprocessing";
                     recognizeImage(window.fixture, window.controller.signal).then(
                         result => { window.outcome = {ok: !!result.trim()}; },
                         error => { window.outcome = {error: error.name}; }
@@ -453,7 +458,12 @@ def run(cycles, engine="chromium", summary_only=False, preprocess_only=False, in
                         expected = page.evaluate('window.ocrStarted') + 1
                         page.evaluate('cancel => window.startOCR(cancel)', cancel)
                         current_operation['phase'] = 'wait_ocr_started'
-                        page.wait_for_function('count => window.ocrStarted >= count', arg=expected, timeout=45000)
+                        page.wait_for_function(
+                            'count => window.ocrStarted >= count || window.outcome !== null',
+                            arg=expected, timeout=45000)
+                        startup = page.evaluate('''() => ({started: window.ocrStarted,
+                            phase: window.ocrPhase, outcome: window.outcome})''')
+                        assert startup['started'] >= expected, f'OCR settled before recognition: {startup}'
                         if pressure_gate:
                             Path(ready_file).write_text("ocr_started", encoding="ascii")
                             deadline = time.monotonic() + 90
@@ -542,6 +552,13 @@ def run(cycles, engine="chromium", summary_only=False, preprocess_only=False, in
                 'browser_connected': browser.is_connected(),
                 'events': diagnostic_events[-20:],
             }
+            if page is not None and not page.is_closed() and not any(
+                    event['event'] == 'page_crash' for event in diagnostic_events):
+                try:
+                    failure['ocr_state'] = page.locator('html').evaluate(
+                        '() => ({phase: window.ocrPhase, outcome: window.outcome})', timeout=1000)
+                except Exception as diagnostic_error:
+                    failure['ocr_state_error'] = type(diagnostic_error).__name__
             if darwin:
                 try:
                     rows = darwin_process_snapshot()
