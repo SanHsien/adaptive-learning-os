@@ -9,7 +9,7 @@
 ### 尚待完成
 
 1. **程序與復原** — 補足 macOS worker 程序樹 4 GiB 硬記憶體限制、終止失敗與後代逃逸處理，以及 macOS／Linux／Windows 的啟動、watchdog、跨開機與中斷復原證據。
-2. **轉錄與媒體** — 四平台固定自然語音 HTTP 品質及 Windows 取消、異常退出已實測；補足 Linux／macOS 異常退出、較長且多樣的自然教育語料、格式邊界及 Safari／Windows WebKit 驗收。
+2. **轉錄與媒體** — 四平台固定自然語音 HTTP 品質及 CLI 主程序異常退出、Windows 取消已實測；補足較長且多樣的自然教育語料、格式邊界及 Safari／Windows WebKit 驗收。
 3. **瀏覽器穩定性** — Linux／Windows／macOS 三引擎已取得原生 OS 壓力及 OCR 復原證據；macOS 已有取樣 RSS 與程序退出證據；補足程序覆蓋與 1,000 輪 OCR 記憶體成長原因。
 4. **結案稽核** — 覆核學習者／科目隔離、匯入原子性與回復、版本及備份相容、影音限制、相依安全、跨平台測試、CI 與 CodeQL。
 
