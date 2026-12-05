@@ -823,3 +823,6 @@ RSS 包含共享頁面，不能視為 private memory 或 physical footprint；PI
 
 
 2026-12-05：macOS ARM64 WebKit 27.2 原生程序取樣複驗（SHA `5f549f198cb798bbbd8d23087fabaf7f33de0787`、run `47511786073` / job `145648503503`）success。完整 OCR paired 3 輪、6/6 Worker、3/3 完整 footprint，2.53 秒；RSS 502.62–508.19 MiB，平均 505.34 MiB，平均 physical footprint 170.92 MiB。辨識 2 個後代與 3 個非後代 installation_helper；context 關閉後剩 3 個程序（2 後代、1 helper），RSS/footprint 189.38/38.12 MiB。browser_cleanup PASS，5 個取樣程序身分退出、browser_closed。ABI 96 bytes、offsets 72/80/88。此結果證實本次取樣含安裝目錄內的非後代程序，未證明完整 OS/XPC 覆蓋、較舊取樣漏失數量或千輪記憶體成長根因。P0 第三項維持開放。
+
+
+2026-12-05：macOS ARM64 正式 PosixWorker signal-denial 驗收（commit `def0bc8f15c83700d51b55dac92f3c3345799b18`、run `47512524615` / job `145650805622`）success。macOS 26.7.2、Python 3.15.2；實際 supervisor 套用 Seatbelt deny signal，使用原始 launch_worker/close_worker_job 及獨立測試程序。核心拒絕 signal（EPERM）；close 在 10 秒後回報未確認，supervisor ownership 保留，worker 仍持鎖，隔離父程序終止其自有 group 後鎖釋放。Server 41 tests（8 skipped）、boot 26 tests（15 skipped），新增測試實際執行通過；同 SHA CI 47512524705 與 CodeQL 47512524796 success。此為隔離程序故障注入及外部清理證據，尚未證明正式 supervisor 自行復原、整機中斷或 4 GiB 硬限制。P0 第一項仍開放。
