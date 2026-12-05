@@ -5,7 +5,7 @@ import tempfile
 from pathlib import Path
 
 from selenium import webdriver
-from selenium.common.exceptions import TimeoutException
+from selenium.common.exceptions import StaleElementReferenceException, TimeoutException
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support.ui import Select, WebDriverWait
 
@@ -28,16 +28,32 @@ def run():
             def element(selector):
                 return driver.find_element(By.CSS_SELECTOR, selector)
 
+            def select_option(selector, name):
+                def attempt(_):
+                    # The app replaces option nodes during asynchronous context refresh.
+                    if not driver.execute_script(
+                        "return Array.from(document.querySelector(arguments[0]).options)"
+                        ".some(option => option.textContent === arguments[1]);", selector, name
+                    ):
+                        return False
+                    try:
+                        Select(element(selector)).select_by_visible_text(name)
+                    except StaleElementReferenceException:
+                        return False
+                    return driver.execute_script(
+                        "return document.querySelector(arguments[0]).selectedOptions[0]?.textContent === arguments[1];",
+                        selector, name
+                    )
+                wait.until(attempt)
+
             def select_subject(name):
-                wait.until(lambda _: name in [option.text for option in Select(element('#subject')).options])
-                Select(element('#subject')).select_by_visible_text(name)
+                select_option('#subject', name)
                 wait.until(lambda _: element('#workspace').is_displayed()
                            and element('#contextTitle').text == f'Safari smoke / {name}')
 
             element('#learnerName').send_keys('Safari smoke')
             element('#addLearner button').click()
-            wait.until(lambda _: 'Safari smoke' in [option.text for option in Select(element('#learner')).options])
-            Select(element('#learner')).select_by_visible_text('Safari smoke')
+            select_option('#learner', 'Safari smoke')
             wait.until(lambda _: element('#subjectName').is_enabled())
             for subject in ('Media A', 'Media B'):
                 element('#subjectName').send_keys(subject)
