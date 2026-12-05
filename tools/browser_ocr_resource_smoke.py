@@ -212,10 +212,10 @@ def wait_for_darwin_exits(identities, baseline, browser_root, read_rusage):
         time.sleep(0.1)
 
 
-def darwin_recent_crash_reports(started_at, engine):
-    """Return bounded metadata from matching crash reports created by this run."""
+def darwin_recent_crash_reports(started_at, engine, observed_pids):
+    """Return bounded crash metadata for browser PIDs sampled during this run."""
     report_dir = Path.home() / 'Library' / 'Logs' / 'DiagnosticReports'
-    if not report_dir.is_dir():
+    if not observed_pids or not report_dir.is_dir():
         return []
     patterns = {
         'chromium': re.compile(r'chrom|chrome|crashpad', re.IGNORECASE),
@@ -224,31 +224,40 @@ def darwin_recent_crash_reports(started_at, engine):
     }
     reports = []
     for path in report_dir.iterdir():
+        if path.suffix not in ('.ips', '.crash') or not patterns[engine].search(path.name):
+            continue
         try:
             stat = path.stat()
-        except OSError:
-            continue
-        if stat.st_mtime < started_at or path.suffix not in ('.ips', '.crash'):
-            continue
-        if not patterns[engine].search(path.name) or stat.st_size > 2 * 1024 * 1024:
-            continue
-        item = {'name': path.name, 'size_bytes': stat.st_size,
-                'modified_utc': datetime.fromtimestamp(stat.st_mtime, timezone.utc).isoformat()}
-        try:
+            if path.is_symlink() or stat.st_mtime < started_at or stat.st_size > 2 * 1024 * 1024:
+                continue
             content = path.read_text(encoding='utf-8', errors='replace')
             if path.suffix == '.ips':
-                data = json.loads(content)
-                for key in ('procName', 'exception', 'termination'):
-                    if isinstance(data.get(key), (str, int, float)):
-                        item[key] = data[key]
+                decoder = json.JSONDecoder()
+                content = content.lstrip()
+                data, end = decoder.raw_decode(content)
+                remainder = content[end:].strip()
+                if remainder:
+                    data = json.loads(remainder)
+                if not isinstance(data, dict) or data.get('pid') not in observed_pids:
+                    continue
+                item = {'pid': data['pid']}
+                for key, fields in (('exception', ('type', 'signal')), ('termination', ('namespace', 'code'))):
+                    section = data.get(key)
+                    if isinstance(section, dict):
+                        item[key] = {field: section[field] for field in fields
+                                     if isinstance(section.get(field), (str, int, float))}
             else:
+                match = re.search(r'^Process:.*?\[(\d+)\]', content, re.MULTILINE)
+                if not match or int(match.group(1)) not in observed_pids:
+                    continue
+                item = {'pid': int(match.group(1))}
                 for line in content.splitlines()[:120]:
-                    if line.startswith(('Process:', 'Identifier:', 'Exception Type:',
-                                        'Termination Reason:', 'Code Type:')):
+                    if line.startswith(('Exception Type:', 'Termination Reason:')):
                         key, value = line.split(':', 1)
                         item[key.lower().replace(' ', '_')] = value.strip()[:300]
-        except (OSError, ValueError, json.JSONDecodeError):
-            item['read_error'] = 'unavailable_or_invalid_report'
+        except (OSError, ValueError):
+            continue
+        item['modified_utc'] = datetime.fromtimestamp(stat.st_mtime, timezone.utc).isoformat()
         reports.append(item)
     return sorted(reports, key=lambda item: item['modified_utc'], reverse=True)[:5]
 
@@ -540,7 +549,8 @@ def run(cycles, engine="chromium", summary_only=False, preprocess_only=False, in
                         }
                         for pid in sorted(process_ids) if pid in rows
                     ][:30]
-                    failure['crash_reports'] = darwin_recent_crash_reports(started_at, engine)
+                    observed_pids = {pid for pid, _ in darwin_identities}
+                    failure['crash_reports'] = darwin_recent_crash_reports(started_at, engine, observed_pids)
                 except Exception as diagnostic_error:
                     failure['diagnostic_error'] = type(diagnostic_error).__name__
             print(json.dumps(failure), flush=True)
