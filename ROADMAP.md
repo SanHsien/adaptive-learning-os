@@ -10,7 +10,7 @@
 
 1. **程序與復原** — macOS Seatbelt 實際拒絕 signal 時，POSIX process-group cleanup 已驗證保留所有權；仍待 4 GiB 硬記憶體限制、後代逃逸及三平台 watchdog／跨開機／中斷復原證據。
 2. **轉錄與媒體** — 四平台固定自然語音 HTTP 品質及 CLI 主程序異常退出、Windows 取消已實測；補足較長且多樣的自然教育語料、格式邊界及 Safari／Windows WebKit 驗收。
-3. **瀏覽器穩定性** — Linux／Windows／macOS 三引擎已取得原生 OS 壓力及 OCR 復原證據；macOS 已有取樣 RSS 與程序退出證據；補足程序覆蓋與 1,000 輪 OCR 記憶體成長原因。
+3. **瀏覽器穩定性** — Linux／Windows／macOS 三引擎已取得原生 OS 壓力及 OCR 復原證據；macOS 已取樣非後代安裝輔助程序並確認退出；補足 OS 程序覆蓋與 1,000 輪 OCR 記憶體成長原因。
 4. **結案稽核** — 覆核學習者／科目隔離、匯入原子性與回復、版本及備份相容、影音限制、相依安全、跨平台測試、CI 與 CodeQL。
 
 ### 結案條件

@@ -94,3 +94,6 @@ MP3 truncation fix commit: e2cdbb2afea9558fc65c5d27861aa64811c13872; date 2026-1
 2026-12-05：修復 macOS OCR 崩潰診斷報告未限定取樣 PID 及未處理雙 JSON IPS 格式的問題，修復 commit `cbc4595`。報告讀取限定 PID、時間、大小與欄位；實機崩潰尚未取得可用報告，完整程序覆蓋與 PID 重用限制仍待確認。
 
 2026-12-05：修復 ARM64 固定音訊重建雜湊不符，明確採 float64 stereo mean 與 PCM16 ties-to-even rounding。修復 commit `fad8676`；Linux ARM64 與 macOS ARM64 在 run `47508263166` 以原始固定雜湊取得正式 HTTP 成功。
+
+
+2026-12-05：修復 macOS 瀏覽器原生程序取樣以模糊路徑比對可能誤計無關程序的問題；修復 commit `5f549f198cb798bbbd8d23087fabaf7f33de0787`。改用版本化安裝根目錄或 .app 邊界、區分後代與安裝輔助程序；聚焦測試 2/2，macOS WebKit run 47511786073 取樣到 3 個非後代輔助程序，5 個取樣身分均退出。完整 OS/XPC 覆蓋仍待驗收。
