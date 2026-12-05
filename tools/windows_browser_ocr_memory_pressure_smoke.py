@@ -60,6 +60,18 @@ def wait_file(path, child, timeout=75):
         time.sleep(0.05)
 
 
+def add_pressure(blocks, budget, current):
+    if (len(blocks) * CHUNK + CHUNK > budget or
+            current['available_phys'] < PHYSICAL_RESERVE + CHUNK or
+            current['available_commit'] < COMMIT_RESERVE + CHUNK):
+        return False
+    block = bytearray(CHUNK)
+    for offset in range(0, CHUNK, 4096):
+        block[offset] = 1
+    blocks.append(block)
+    return True
+
+
 def run(engine):
     # This deliberately creates machine-wide physical pressure. Never run on
     # a developer workstation; only the disposable GitHub-hosted Windows VM.
@@ -85,28 +97,36 @@ def run(engine):
             if before['low_memory_notification']:
                 raise RuntimeError('Runner already reports low memory before pressure')
             budget = min(before['total_phys'] * 85 // 100,
-                         before['available_phys'] - PHYSICAL_RESERVE,
                          before['available_commit'] - COMMIT_RESERVE)
             deadline = time.monotonic() + 45
             while True:
                 current = snapshot(notification)
                 if current['low_memory_notification']:
                     break
-                if (len(blocks) * CHUNK + CHUNK > budget or
-                        current['available_phys'] < PHYSICAL_RESERVE + CHUNK or
-                        current['available_commit'] < COMMIT_RESERVE + CHUNK or
-                        time.monotonic() >= deadline):
+                if time.monotonic() >= deadline or not add_pressure(blocks, budget, current):
                     raise RuntimeError(f'Low-memory notification not reached within bounds: {current}')
-                block = bytearray(CHUNK)
-                for offset in range(0, CHUNK, 4096):
-                    block[offset] = 1
-                blocks.append(block)
-                del block
             print(json.dumps({'phase': 'pressure', 'before': before, 'during': current,
                               'allocated_bytes': len(blocks) * CHUNK}), flush=True)
             proceed.touch()
-            wait_file(Path(str(ready) + '.done'), child)
+            done = Path(str(ready) + '.done')
+            deadline = time.monotonic() + 75
+            samples = low_samples = replenishments = 0
+            while not done.exists():
+                if child.poll() is not None:
+                    raise RuntimeError(f'OCR exited during pressure: {child.returncode}')
+                if time.monotonic() >= deadline:
+                    raise TimeoutError('OCR did not complete the pressure cycle')
+                current = snapshot(notification)
+                samples += 1
+                if current['low_memory_notification']:
+                    low_samples += 1
+                elif add_pressure(blocks, budget, current):
+                    replenishments += 1
+                time.sleep(0.05)
             during_end = snapshot(notification)
+            print(json.dumps({'phase': 'pressure_samples', 'samples': samples,
+                              'low_samples': low_samples, 'replenishments': replenishments,
+                              'allocated_bytes': len(blocks) * CHUNK}), flush=True)
             blocks.clear()
             deadline = time.monotonic() + 15
             after = snapshot(notification)
@@ -116,8 +136,8 @@ def run(engine):
             print(json.dumps({'phase': 'release', 'during_end': during_end, 'after': after}), flush=True)
             if after['low_memory_notification']:
                 raise RuntimeError('Low-memory notification persisted after releasing allocation')
-            if not during_end['low_memory_notification']:
-                raise RuntimeError('Low-memory notification did not persist through OCR cycle')
+            if not low_samples or not during_end['low_memory_notification']:
+                raise RuntimeError('Low-memory notification not observed during and at end of OCR cycle')
             Path(str(proceed) + '.released').touch()
             if child.wait(timeout=90) != 0:
                 raise RuntimeError(f'OCR smoke exit {child.returncode}')

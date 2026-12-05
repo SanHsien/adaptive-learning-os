@@ -766,3 +766,5 @@ Linux 三引擎的上述有限輪數實機壓力與解除後復原已取得成�
 | WebKit | 1,173.84／1,169.42 | −0.38% | 1,170.49 → 1,167.11 |
 
 Chromium 的 GC 後 JS heap 僅由 2.39 增至 2.66 MiB，先前 60 輪 DOM 診斷亦無節點或監聽器累積；因此 private memory 增幅不能直接歸因於 JS heap 或 Worker 洩漏。Firefox 無對應 heap 指標，WebKit 的首末平均接近但 context 關閉後回收有限。各引擎的程序取樣範圍不同，不宜直接比較絕對占用量。單次首末窗口比較無法區分快取、配置器保留與持續洩漏；需在相同程序生命週期下觀察 OS 壓力前、中、解除後的工作集及 private memory，並記錄退出清理。P0 第三項仍開放。
+
+2026-12-05：Windows Chromium 真實 OS 低記憶體壓力首輪，Actions run `47484401649` / job `145562573807`（`eac2c45`），failure。16 GiB GitHub-hosted VM 實際配置 13,086,228,480 bytes，原生 low-memory notification 由 false 轉 true，available physical 13,665,452,032 → 635,850,752 bytes、memory load 20% → 96%。壓力輪 OCR 成功及取消已完成，瀏覽器取樣 Working Set 428.84 → 293.31 MiB、Private 172.67 → 189.50 MiB；但輪次結束時 available physical 回升至 1,057,189,888 bytes、low-memory notification=false，釋放配置後回升至 14,162,558,976 bytes（load 17%）。壓力持續條件失敗，第三輪及完整 Job 退出驗收未完成；下一輪在相同物理／commit 餘量與總配置上限內監測並補充壓力，記錄取樣數及低記憶體通知數。P0 仍開放。
