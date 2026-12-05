@@ -2,6 +2,16 @@ name: macOS browser OCR long-run acceptance
 
 on:
   workflow_dispatch:
+    inputs:
+      cycles:
+        description: OCR pairs per engine (1–1000)
+        type: number
+        default: 1000
+      engine:
+        description: Browser engine
+        type: choice
+        default: all
+        options: [all, chromium, firefox, webkit]
 
 permissions:
   contents: read
@@ -13,7 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        engine: [chromium, firefox, webkit]
+        engine: ${{ fromJSON(inputs.engine == 'all' && '["chromium","firefox","webkit"]' || format('["{0}"]', inputs.engine)) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -32,7 +42,27 @@ jobs:
         run: |
           python -m pip install playwright==1.65.2 pillow==13.0.0
           python -m playwright install "$BROWSER_ENGINE"
-      - name: Exercise 1000 successful and cancelled OCR pairs
+      - name: Check native process accounting API against macOS SDK
+        run: |
+          set -eu
+          probe=$(mktemp -d)
+          trap 'rm -rf "$probe"' EXIT
+          cat > "$probe/probe.c" <<'EOF'
+          #include <stddef.h>
+          #include <sys/resource.h>
+          _Static_assert(sizeof(struct rusage_info_v0) == 96, "rusage_info_v0 size");
+          _Static_assert(offsetof(struct rusage_info_v0, ri_user_time) == 16, "user time offset");
+          _Static_assert(offsetof(struct rusage_info_v0, ri_resident_size) == 64, "resident offset");
+          _Static_assert(offsetof(struct rusage_info_v0, ri_phys_footprint) == 72, "footprint offset");
+          _Static_assert(offsetof(struct rusage_info_v0, ri_proc_start_abstime) == 80, "start offset");
+          _Static_assert(offsetof(struct rusage_info_v0, ri_proc_exit_abstime) == 88, "exit offset");
+          int main(void) { return 0; }
+          EOF
+          xcrun clang -std=c11 -Wall -Werror "$probe/probe.c" -o "$probe/probe"
+          "$probe/probe"
+          python -u tools/browser_ocr_resource_smoke.py --native-abi-only
+      - name: Exercise successful and cancelled OCR pairs
         env:
           BROWSER_ENGINE: ${{ matrix.engine }}
-        run: python -u tools/browser_ocr_resource_smoke.py --engine "$BROWSER_ENGINE" --cycles 1000 --summary-only
+          OCR_CYCLES: ${{ inputs.cycles }}
+        run: python -u tools/browser_ocr_resource_smoke.py --engine "$BROWSER_ENGINE" --cycles "$OCR_CYCLES" --summary-only
