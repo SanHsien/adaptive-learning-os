@@ -1,5 +1,7 @@
 # 驗收清冊
 
+2026-12-05：macOS ARM64 正式 launcher 一小時真實 Whisper 回歸，GitHub Actions [run 47360327614](https://github.com/SanHsien/adaptive-learning-os/actions/runs/47360327614)，commit `f3fe258f137232a3102cf686213da732e52f20ce`。real-whisper job `145135793501` 成功：3600 秒合成音訊、259 段字幕、末段 3599.74 秒、耗時 735.24 秒；監督程序退出及暫存目錄移除均成功。server-tests job `145135792712` 成功：server 39 項（31 通過、8 略過），boot cleanup 26 項（11 通過、15 略過）。原生 RLIMIT_AS 仍回傳 -1／errno 22。此為合成音訊與 runner 回歸證據，未驗證自然人聲品質、整組 4 GiB 硬限制、實際斷電及 OS 終止拒絕。P0 仍未完成。
+
 2026-12-04：Whisper 字幕時間窗回歸，commit `4bf5d726277145b8be485f6ce8f09d0cfcd3c369`。修正跨越 120 秒推論邊界的字幕 cue 僅計入起始視窗，改為計入所有實際重疊視窗，並新增跨界覆蓋及缺漏視窗兩項回歸測試。Focused unittest 2/2、Python unittest discovery 123 項（100 通過、23 平台略過、0 失敗）、`py_compile` 與 `git diff --check` 通過。GitHub Actions CI run `47342086505` 及 CodeQL run `47342086514` 均成功。此修正驗證 smoke transcript 的時間窗覆蓋判定，不增加真實 Whisper 品質、macOS 4 GiB 硬限制或其他 P0 項目的驗收範圍。
 
 2026-12-04：Windows 11 本機回歸驗收，commit `c266d3677b28b337e38ee2026d46b2b703fd6b6f`。環境為 Windows 11 Pro build 26300、Python 3.14.10、Node.js 26.12.1。`npm ci` 安裝 42 套件，npm audit 0 vulnerabilities；安裝時 Tesseract.js 的 postinstall 因 npm install-scripts allowlist 未核准而略過，未變更允許清單。`npm test` 36/36 通過；Python unittest discovery 121 項，98 通過、23 項依平台條件略過；`compileall` 成功；21 個 tracked JavaScript 檔案 `node --check` 全數通過；`git diff --check` 通過。GitHub Actions 同一 commit 的 CI run `47325090847` 成功，包含 Ubuntu delegated cgroup v2 與轉錄測試；CodeQL run `47325090982` 的 Python 及 JavaScript/TypeScript security scan 均成功。此輪本機 Windows 測試不能替代 macOS／Linux 原生實機測試，23 項略過項目仍須依各平台證據驗收。P0 仍未完成。

@@ -5,7 +5,7 @@
 本機轉錄逾時後若無法確認程序終止，服務會拒絕後續轉錄；請檢查殘留程序及暫存資料，再重新啟動服務。
 
 
-Linux 本機轉錄在 cgroup v2 已委派且 `cpu`、`memory`、`pids` 控制器及 `cgroup.kill` 可用時，會以 cgroup 管理整個 worker 程序樹，設定 `memory.max`、`pids.max`，並由獨立 watchdog 累計 `cpu.stat`、逾時後清理整組程序。缺少必要委派或控制器時會拒絕啟動。此路徑已在 delegated Ubuntu CI 驗證記憶體、程序數、累計 CPU、`setsid` 後代及宿主退出清理；其他 POSIX 平台仍使用獨立程序群組，沒有等價的整組資源硬上限與逃逸防護。
+Linux 本機轉錄在 cgroup v2 已委派且 `cpu`、`memory`、`pids` 控制器及 `cgroup.kill` 可用時，會以 cgroup 管理整個 worker 程序樹，設定 `memory.max`、`pids.max`，並由獨立 watchdog 累計 `cpu.stat`、逾時後清理整組程序。缺少必要委派或控制器時會拒絕啟動。此路徑已在 delegated Ubuntu CI 驗證記憶體、程序數、累計 CPU、`setsid` 後代及宿主退出清理；macOS 正式轉錄入口以 Sandbox 禁止衍生程序、限制 CPU 時間 14400 秒，並由監督程序直接清理 worker；4 GiB 記憶體硬限制仍未驗收。其餘 POSIX 平台使用獨立程序群組，整組資源硬上限及逃逸防護仍待驗收。
 
 多音軌影音目前只轉錄第一條音軌，請先確認所需語言位於第一音軌。
 
@@ -49,7 +49,7 @@ Windows 一鍵轉錄工作使用 Job Object 回收根程序與衍生程序，已
 
 Windows 轉錄工作以暫停狀態建立子程序，將其加入 Job Object 後才恢復執行，以確保從開始執行起即受程序生命週期管理。真模型取消驗收可用 `--duration-seconds 20`（20–90 秒）縮短合成音訊，並用 `--first-segment-timeout 100`（30–300 秒）設定首次解碼等待上限。該啟動流程採用 Windows `NtResumeProcess`，跨版本相容性與長期壓力仍待驗證。
 
-在專案根目錄的獨立 Python 環境安裝 `faster-whisper==1.2.1` 及 `av==16.1.0`，執行 `python tools/local_server.py`，再開啟 `http://127.0.0.1:4173`（**不要**使用 `localhost` 或另開 `npx http-server`）。選擇家人及科目、匯入 100 MB 以內的 MP3/WAV/M4A/MP4/WebM，點「本機一鍵轉錄」。產生文字預覽後請人工校對，再明確按「儲存教材」。切換人、科目或檔案會取消舊任務；原始影音只寫入工作專屬暫存目錄，工作結束會清理。Linux 使用 XDG 狀態目錄，macOS 使用家目錄下的 Library/Application Support，並於下次啟動時復原清理已登記的舊開機工作；macOS 實機驗收及實際斷電耐久性仍待確認。此流程需要本機 Python 程序保持執行，不會自動安裝模型；第一次載入模型可能連線下載權重。請不要用真實敏感教材測試。
+在專案根目錄的獨立 Python 環境安裝 `faster-whisper==1.2.1` 及 `av==16.1.0`，執行 `python tools/local_server.py`，再開啟 `http://127.0.0.1:4173`（**不要**使用 `localhost` 或另開 `npx http-server`）。選擇家人及科目、匯入 100 MB 以內的 MP3/WAV/M4A/MP4/WebM，點「本機一鍵轉錄」。產生文字預覽後請人工校對，再明確按「儲存教材」。切換人、科目或檔案會取消舊任務；原始影音只寫入工作專屬暫存目錄，工作結束會清理。Linux 使用 XDG 狀態目錄，macOS 使用家目錄下的 Library/Application Support，並於下次啟動時復原清理已登記的舊開機工作；macOS ARM64 已有一小時合成音訊真模型推論及模擬跨開機清理的實測證據；實際重新開機、斷電耐久性與自然人聲品質仍待確認。此流程需要本機 Python 程序保持執行，不會自動安裝模型；第一次載入模型可能連線下載權重。請不要用真實敏感教材測試。
 
 這是單機測試功能，不提供公開服務或帳號安全隔離。CLI 仍可獨立使用；既有靜態網站模式只能人工輸入或匯入字幕。可執行 `python -m unittest discover -s tools -p 'test_*.py'` 檢查本機 HTTP 介面，或 `python tools/browser_transcription_smoke.py` 使用 Playwright 與合成影音驗證按鈕流程；兩者均不需要載入模型。
 
