@@ -1,5 +1,7 @@
 # Security review
 
+2026-12-05：修復 POSIX supervisor 遭遇訊號拒絕時清理執行緒提前退出的問題；修復 commit `a54de05131da9b44757d15369007c5e88dfcdaae`。macOS ARM64 run 47513241851 的暫時性拒絕重試及永久拒絕所有權保留測試均通過；永久拒絕仍需外部清理。
+
 2026-12-04：修復 Windows 登記暫存目錄清理時未重新核對身分及 ACL、深層 junction 隔離，以及最終 rmdir 失敗後的標記復原。修復 commit：4253a775bf53eab12a831075ac47c2592539e23e。Windows boot cleanup 回歸 13 通過、11 POSIX 略過（chunk 4a60c4）；實際斷電及 POSIX 回歸仍待驗收。
 
 2026-12-04：修復 Linux 正常退出及 watchdog 清理順序可能提前移除暫存所有權標記的問題；修復 commit：dbdbac253d970246a7346c80bb11fa9ac812eded。CI 84 通過、15 略過（run 47193400962），新增兩項清理回歸通過；實際斷電仍待驗收。

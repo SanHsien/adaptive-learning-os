@@ -826,3 +826,5 @@ RSS 包含共享頁面，不能視為 private memory 或 physical footprint；PI
 
 
 2026-12-05：macOS ARM64 正式 PosixWorker signal-denial 驗收（commit `def0bc8f15c83700d51b55dac92f3c3345799b18`、run `47512524615` / job `145650805622`）success。macOS 26.7.2、Python 3.15.2；實際 supervisor 套用 Seatbelt deny signal，使用原始 launch_worker/close_worker_job 及獨立測試程序。核心拒絕 signal（EPERM）；close 在 10 秒後回報未確認，supervisor ownership 保留，worker 仍持鎖，隔離父程序終止其自有 group 後鎖釋放。Server 41 tests（8 skipped）、boot 26 tests（15 skipped），新增測試實際執行通過；同 SHA CI 47512524705 與 CodeQL 47512524796 success。此為隔離程序故障注入及外部清理證據，尚未證明正式 supervisor 自行復原、整機中斷或 4 GiB 硬限制。P0 第一項仍開放。
+
+2026-12-05：POSIX supervisor 清理重試修復（SHA `a54de05131da9b44757d15369007c5e88dfcdaae`），macOS ARM64 26.7.2／Python 3.15.2 [run 47513241851](https://github.com/SanHsien/adaptive-learning-os/actions/runs/47513241851) / job 145653036175 success。Server 42 項（34 通過、8 略過），boot 26 項（11 通過、15 略過）；直接 worker 與 group 各注入一次 EPERM，正式 launcher/close 自動重試後 supervisor 以 SIGKILL 退出、所有權清除、worker 檔案鎖釋放。永久 Seatbelt 拒絕回歸亦通過，仍需隔離父程序清理。Windows server 42 項（33 通過、9 略過）。暫時性 EPERM 為故障注入，後續使用真實訊號；不代表永久 OS 拒絕、逃逸後代或整機中斷已解決。P0 第一項仍開放。
