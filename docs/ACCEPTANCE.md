@@ -723,3 +723,15 @@ Large-v2 30 秒有界診斷 INT8 與 INT8_FLOAT16 均初始化失敗，Job 峰�
 2026-12-05：Windows WebKit 27.2 MP3 原生元素診斷（session 48445，exit 1）：相同 MP3 bytes 的獨立 audio 與 video context 均回報 NotSupportedError、MediaError 4、readyState 0、networkState 3，canPlayType 為 probably；五格式播放 0/5、切換科目清理 5/5。原生元素亦重現 Windows 解碼失敗；macOS MP3 時間停滯的根因仍待對照。
 
 2026-12-05：macOS ARM64 Playwright WebKit 27.2 原生元素對照 run `47469206745` / job `145513416436`（`22a4806`）仍為 4/5；相同 MP3 bytes 的原生 audio 播放 0.308985 秒（duration 2.037551 秒），video 僅 0.000139042 秒即 ended，無 MediaError。修正 `ba01374cd1b6383f05a932b39555028a8931bb3f` 依可信 MIME 選擇 audio/video 並隔離舊元素事件。Windows Chromium 159.0.8154.6、Firefox 159.0 各 5/5 實際播放，10/10 科目切換清理成功，元素類型、名稱及 controls 斷言通過；合成本機轉錄、範圍限定儲存與跨學習者取消通過（session 20067、chunks 396bd4/a1f5c4/37a40d，exit 0）。Node 36/36、JS/Python 語法與 diff 檢查通過（02702e）。macOS ARM64 Playwright WebKit 27.2 修正後複驗 run `47470225227` / job `145516739012`，commit `74971d198294c8eb38fa0bd20df758c3b3fe224d`，成功：WAV、MP3、M4A、MP4、WebM 皆實際播放（0.286–0.323 秒）、error:null，5/5 科目切換清理成功。相同 SHA 的 CI `47470226048` 與 CodeQL `47470226002` 成功。Safari 品牌瀏覽器與 Windows WebKit 解碼仍待驗收。P0 未結案。
+
+2026-12-05：Windows 11 自然英文語音基準（LibriSpeech test-clean，OpenSLR 12，CC BY 4.0；來源 https://openslr.trmal.net/resources/12/test-clean.tar.gz，346,663,984 bytes，SHA-256 `39fde525e59672dc6d1551919b1478f724438a95aa55f874b576be21967e6c23`）。依 tar archive 順序選取最先出現的四位不同說話者各一筆 FLAC，使用同一 archive 的人工參考逐字稿；Python 3.14、faster-whisper 1.2.1、CTranslate2 4.9.1、Small CPU INT8、4 threads、local_files_only，直接呼叫正式 `decode_bounded`、`transcribe_segments`（en、非批次）及 `render_srt`。以小寫英文字母及單字內撇號分詞，計算單字 Levenshtein 距離。
+
+| Utterance | 秒 | 參考字數 | 編輯錯誤 | WER | 推論及解碼秒數 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 6930-75918-0000 | 3.505 | 8 | 0 | 0% | 2.59 |
+| 1320-122617-0003 | 6.285 | 22 | 0 | 0% | 2.58 |
+| 5639-40744-0032 | 17.430 | 55 | 2 | 3.64% | 5.89 |
+| 260-123440-0018 | 3.640 | 10 | 1 | 10% | 4.37 |
+| 合計 | 30.860 | 95 | 3 | 3.16% | 15.43 |
+
+四筆均產生非空字幕，7 cues 通過正式 SRT 時間碼單調性及音訊長度邊界斷言，程序 exit 0（session 36535，chunk `27ee5f`）。參考稿無時間對齊標註，不能推論字幕時間精度。這是四筆乾淨英文朗讀短片段基準，未設定品質通過門檻，未驗證繁體中文教材、噪音、長自然語音或正式 HTTP 資源限制。P0 仍開放。
