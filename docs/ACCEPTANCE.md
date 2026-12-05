@@ -739,3 +739,7 @@ Large-v2 30 秒有界診斷 INT8 與 INT8_FLOAT16 均初始化失敗，Job 峰�
 | 合計 | 30.860 | 95 | 3 | 3.16% | 15.43 |
 
 四筆均產生非空字幕，7 cues 通過正式 SRT 時間碼單調性及音訊長度邊界斷言，程序 exit 0（session 36535，chunk `27ee5f`）。參考稿無時間對齊標註，不能推論字幕時間精度。這是四筆乾淨英文朗讀短片段基準，未設定品質通過門檻，未驗證繁體中文教材、噪音、長自然語音或正式 HTTP 資源限制。P0 仍開放。
+
+2026-12-05：Linux Chromium cgroup v2 實機記憶體壓力驗收，commit `6aa6cd99d7e97b81b023c4a64e56cd8f886959c7`，Actions run `47480873529` / job `145551242017`，success。`tools/linux_browser_ocr_memory_pressure_smoke.py` 在同一瀏覽器執行壓力前、壓力中與解除後各一輪成功及取消 OCR；memory.max 1,610,612,736 bytes，memory.high 390,565,888 bytes；取樣 current 289,902,592 → 390,299,648（峰值）→ 110,968,832 bytes（解除壓力後），high events +404、pgsteal +87,654、memory PSI some total +256,821 μs。壓力 worker 釋放、同一瀏覽器恢復、cgroup populated=0、目錄移除均通過。證據限於 Linux Chromium 的三輪合成 OCR 與指定 cgroup，尚未覆蓋其他引擎或平台的 OS 壓力回收及長期穩定性。
+
+2026-12-05：macOS 原生 Safari 27.2，commit `a642810041e998870a1d93116d2789daecdf7e5e`，Actions run `47477864322` / job `145541508427`，failure。WAV fixture 176,478 bytes、audio/x-wav，可信 input/change 事件均收到，但原生 File 全檔／slice 的 arrayBuffer 與 FileReader 四種讀取均回傳 NotReadableError，應用預覽保持隱藏並顯示 I/O read failure。失敗發生於播放前的檔案讀取；尚未定位根因或證明正式應用有缺陷，原生 Safari 媒體驗收仍開放。
