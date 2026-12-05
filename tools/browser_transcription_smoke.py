@@ -79,7 +79,7 @@ def run():
                         'name': 'synthetic.wav', 'mimeType': 'text/html',
                         'buffer': b'RIFF\x24\x00\x00\x00WAVEfmt ' + b'\x00' * 32})
                     page.wait_for_function("() => document.querySelector('#mediaPreview').src.startsWith('blob:')")
-                    assert page.locator('#mediaPreview').evaluate("async element => (await fetch(element.src)).headers.get('content-type') === 'audio/wav'")
+                    assert page.locator('#mediaPreview').evaluate("async element => element.tagName === 'AUDIO' && (await fetch(element.src)).headers.get('content-type') === 'audio/wav'")
                     page.locator('#runTranscription').click()
                     page.get_by_text('本機轉錄完成', exact=False).wait_for()
                     assert page.locator('#material').input_value() == '合成教材'

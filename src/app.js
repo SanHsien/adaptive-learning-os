@@ -216,11 +216,22 @@ $('materialFile').addEventListener('change', event => safe(async () => {
     clearImagePreview();
     clearMediaPreview();
     mediaPreviewUrl = createPreviewUrl(file, source.type);
-    $('mediaPreview').setAttribute('src', mediaPreviewUrl);
-    $('mediaPreview').setAttribute('aria-label', source.name);
+    const preview = document.createElement(source.type.startsWith('audio/') ? 'audio' : 'video');
+    preview.id = 'mediaPreview';
+    preview.controls = true;
+    preview.preload = 'metadata';
+    preview.style.maxWidth = '100%';
+    if (preview.tagName === 'VIDEO') {
+      preview.playsInline = true;
+      preview.style.maxHeight = '300px';
+    }
+    preview.setAttribute('aria-label', source.name);
+    preview.addEventListener('error', handleMediaPreviewError);
+    $('mediaPreview').replaceWith(preview);
     $('mediaPanel').hidden = false;
     pendingMaterialSource = source;
     pendingMediaFile = file;
+    preview.src = mediaPreviewUrl;
     $('material').value = '';
     $('materialOrigin').textContent = `影音來源：${source.name}（尚無逐字稿；可手動輸入或另行匯入文字逐字稿）`;
     notify('影音僅暫時播放。可按「本機一鍵轉錄」或自行輸入逐字稿，完成後請校對。');
@@ -245,13 +256,13 @@ mediaPreviewError.setAttribute('role', 'status');
 mediaPreviewError.hidden = true;
 mediaPreviewError.textContent = '此瀏覽器無法預覽目前影音。仍可使用本機一鍵轉錄或手動輸入逐字稿。';
 $('mediaPanel').append(mediaPreviewError);
-$('mediaPreview').addEventListener('error', event => {
+function handleMediaPreviewError(event) {
   const preview = event.currentTarget;
-  if (mediaPreviewUrl && pendingMediaFile && !$('mediaPanel').hidden &&
+  if (preview === $('mediaPreview') && mediaPreviewUrl && pendingMediaFile && !$('mediaPanel').hidden &&
       preview.getAttribute('src') === mediaPreviewUrl && preview.error) {
     mediaPreviewError.hidden = false;
   }
-});
+}
 
 const transcriptionButton = document.createElement('button');
 transcriptionButton.id = 'runTranscription';

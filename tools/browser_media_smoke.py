@@ -98,6 +98,10 @@ def run(engine):
                 page.locator('#materialFile').set_input_files(str(fixture))
                 page.wait_for_function("() => !document.querySelector('#mediaPanel').hidden && document.querySelector('#mediaPreview').src.startsWith('blob:')")
                 preview = page.locator('#mediaPreview')
+                expected_tag = 'AUDIO' if mime.startswith('audio/') else 'VIDEO'
+                assert preview.evaluate('(media) => media.tagName') == expected_tag
+                assert preview.get_attribute('aria-label') == fixture.name
+                assert preview.evaluate('(media) => media.controls')
                 url = preview.get_attribute('src')
                 result = preview.evaluate("""async media => {
                     media.muted = true;
