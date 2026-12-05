@@ -1,0 +1,32 @@
+name: Linux browser OCR memory pressure acceptance
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  memory-pressure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Install Chromium OCR smoke dependencies
+        run: |
+          python3 -m venv "$RUNNER_TEMP/browser-venv"
+          "$RUNNER_TEMP/browser-venv/bin/python" -m pip install playwright==1.65.2 pillow==13.0.0
+          "$RUNNER_TEMP/browser-venv/bin/python" -m playwright install --with-deps chromium
+          sudo apt-get install -y fonts-noto-cjk
+      - name: Apply bounded delegated cgroup v2 memory pressure and verify OCR recovery
+        run: |
+          sudo systemd-run --scope --property=Delegate=yes \
+            --working-directory="$GITHUB_WORKSPACE" --setenv=PLAYWRIGHT_BROWSERS_PATH="$HOME/.cache/ms-playwright" --setenv=HOME="$HOME" --setenv=SUDO_UID="$(id -u)" --setenv=SUDO_GID="$(id -g)" \
+            "$RUNNER_TEMP/browser-venv/bin/python" -u tools/linux_browser_ocr_memory_pressure_smoke.py --engine chromium

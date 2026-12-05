@@ -8,6 +8,7 @@ from ctypes import wintypes
 import json
 import os
 import time
+from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
@@ -56,12 +57,17 @@ def process_memory(processes):
             "reported_processes": len(processes), "by_process": details}
 
 
-def run(cycles, engine="chromium", summary_only=False, preprocess_only=False, init_only=False):
+def run(cycles, engine="chromium", summary_only=False, preprocess_only=False, init_only=False,
+        ready_file=None, continue_file=None):
+    if bool(ready_file) != bool(continue_file):
+        raise ValueError("ready-file and continue-file must be provided together")
+    if ready_file and (cycles != 3 or preprocess_only or init_only):
+        raise ValueError("Pressure smoke requires three full OCR cycles")
     with local_server() as origin, sync_playwright() as playwright:
         baseline_pids = set(descendant_pids(os.getpid())) if os.name == "nt" else set()
         handles = {}
         executable = os.environ.get('PLAYWRIGHT_CHROMIUM_EXECUTABLE')
-        options = {'executable_path': executable} if executable else {'channel': 'chrome'}
+        options = {'executable_path': executable} if executable else ({'channel': 'chrome'} if os.name == 'nt' else {})
         if engine != 'chromium':
             options = {}
         browser = getattr(playwright, engine).launch(**options, headless=True, timeout=20000)
@@ -112,14 +118,20 @@ def run(cycles, engine="chromium", summary_only=False, preprocess_only=False, in
                 window.fixture = await new Promise(resolve => canvas.toBlob(resolve));
                 const original = Tesseract.createWorker;
                 window.ocrStarted = 0;
+                window.pressureGateEnabled = false;
+                window.releasePressureGate = null;
                 Tesseract.createWorker = async (...args) => {
                     const worker = await original(...args);
                     const recognize = worker.recognize.bind(worker);
                     worker.recognize = (...params) => {
                         window.ocrStarted++;
-                        const result = recognize(...params);
-                        if (window.cancelOnRecognize) window.controller.abort();
-                        return result;
+                        const recognizeNow = () => {
+                            const result = recognize(...params);
+                            if (window.cancelOnRecognize) window.controller.abort();
+                            return result;
+                        };
+                        if (!window.pressureGateEnabled) return recognizeNow();
+                        return new Promise(resolve => { window.releasePressureGate = resolve; }).then(recognizeNow);
                     };
                     return worker;
                 };
@@ -177,9 +189,20 @@ def run(cycles, engine="chromium", summary_only=False, preprocess_only=False, in
                     if init_only:
                         page.evaluate('window.initializeOCR()')
                     else:
+                        pressure_gate = bool(ready_file and index == 1 and not cancel)
+                        if pressure_gate:
+                            page.evaluate('window.pressureGateEnabled = true')
                         expected = page.evaluate('window.ocrStarted') + 1
                         page.evaluate('cancel => window.startOCR(cancel)', cancel)
                         page.wait_for_function('count => window.ocrStarted >= count', arg=expected, timeout=45000)
+                        if pressure_gate:
+                            Path(ready_file).write_text("ocr_started", encoding="ascii")
+                            deadline = time.monotonic() + 90
+                            while not Path(continue_file).exists():
+                                if time.monotonic() >= deadline:
+                                    raise TimeoutError("Timed out waiting for scoped memory pressure")
+                                time.sleep(0.05)
+                            page.evaluate('window.releasePressureGate(); window.pressureGateEnabled = false; window.releasePressureGate = null')
                         page.wait_for_function('window.outcome !== null', timeout=45000)
                         outcome = page.evaluate('window.outcome')
                         assert outcome == ({'error': 'AbortError'} if cancel else {'ok': True}), outcome
@@ -191,6 +214,14 @@ def run(cycles, engine="chromium", summary_only=False, preprocess_only=False, in
                     new_workers = created_workers - prior_workers
                     assert new_workers, 'No real worker target creation observed'
                     assert new_workers <= destroyed_targets, 'Worker destruction event missing'
+                if ready_file and index == 1:
+                    done_file = Path(str(ready_file) + '.done')
+                    done_file.write_text('pressure_cycle_done', encoding='ascii')
+                    deadline = time.monotonic() + 90
+                    while not Path(str(continue_file) + '.released').exists():
+                        if time.monotonic() >= deadline:
+                            raise TimeoutError('Timed out waiting for pressure release')
+                        time.sleep(0.05)
                 if cdp:
                     cdp.send('HeapProfiler.collectGarbage')
                     metrics = {m['name']: m['value'] for m in cdp.send('Performance.getMetrics')['metrics']}
@@ -235,8 +266,11 @@ if __name__ == '__main__':
     parser.add_argument('--cycles', type=int, default=20, choices=range(1, 1001), metavar='1-1000')
     parser.add_argument('--engine', choices=('chromium', 'firefox', 'webkit'), default='chromium')
     parser.add_argument('--summary-only', action='store_true', help='Print bounded progress and first/last samples')
+    parser.add_argument('--ready-file', help='Signal when the first OCR worker is waiting at the pressure gate')
+    parser.add_argument('--continue-file', help='Wait for this file before starting the first OCR recognition')
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument('--preprocess-only', action='store_true', help='Measure actual image preprocessing without starting OCR workers')
     modes.add_argument('--init-only', action='store_true', help='Measure preprocessing and real worker initialization/termination without recognition')
     args = parser.parse_args()
-    run(args.cycles, args.engine, args.summary_only, args.preprocess_only, args.init_only)
+    run(args.cycles, args.engine, args.summary_only, args.preprocess_only, args.init_only,
+        args.ready_file, args.continue_file)
