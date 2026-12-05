@@ -1,0 +1,90 @@
+"""Native Safari playback acceptance using the same synthetic media fixtures."""
+import json
+import tempfile
+from pathlib import Path
+
+from selenium import webdriver
+from selenium.webdriver.common.by import By
+from selenium.webdriver.support.ui import Select, WebDriverWait
+
+from browser_media_smoke import FORMATS, generate_fixture
+from browser_smoke import local_server
+
+
+def run():
+    results = []
+    with tempfile.TemporaryDirectory() as directory, local_server() as origin:
+        driver = webdriver.Safari()
+        try:
+            driver.set_script_timeout(15)
+            wait = WebDriverWait(driver, 10)
+            driver.get(origin)
+
+            def element(selector):
+                return driver.find_element(By.CSS_SELECTOR, selector)
+
+            def select_subject(name):
+                wait.until(lambda _: name in [option.text for option in Select(element('#subject')).options])
+                Select(element('#subject')).select_by_visible_text(name)
+                wait.until(lambda _: element('#workspace').is_displayed()
+                           and element('#contextTitle').text == f'Safari smoke / {name}')
+
+            element('#learnerName').send_keys('Safari smoke')
+            element('#addLearner button').click()
+            wait.until(lambda _: 'Safari smoke' in [option.text for option in Select(element('#learner')).options])
+            Select(element('#learner')).select_by_visible_text('Safari smoke')
+            wait.until(lambda _: element('#subjectName').is_enabled())
+            for subject in ('Media A', 'Media B'):
+                element('#subjectName').send_keys(subject)
+                element('#addSubject button').click()
+                select_subject(subject)
+
+            for extension, mime, codecs in FORMATS:
+                select_subject('Media A')
+                fixture = generate_fixture(Path(directory), extension, mime, codecs)
+                element('#materialFile').send_keys(str(fixture))
+                wait.until(lambda _: driver.execute_script(
+                    "return !document.querySelector('#mediaPanel').hidden && document.querySelector('#mediaPreview').src.startsWith('blob:')"))
+                preview = element('#mediaPreview')
+                assert preview.tag_name == ('audio' if mime.startswith('audio/') else 'video')
+                assert preview.get_attribute('aria-label') == fixture.name
+                assert preview.get_property('controls')
+                url = preview.get_property('src')
+                result = driver.execute_async_script("""
+                    const media = arguments[0], done = arguments[arguments.length - 1];
+                    media.muted = true;
+                    (async () => {
+                        try {
+                            await Promise.race([media.play(), new Promise((_, reject) =>
+                                setTimeout(() => reject(new Error('play timeout')), 5000))]);
+                            const until = performance.now() + 5000;
+                            while (media.currentTime < 0.28 && !media.error && performance.now() < until)
+                                await new Promise(resolve => setTimeout(resolve, 50));
+                            done({time: media.currentTime, error: media.error?.code ?? null});
+                        } catch (error) {
+                            done({time: media.currentTime, error: media.error?.code ?? null, exception: String(error)});
+                        }
+                    })();
+                """, preview)
+                played = result['time'] >= 0.28 and result['error'] is None and 'exception' not in result
+                select_subject('Media B')
+                wait.until(lambda _: driver.execute_script(
+                    "return document.querySelector('#mediaPanel').hidden && !document.querySelector('#mediaPreview').hasAttribute('src') && document.querySelector('#mediaPreviewError').hidden"))
+                assert driver.execute_async_script("""
+                    const done = arguments[arguments.length - 1];
+                    fetch(arguments[0]).then(() => done(false), () => done(true));
+                """, url), 'preview URL survived subject switch'
+                record = {'format': extension, 'played': played, 'cleanup': True, **result}
+                results.append(record)
+                print(json.dumps(record), flush=True)
+            print(json.dumps({'browser': driver.capabilities.get('browserName'),
+                              'version': driver.capabilities.get('browserVersion'),
+                              'played': sum(item['played'] for item in results),
+                              'total': len(results)}), flush=True)
+        finally:
+            driver.quit()
+    assert all(item['played'] for item in results), 'one or more formats failed actual playback'
+
+
+if __name__ == '__main__':
+    run()
