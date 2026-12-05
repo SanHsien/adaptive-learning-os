@@ -15,9 +15,6 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
-from playwright.sync_api import sync_playwright
-
-from browser_smoke import local_server
 from real_whisper_resource_smoke import (
     descendant_pids, retain_process_handles, wait_for_process_exits, close_process_handles,
 )
@@ -98,11 +95,24 @@ def darwin_descendants(rows, root):
         found.update(children)
 
 
+def darwin_browser_root(executable):
+    """Use the versioned Playwright installation, including sibling XPC bundles."""
+    path = Path(executable).resolve()
+    for parent in path.parents:
+        if re.fullmatch(r'(?:webkit|firefox|chromium(?:_headless_shell)?)-[0-9]+', parent.name):
+            return parent
+    for parent in reversed(path.parents):
+        if parent.suffix == '.app':
+            return parent
+    return path.parent
+
+
 def darwin_browser_processes(rows, root, browser_root):
-    """Include browser descendants and helpers launched through macOS XPC."""
-    bundle = str(browser_root).casefold()
+    """Include descendants and executables under the scoped browser installation."""
+    prefix = str(browser_root).rstrip('/').casefold() + '/'
     descendants = darwin_descendants(rows, root)
-    bundled = {pid for pid, row in rows.items() if bundle in row[3].casefold()}
+    bundled = {pid for pid, row in rows.items()
+               if row[3].casefold().startswith(prefix)}
     return descendants | bundled
 
 
@@ -273,6 +283,9 @@ def run(cycles, engine="chromium", summary_only=False, preprocess_only=False, in
         raise ValueError("ready-file and continue-file must be provided together")
     if ready_file and (cycles != 3 or preprocess_only or init_only):
         raise ValueError("Pressure smoke requires three full OCR cycles")
+    from playwright.sync_api import sync_playwright
+    from browser_smoke import local_server
+
     with local_server() as origin, sync_playwright() as playwright:
         baseline_pids = set(descendant_pids(os.getpid())) if os.name == "nt" else set()
         handles = {}
@@ -282,7 +295,7 @@ def run(cycles, engine="chromium", summary_only=False, preprocess_only=False, in
         started_at = time.time()
         browser_type = getattr(playwright, engine)
         browser_executable = browser_type.executable_path
-        browser_root = str(Path(browser_executable).resolve().parent) if darwin else None
+        browser_root = darwin_browser_root(browser_executable) if darwin else None
         if darwin:
             read_rusage = darwin_rusage_reader()
             rows = darwin_process_snapshot()
@@ -339,7 +352,8 @@ def run(cycles, engine="chromium", summary_only=False, preprocess_only=False, in
             def memory_sample():
                 if darwin:
                     rows = darwin_process_snapshot()
-                    processes = {pid: 'descendant_or_bundle_helper'
+                    descendants = darwin_descendants(rows, os.getpid())
+                    processes = {pid: ('descendant' if pid in descendants else 'installation_helper')
                                  for pid in darwin_browser_processes(rows, os.getpid(), browser_root)
                                  if (pid, rows[pid][2]) not in darwin_baseline}
                     if targets:
