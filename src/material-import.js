@@ -140,7 +140,7 @@ export async function parseMaterialFile(file, signal) {
           const reader = page.streamTextContent().getReader();
           const lines = [];
           let length = charCount;
-          const onAbort = () => { void reader.cancel().catch(() => {}); };
+          const onAbort = () => { void reader.cancel(new Error("PDF extraction aborted")).catch(() => {}); };
           signal?.addEventListener('abort', onAbort, {once: true});
           try {
             while (true) {
@@ -157,7 +157,7 @@ export async function parseMaterialFile(file, signal) {
             }
           } finally {
             signal?.removeEventListener('abort', onAbort);
-            await reader.cancel();
+            void reader.cancel(new Error("PDF text extraction finished")).catch(() => {});
           }
           text = lines.join(' ').trim();
           if (!text) {
