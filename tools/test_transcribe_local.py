@@ -251,6 +251,40 @@ class TranscriptionTests(unittest.TestCase):
                     self.assertFalse(dest.exists())
         fake_module.WhisperModel.assert_not_called()
 
+    def test_mp3_gapless_sample_boundary(self):
+        import importlib.util
+        if not importlib.util.find_spec('av') or not importlib.util.find_spec('numpy'):
+            self.skipTest('Optional PyAV and NumPy dependencies')
+        import av
+        import numpy as np
+        from transcribe_local import decode_bounded, SAMPLE_RATE
+        with tempfile.TemporaryDirectory() as folder:
+            for rate in (44100, 48000):
+                for write_xing in ('0', '1'):
+                    for seconds in (2, 3):
+                        with self.subTest(rate=rate, write_xing=write_xing, seconds=seconds):
+                            source = Path(folder) / 'boundary.mp3'
+                            with av.open(str(source), 'w', options={'write_xing': write_xing}) as container:
+                                stream = container.add_stream('mp3', rate=rate)
+                                stream.layout = 'mono'
+                                frame = av.AudioFrame.from_ndarray(
+                                    np.zeros((1, rate * seconds), dtype=np.int16), format='s16', layout='mono')
+                                frame.sample_rate = rate
+                                for packet in stream.encode(frame):
+                                    container.mux(packet)
+                                for packet in stream.encode(None):
+                                    container.mux(packet)
+                            decoded = len(decode_bounded(source, max_seconds=4))
+                            if write_xing == '1':
+                                self.assertEqual(decoded, seconds * SAMPLE_RATE)
+                            else:
+                                self.assertGreater(decoded, seconds * SAMPLE_RATE)
+                            if seconds == 2 and write_xing == '1':
+                                self.assertEqual(len(decode_bounded(source, max_seconds=2)), 2 * SAMPLE_RATE)
+                            else:
+                                with self.assertRaises(TranscriptionLimitError):
+                                    decode_bounded(source, max_seconds=2)
+
     def test_actual_hour_decode_boundary(self):
         import importlib.util
         if not importlib.util.find_spec('av') or not importlib.util.find_spec('numpy'):
