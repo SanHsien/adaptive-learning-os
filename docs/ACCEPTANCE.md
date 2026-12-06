@@ -7,7 +7,7 @@
 | 項目 | 結果及證據範圍 |
 | --- | --- |
 | 核心功能 | 採既有學習者／科目隔離、匯入回復、版本／備份相容、媒體限制回歸及合成資料瀏覽器實測。 |
-| 最終本機回歸 | 基準 a4c352d：npm ci、Node 36/36、JS 語法檢查、Python 133 項（106 通過、27 略過）、相依新鮮度 19/19、npm audit 0 漏洞、CodeQL 開放警示 0；命令 session 34219 最終 exit 0（chunk 686aa9）。Python 測試輸出含程序回收未確認警告；不據此推論實際程序已回收。基準 CI 47615598700、CodeQL 47615598668 成功。交付文件 commit 的 CI／CodeQL 另依 GitHub Actions 結果判定。 |
+| 最終本機回歸 | 基準 a4c352d：npm ci、Node 36/36、JS 語法檢查、Python 133 項（106 通過、27 略過）、相依新鮮度 19/19、npm audit 0 漏洞、CodeQL 開放警示 0；命令 session 34219 最終 exit 0（chunk 686aa9）。Python 測試輸出含程序回收未確認警告；不據此推論實際程序已回收。基準 CI 47615598700、CodeQL 47615598668 成功。交付文件 commit 24aeab0 的 CI 47616976221 與 CodeQL 47616976109 均成功。後續安全補驗收另見 [ROADMAP](../ROADMAP.md)，不重新開啟 P0。 |
 | 程序與退出 | Windows Job Object、Linux delegated cgroup v2、macOS 正式 launcher 的既有資源／退出實測僅適用於記錄環境及情境；Linux cgroup 已有資源限制及退出證據。 |
 | 轉錄與媒體 | 固定 43.83 秒自然教育語音四平台 CER 6/207（2.90%），低於該樣本診斷門檻 20%，僅部分品質驗收；Windows Common Voice zh-TW 100 段 CER 18.44% 未設通過門檻，11 分鐘教育語料亦為診斷。既有合成一小時 HTTP 真模型與格式測試僅證明記錄條件下的流程。所有草稿須人工校對。 |
 | OCR 與瀏覽器 | 採已有合成 E2E、三平台壓力／退出與復原證據；Windows 三引擎及 macOS WebKit 的千輪測試已有 worker 退出紀錄，仍有間歇崩潰及記憶體成長限制。 |

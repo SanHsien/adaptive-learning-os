@@ -75,7 +75,7 @@ tests/ocr.test.js             影像大小上限、取消時終止 Worker
 tools/browser_smoke.py        真實 Chrome + Playwright，合成圖片與掃描 PDF 驗收 OCR（本機手動跑）
 ```
 
-CI（`.github/workflows/ci.yml`）在 push／PR 到 `main` 或手動觸發（`workflow_dispatch`）時跑 `npm ci`、`npm test`（`node --test`）與所有 `src/*.js`、`tests/*.js` 的 `node --check`。瀏覽器煙霧測試不在 CI 內，結果要另外回報。
+CI（`.github/workflows/ci.yml`）在 push／PR 到 `main` 或手動觸發（`workflow_dispatch`）時跑 `npm ci`、`npm test`（`node --test`）與所有 `src/*.js`、`tests/*.js` 的 `node --check`。CI 另執行 Linux delegated cgroup v2 與 Python 轉錄測試；瀏覽器煙霧測試結果另行記錄。LearnForge 保留既有 IndexedDB、備份 schema 與轉錄狀態目錄識別碼，避免品牌改名造成資料不相容。
 
 ## 第三方元件
 

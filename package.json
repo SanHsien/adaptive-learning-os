@@ -1,11 +1,11 @@
 {
-  "name": "adaptive-learning-os",
+  "name": "learnforge",
   "version": "0.1.0",
   "private": true,
   "type": "module",
   "scripts": {
     "test": "node --test",
-    "serve": "npx --yes http-server . -p 4173 -c-1"
+    "serve": "python tools/local_server.py"
   },
   "devDependencies": {
     "@tesseract.js-data/chi_tra": "^1.0.0",

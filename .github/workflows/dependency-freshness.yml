@@ -66,7 +66,7 @@ jobs:
           CHECKER_NEEDS_ATTENTION: ${{ steps.deps.outputs.needs_attention }}
         run: |
           open_prs="$(gh pr list \
-            --repo SanHsien/adaptive-learning-os \
+            --repo "$GITHUB_REPOSITORY" \
             --state open \
             --author app/dependabot \
             --json number,title,url)"

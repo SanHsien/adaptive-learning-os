@@ -1,4 +1,18 @@
-# Security review
+# LearnForge repository review
+
+## 2026-12-06｜目前審查（基準 24aeab0）
+
+| 優先級 | 發現與處置 |
+| --- | --- |
+| P1 | `package.json` 原預設 npx 靜態服務未明確綁定 loopback，且可能提供 repo 根目錄內容。改採既有 `tools/local_server.py` 的 loopback 與靜態資源白名單，避免臨時下載未固定版本的 http-server；舊 localhost origin 需先匯出備份。 |
+| P1 | `src/material-import.js` 的 PDF/DOCX 檔案與文字輸出限制不能單獨證明解壓及解析期間資源有界。列入 P1 代表性資源耗盡測試，未證實可利用漏洞。 |
+| P1 | macOS 記憶體硬限制、其他 POSIX 程序逃逸、OCR 長期資源及異常退出暫存資料風險列入 P1 安全補驗收；OS 永久拒絕與實際斷電維持已知限制。 |
+| P2 | dependency freshness workflow 原硬編碼 repo 名稱，改採 GitHub 提供的 `GITHUB_REPOSITORY`。 |
+| P2 | 品牌改為 LearnForge，保留舊 IndexedDB、備份 schema 與轉錄目錄識別碼；README、ROADMAP、SECURITY 與架構文件同步。 |
+
+後續工作以 [ROADMAP](ROADMAP.md) 為準，既有修復紀錄如下。
+
+## 歷史修復紀錄
 
 2026-12-05：修復 POSIX supervisor 遭遇訊號拒絕時清理執行緒提前退出的問題；修復 commit `a54de05131da9b44757d15369007c5e88dfcdaae`。macOS ARM64 run 47513241851 的暫時性拒絕重試及永久拒絕所有權保留測試均通過；永久拒絕仍需外部清理。
 

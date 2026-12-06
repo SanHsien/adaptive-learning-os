@@ -2,7 +2,7 @@
 
 ## 定位與工作方式
 
-- 公開原始碼 repo `SanHsien/adaptive-learning-os`（2026-11-23 使用者確認主動公開）；僅使用合成資料測試，禁止將真實家人資料、教材及作答提交至 Git。繁體中文溝通，保持最小可驗證改動。公開原始碼不代表授權公開部署服務。
+- 公開原始碼 repo `SanHsien/learnforge`（2026-11-23 使用者確認主動公開）；僅使用合成資料測試，禁止將真實家人資料、教材及作答提交至 Git。繁體中文溝通，保持最小可驗證改動。公開原始碼不代表授權公開部署服務。
 - 開工前看 `README.md`、`ROADMAP.md`、`SECURITY.md`、`docs/ARCHITECTURE.md`；後續工作以 `ROADMAP.md` 為單一待辦來源。
 - 不複製其他 repo 的整套治理機制；只採用有實際驗收用途的文件與檢查。遵守使用者全域 AGENTS 與 hooks。
 
@@ -18,7 +18,7 @@
 - 執行 `npm ci`、`npm test` 與所有 `src/*.js`、`tests/*.js` 的 `node --check`；依功能風險補必要負向測試。
 - 真實瀏覽器測試須與模擬測試分開回報，未驗證時不得寫成「已通過」。
 - 行為/介面變更同步更新 README、架構或驗收文件，完成工作時在同次 commit 更新 ROADMAP。
-- 僅 push 到 `SanHsien/adaptive-learning-os`；不建立對上游的 PR、不公開部署。
+- 僅 push 到 `SanHsien/learnforge`；不建立對上游的 PR、不公開部署。
 
 ## 分支管理
 

@@ -1,4 +1,6 @@
-# 家人自修室 · Adaptive Learning OS
+# LearnForge · 學習工坊
+
+**Local-first adaptive learning workspace**｜繁體中文、無需 AI API，為每位學習者及科目管理教材、作答、掌握證據與複習排程。P0 單機原型已依限定範圍結案；安全補驗收見 [ROADMAP](ROADMAP.md)。
 
 影音轉錄遇到解碼器標記損毀的音訊封包或影格，或 RIFF/WAVE、MP4/M4A、WebM 容器（含未知長度 Segment 的子區塊）或 MP3 Xing/Info、ID3 宣告長度超過實際檔案時會拒絕，未產生逐字稿；其他未被解碼器標記的截斷仍可能無法辨識。
 
@@ -19,7 +21,7 @@ Windows 一鍵轉錄工作使用 Job Object 回收根程序與衍生程序，已
 
 ## 立即使用
 
-在專案資料夾執行 `npx http-server . -p 4173 -c-1`，以瀏覽器開啟 `http://localhost:4173`。請勿用 `file://` 開啟（部分瀏覽器會限制 ES modules）。
+安裝 Python 3 後，在專案資料夾執行 `npm run serve`（或 `python tools/local_server.py`），以瀏覽器開啟 `http://127.0.0.1:4173`。服務僅綁定 loopback，且限制可讀取的網站資源。若舊資料儲存於 `http://localhost:4173`，請先從舊來源匯出 JSON，再於新來源匯入；不同 origin 的 IndexedDB 不共用。品牌改名保留原有資料庫與備份識別碼。請勿用 `file://` 開啟（部分瀏覽器會限制 ES modules）。
 
 1. 新增家人並選取。
 2. 新增科目並選取。
@@ -75,7 +77,7 @@ python tools/transcribe_local.py "C:\path\lesson.mp3" --model small --language z
 
 ## 部署
 
-靜態網站可部署到 GitHub Pages，但 GitHub Pages 是公開入口，並不提供家人的私人登入權限。若要實際讓多位家人各自在不同裝置操作、彼此不可查看學習資料，需要下一版導入帳號登入、伺服器端權限驗證、雲端資料庫與備份加密；**不得將本機 IndexedDB 的邏輯隔離誤認為安全隔離**。
+目前禁止啟用 GitHub Pages 或公開部署；GitHub Pages 不提供家人的私人登入權限。若要實際讓多位家人各自在不同裝置操作、彼此不可查看學習資料，需要下一版導入帳號登入、伺服器端權限驗證、雲端資料庫與備份加密；**不得將本機 IndexedDB 的邏輯隔離誤認為安全隔離**。
 
 OCR 資源診斷：`python -u tools/browser_ocr_resource_smoke.py --cycles 100`，沿用上述 Playwright 瀏覽器設定；驗證 Worker 建立與銷毀、取消結果及本機請求，Windows 另取樣 CDP 回報程序的記憶體。此為合成圖片診斷，不代表長期記憶體驗收。
 
