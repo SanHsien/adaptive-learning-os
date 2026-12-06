@@ -1,5 +1,6 @@
 import { MAX_MATERIAL_CHARS, validateMaterial } from './core.js';
 import { recognizeImage } from './ocr.js';
+import { openBoundedDocx } from './docx-zip.js';
 
 const MAX_OCR_PAGES = 20;
 
@@ -179,7 +180,8 @@ export async function parseMaterialFile(file, signal) {
     } finally { await task.destroy(); }
   } else {
     if (!globalThis.mammoth?.extractRawText) throw new Error('Word 解析元件尚未載入');
-    const result = await globalThis.mammoth.extractRawText({arrayBuffer: await file.arrayBuffer()});
+    const archive = await openBoundedDocx(await file.arrayBuffer(), signal);
+    const result = await globalThis.mammoth.extractRawText({arrayBuffer: archive});
     content = result.value;
   }
   signal?.throwIfAborted();

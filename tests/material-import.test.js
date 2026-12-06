@@ -1,8 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import JSZip from 'jszip';
+import { openBoundedDocx } from '../src/docx-zip.js';
 import { parseMaterialFile, validateImageFile, validateMediaFile } from '../src/material-import.js';
 
 const textFile = (name, value) => ({name, size: new TextEncoder().encode(value).byteLength, text: async () => value});
+
+async function docxFile(name, contents = '<document/>') {
+  const zip = new JSZip();
+  zip.file('word/document.xml', contents);
+  const buffer = await zip.generateAsync({type: 'arraybuffer', compression: 'DEFLATE'});
+  return {name, size: buffer.byteLength, arrayBuffer: async () => buffer};
+}
 
 test('文字教材匯入保存格式與來源，去除 UTF-8 BOM', async () => {
   const result = await parseMaterialFile(textFile('第一章.md', '\uFEFF第一章：分數'));
@@ -39,9 +48,8 @@ test('DOCX 解碼中取消後不可交付教材', async () => {
       controller.abort();
       return {value: '已取消的 Word 內容'};
     }};
-    await assert.rejects(() => parseMaterialFile({
-      name: 'slow.docx', size: 10, arrayBuffer: async () => new ArrayBuffer(10)
-    }, controller.signal), {name: 'AbortError'});
+    const file = await docxFile('slow.docx');
+    await assert.rejects(() => parseMaterialFile(file, controller.signal), {name: 'AbortError'});
   } finally { globalThis.mammoth = previous; }
 });
 
@@ -73,7 +81,7 @@ test('不支援的 DOC 與空白檔案不能假裝成功', async () => {
 test('DOCX 擷取器回傳內容與格式且掃描不到文字時拒絕', async () => {
   const previous = globalThis.mammoth;
   try {
-    const file = {name: 'unit.docx', size: 10, arrayBuffer: async () => new ArrayBuffer(10)};
+    const file = await docxFile('unit.docx');
     globalThis.mammoth = {extractRawText: async () => ({value: '合成課文'})};
     assert.deepEqual(await parseMaterialFile(file), {
       content: '合成課文',
@@ -113,4 +121,25 @@ test('Material extensions cannot resolve inherited properties', async () => {
   for (const extension of ['constructor', '__proto__', 'toString']) {
     await assert.rejects(() => parseMaterialFile(textFile('sample.' + extension, 'test')), /DOCX/);
   }
+});
+
+test('DOCX bounded ZIP rejects excessive or dishonest expansion and malformed files', async () => {
+  const valid = await docxFile('valid.docx');
+  const rebuilt = await openBoundedDocx(await valid.arrayBuffer());
+  const zip = await JSZip.loadAsync(rebuilt, {checkCRC32: true});
+  assert.equal(await zip.file('word/document.xml').async('string'), '<document/>');
+  const large = await docxFile('large.docx', 'a'.repeat(16 * 1024 * 1024 + 1));
+  const oversized = await large.arrayBuffer();
+  await assert.rejects(() => openBoundedDocx(oversized), /安全限制/);
+  const dishonest = oversized.slice(0);
+  const view = new DataView(dishonest);
+  const central = view.getUint32(dishonest.byteLength - 6, true);
+  // JSZip creates an empty word/ directory before the document.
+  const entry = central + 46 + view.getUint16(central + 28, true) +
+    view.getUint16(central + 30, true) + view.getUint16(central + 32, true);
+  const local = view.getUint32(entry + 42, true);
+  view.setUint32(entry + 24, 100, true);
+  view.setUint32(local + 22, 100, true);
+  await assert.rejects(() => openBoundedDocx(dishonest), /安全限制/);
+  await assert.rejects(() => openBoundedDocx(new ArrayBuffer(10)), /安全限制/);
 });
