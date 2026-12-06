@@ -2,7 +2,7 @@
 
 ## P0 結案安全限制（2026-12-06）
 
-後續安全補驗收限於 [ROADMAP 的 P1](ROADMAP.md)：程序與資源隔離、暫存復原及不可信輸入。公開部署前仍需帳號授權及隱私治理。
+[ROADMAP 的 P1](ROADMAP.md) 已完成代表性補驗收：程序與資源隔離、暫存復原及不可信輸入；保留平台限制。公開部署前仍需帳號授權及隱私治理。
 
 單機原型的驗收範圍見 [ROADMAP](ROADMAP.md) 與[驗收清冊](docs/ACCEPTANCE.md)。macOS 4 GiB 硬記憶體限制、通用後代逃逸、永久 OS 終止拒絕、實際斷電與窮舉復原情境不納入 P0 驗收；仍有資源耗盡、殘留程序及暫存資料風險。既有保護、拒絕後續轉錄及人工清理要求仍適用。原型不得用於敏感教材、共享主機或公開部署。
 
@@ -22,7 +22,7 @@
 本機轉錄逾時、取消或清理後若無法確認程序終止，服務會拒絕後續轉錄，保留程序參照並於服務關閉時重試回收；請檢查殘留程序及暫存資料，再重新啟動服務。受控失敗的回歸測試不代表實際 OS 拒絕終止時必能回收。
 
 
-Linux 本機轉錄在 cgroup v2 已委派且 `cpu`、`memory`、`pids` 控制器及 `cgroup.kill` 可用時，會以 cgroup 管理整個 worker 程序樹，設定 `memory.max`、`pids.max`，並由獨立 watchdog 累計 `cpu.stat`、逾時後清理整組程序。缺少必要委派或控制器時會拒絕啟動。此路徑已在 delegated Ubuntu CI 驗證記憶體、程序數、累計 CPU、`setsid` 後代及宿主退出清理；macOS 正式轉錄入口以 Sandbox 禁止衍生程序、限制 CPU 時間 14400 秒，並由監督程序直接清理 worker；4 GiB 記憶體硬限制仍未驗收。其餘 POSIX 平台使用獨立程序群組，整組資源硬上限及逃逸防護仍待驗收。
+Linux 本機轉錄在 cgroup v2 已委派且 `cpu`、`memory`、`pids` 控制器及 `cgroup.kill` 可用時，會以 cgroup 管理整個 worker 程序樹，設定 `memory.max`、`pids.max`，並由獨立 watchdog 累計 `cpu.stat`、逾時後清理整組程序。缺少必要委派或控制器時會拒絕啟動。此路徑已在 delegated Ubuntu CI 驗證記憶體、程序數、累計 CPU、`setsid` 後代及宿主退出清理；macOS 正式轉錄入口以 Sandbox 禁止衍生程序、限制 CPU 時間 14400 秒，並由監督程序直接清理 worker；4 GiB 記憶體硬限制未能保證。其餘 POSIX 平台使用獨立程序群組，整組資源硬上限及逃逸防護不具保證。
 
 本機 Whisper 轉錄限制為每次最多 60 分鐘實際解碼音訊（16 kHz mono PCM 樣本累計）、SRT 最多 100000 字元及 400000 bytes；超限停止處理，網頁回傳 HTTP 413 並提示分段轉錄。
 

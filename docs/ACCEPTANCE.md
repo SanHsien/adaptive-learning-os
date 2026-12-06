@@ -863,3 +863,16 @@ RSS 包含共享頁面，不能視為 private memory 或 physical footprint；PI
 同基準 Windows 結案稽核抽查：`npm test` 36/36，src/tests JavaScript `node --check` 與 `git diff --check` 退出碼 0；`npm audit --audit-level=moderate` 0 vulnerabilities、退出碼 0；`python -m pip check` 無衝突、退出碼 0；`python -B -m unittest discover -s tests -p test_dependency_freshness.py` 顯示 19 tests OK，後續程序查詢複合命令退出碼 1，另次獨立程序查詢退出碼 0。pip-audit 模組未安裝，Python 漏洞掃描未完成。以上為階段性證據，最終交付 SHA 的完整稽核仍待完成。
 
 2026-12-06：Python 相依安全階段性稽核，基準 `759afffb8630b6efa285c649f83edf947bef4eff`，Windows Python 3.14.10，隔離暫存環境 `pip-audit 2.10.1`（PyPI advisory service）。README／CI 指定直接版本與診斷版本共 9 組（chunks 242e06、665ce2）；本機實際安裝的專案根套件及其有效遞移相依共 28 組（chunk 6f9c6b）；另以 Selenium 4.39.0、PyArrow 26.0.1 解析 Windows 依賴鏈共 18 組（chunk 613774）。各次掃描退出碼 0，均未回報已知漏洞或略過套件；直接版本及實際安裝清單使用 `-r <pins> --no-deps --disable-pip`，後者從 distribution metadata 依 Windows marker 遞迴取得，Selenium/PyArrow 則由 `-r <pins>` 解析。三組清單彼此重疊，不累加為獨立套件數。PyArrow 26.0.1 為本機診斷版本，CI 仍未固定其版本；結果不涵蓋其他平台的全部解析版本、原生函式庫或尚未公開漏洞。相同基準 CI run 47607761334、CodeQL run 47607761293 均 success（chunk a85a00）。最終交付 SHA 仍須依完整範圍稽核。
+
+## 2026-12-06｜P1 代表性安全補驗收結案
+
+| 項目 | 證據與界線 |
+| --- | --- |
+| 程序與資源隔離 | Linux delegated cgroup v2、Windows Job；macOS 正式 Sandbox 禁止衍生程序及 CPU 限制（47145211957、47150035320）；macOS 4 GiB 硬上限未能建立（47154899335、47167061801、47177570451），通用 POSIX 逃逸仍有風險。 |
+| OCR | Windows Chromium 1000 對、2000 操作完成，私有記憶體 261→362 MiB，關閉 context 後 188 MiB；macOS WebKit 1000 對、2000 操作完成（47495658106）。不保證長期成長上限，請分段並適時關閉 context。 |
+| 暫存與復原 | POSIX SIGKILL（47509441182）、macOS 清理拒絕與重試（47512524615、47513241851、47514123881）；Windows 受控取消及終止既有紀錄。永久拒絕與實際斷電未實測。 |
+| 不可信輸入 | DOCX ZIP 展開限制 `91ad4a5`，PDF 資源限制 `6175cc0` 與取消錯誤 `4c46ebd`；Chromium PDF 專項 3/3，Node 38/38。PDF 圖像限制為設定值，非整個解析程序的硬記憶體保證。HTTP GET/HEAD 白名單與 Host 回歸見 `39d9a53`、`d66ab42`。 |
+| 舊資料遷移 | `d66ab42`，實際 LocalServer 與 Chromium 合成資料測試保留教材、兩版歷史及作答，原始 origin 保留；未存取真實使用者資料。 |
+| 相依維護 | `915e08d` Mammoth 1.13.1，npm ci 42 audited、0 known vulnerabilities，strict freshness 與 vendor hash 已核對。 |
+
+上述以代表性負向測試及既有實測結案。未能保證的 OS 或資源限制保留於 SECURITY.md，公開部署及敏感資料仍超出單機原型範圍。

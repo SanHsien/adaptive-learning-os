@@ -4,9 +4,9 @@
 
 | 優先級 | 發現與處置 |
 | --- | --- |
-| P1 | `package.json` 原預設 npx 靜態服務未明確綁定 loopback，且可能提供 repo 根目錄內容。改採既有 `tools/local_server.py` 的 loopback 與靜態資源白名單，避免臨時下載未固定版本的 http-server；舊 localhost origin 需先匯出備份。 |
-| P1 | `src/material-import.js` 的 PDF/DOCX 檔案與文字輸出限制不能單獨證明解壓及解析期間資源有界。列入 P1 代表性資源耗盡測試，未證實可利用漏洞。 |
-| P1 | macOS 記憶體硬限制、其他 POSIX 程序逃逸、OCR 長期資源及異常退出暫存資料風險列入 P1 安全補驗收；OS 永久拒絕與實際斷電維持已知限制。 |
+| P1 | `package.json` 原預設 npx 靜態服務未明確綁定 loopback，且可能提供 repo 根目錄內容。改採既有 `tools/local_server.py` 的 loopback 與靜態資源白名單，避免臨時下載未固定版本的 http-server；舊 localhost origin 已提供 opt-in 匯出遷移入口，合成資料 Chromium 實測完成（2026-12-06，`d66ab42`）。 |
+| P1 | `src/material-import.js` 的 PDF/DOCX 檔案與文字輸出限制不能單獨證明解壓及解析期間資源有界。已加入 PDF 圖像及文字限制（2026-12-06，`6175cc0`）和 DOCX ZIP 展開限制（`91ad4a5`）；DOCX 負向回歸已有證據，PDF 專項 Chromium 3/3（正常、101 頁、十萬字元）及 Node 38/38，取消錯誤修復 `4c46ebd`（2026-12-06）。 |
+| P1 | 程序隔離、OCR 壓力與異常退出暫存復原已有代表性實測，詳見驗收清冊；macOS 硬記憶體限制、通用 POSIX 逃逸、長期 OCR 硬上限、OS 永久拒絕及實際斷電維持已知限制。 |
 | P2 | dependency freshness workflow 原硬編碼 repo 名稱，改採 GitHub 提供的 `GITHUB_REPOSITORY`。 |
 | P2 | 品牌改為 LearnForge，保留舊 IndexedDB、備份 schema 與轉錄目錄識別碼；README、ROADMAP、SECURITY 與架構文件同步。 |
 
@@ -14,7 +14,15 @@
 
 新增發現：`SimpleHTTPRequestHandler` 原繼承的 HEAD 未套用 GET 白名單及 Host 檢查，可能暴露非公開檔案存在與大小。統一 GET/HEAD 存取控制，並禁止 HEAD 取得 session。修復 commit `39d9a5396e96f9bca2575c412ff08d45d9ddfcac`（2026-12-06）；專項 1/1、HTTP 回歸 33 通過及 10 略過。
 
+2026-12-06：修正教材副檔名繼承屬性（`16d68ca`），更新 Mammoth 1.13.1（`915e08d`）。
+
 後續工作以 [ROADMAP](ROADMAP.md) 為準，既有修復紀錄如下。
+
+## 2026-12-06｜LearnForge 名稱查核
+
+公開市場已存在同名教育軟體： [LearnForge Academy](https://learnforge.academy/)（Moodle AI 教材）、[LearnForge.net](https://learnforge.net/)（自適應程式課程）、[GetLearnForge](https://www.getlearnforge.com/)（文件轉訓練）。名稱具實質混淆風險，暫保留為原型代稱，商業發布前須重新評估命名。
+
+官方檢索入口：[台灣 TIPO](https://cloud.tipo.gov.tw/S282/S282WV1/)、[美國 USPTO](https://tmsearch.uspto.gov/search/)、[WIPO](https://www.wipo.int/en/web/global-brand-database)。已查核公開入口及市場使用，尚未取得官方個案檢索結果，不能判定商標權利狀態或註冊可用性。正式發布前須查核相同及近似文字、指定商品服務（尤其第 9、41、42 類）及權利狀態；本紀錄非法律意見。
 
 ## 歷史修復紀錄
 
