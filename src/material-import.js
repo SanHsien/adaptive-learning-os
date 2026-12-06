@@ -123,7 +123,7 @@ export async function parseMaterialFile(file, signal) {
   } else if (extension === 'pdf') {
     const pdfjs = await import('../vendor/pdf.min.mjs');
     pdfjs.GlobalWorkerOptions.workerSrc = new URL('../vendor/pdf.worker.min.mjs', import.meta.url).href;
-    const task = pdfjs.getDocument({data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false});
+    const task = pdfjs.getDocument({data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false, maxImageSize: 16000000, canvasMaxAreaInBytes: 64000000});
     let pdf;
     try {
       pdf = await task.promise;
@@ -136,8 +136,28 @@ export async function parseMaterialFile(file, signal) {
         const page = await pdf.getPage(index);
         let text;
         try {
-          const lines = (await page.getTextContent()).items.map(item => item.str || '');
-          signal?.throwIfAborted();
+          const reader = page.streamTextContent().getReader();
+          const lines = [];
+          let length = charCount;
+          const onAbort = () => { void reader.cancel().catch(() => {}); };
+          signal?.addEventListener('abort', onAbort, {once: true});
+          try {
+            while (true) {
+              signal?.throwIfAborted();
+              const {done, value} = await reader.read();
+              signal?.throwIfAborted();
+              if (done) break;
+              for (const item of value.items) {
+                if (!item.str) continue;
+                length += item.str.length + 1;
+                if (length > MAX_MATERIAL_CHARS) throw new Error('擷取文字超過十萬字元，請先拆分教材');
+                lines.push(item.str);
+              }
+            }
+          } finally {
+            signal?.removeEventListener('abort', onAbort);
+            await reader.cancel();
+          }
           text = lines.join(' ').trim();
           if (!text) {
             if (++ocrPages > MAX_OCR_PAGES) throw new Error('掃描 PDF OCR 上限為 20 頁，請拆分教材');
