@@ -39,7 +39,7 @@ Windows 一鍵轉錄工作使用 Job Object 回收根程序與衍生程序，已
 
 ## 功能邊界及後續教材
 
-目前支援**貼上純文字或從本機匯入 TXT、Markdown、CSV（1 MB 內）、PDF、DOCX（8 MB 內）**，擷取結果以十萬字元為上限。PNG、JPEG、WebP（8 MB 內）可暫時預覽、按「本機 OCR 辨識繁體中文」及人工校對；原圖不會保存或備份。PDF 文字頁直接解析，無文字層的掃描頁以本機 OCR 擷取（每份 PDF 至多 20 頁需 OCR，總頁數最多 100 頁）。首次辨識可能需要額外載入本機語言模型；辨識結果可能出錯，必須校對後明確按「儲存教材」。MP3、WAV、M4A、MP4、WebM（100 MB 內）可暫時播放並**人工輸入逐字稿**；啟動下述本機 Python 服務後，也可用測試版「本機一鍵轉錄」產生草稿。原始影音不會永久保存。PDF、Word、OCR 引擎與繁體中文模型均隨專案提供，不需要外部 OCR API。舊式 `.doc` 請先轉存 `.docx`；**影音轉錄仍為 [ROADMAP](ROADMAP.md) P0 驗收中功能**。每次儲存會產生新教材版本，保留舊版全文、來源、SHA-256 與確認狀態；單科 JSON 備份包含版本歷程，舊備份亦可匯入。
+目前支援**貼上純文字或從本機匯入 TXT、Markdown、CSV（1 MB 內）、PDF、DOCX（8 MB 內）**，擷取結果以十萬字元為上限。PNG、JPEG、WebP（8 MB 內）可暫時預覽、按「本機 OCR 辨識繁體中文」及人工校對；原圖不會保存或備份。PDF 文字頁直接解析，無文字層的掃描頁以本機 OCR 擷取（每份 PDF 至多 20 頁需 OCR，總頁數最多 100 頁）。首次辨識可能需要額外載入本機語言模型；辨識結果可能出錯，必須校對後明確按「儲存教材」。MP3、WAV、M4A、MP4、WebM（100 MB 內）可暫時播放並**人工輸入逐字稿**；啟動下述本機 Python 服務後，也可用測試版「本機一鍵轉錄」產生草稿。原始影音不會永久保存。PDF、Word、OCR 引擎與繁體中文模型均隨專案提供，不需要外部 OCR API。舊式 `.doc` 請先轉存 `.docx`；**影音轉錄為 P0 部分驗收的本機測試版，須人工校對；平台限制見 [ROADMAP](ROADMAP.md) 及[驗收清冊](docs/ACCEPTANCE.md)**。每次儲存會產生新教材版本，保留舊版全文、來源、SHA-256 與確認狀態；單科 JSON 備份包含版本歷程，舊備份亦可匯入。
 
 目前的「答對／需補強」是使用者自評，不是 AI 自動批改。掌握層級是簡單證據標示，不是經校準的能力百分比。複習間隔 1、3、7、14 天是待驗證的預設，不是個人化最優排程。
 
@@ -81,7 +81,7 @@ OCR 資源診斷：`python -u tools/browser_ocr_resource_smoke.py --cycles 100`�
 
 短視訊真模型驗收可執行 `.venv/Scripts/python.exe -u tools/real_whisper_video_smoke.py`（Windows SAPI、專案 Whisper small 與本機 FFmpeg，需支援 MPEG4/AAC、VP8/Opus 編碼）。以合成中文語音和畫面測試 MP4/WebM，檢查解碼樣本與字幕時間軸。
 
-CPU 批次轉錄目前為選用功能：啟動服務時加上 `--batched`（`python tools/local_server.py --batched`）。短合成語音已通過真實瀏覽器流程驗收；M4A、MP4、WebM 的 60 分鐘合成語音 HTTP 測試已通過；多樣教材辨識品質與長影音瀏覽器流程仍在驗收中。一般推論維持預設。
+CPU 批次轉錄目前為選用功能：啟動服務時加上 `--batched`（`python tools/local_server.py --batched`）。短合成語音已通過真實瀏覽器流程驗收；M4A、MP4、WebM 的 60 分鐘合成語音 HTTP 測試已通過；多樣教材辨識品質與未測長影音瀏覽器流程列為已知限制，不納入 P0。一般推論維持預設。
 長影音 HTTP 驗收可執行 `.venv/Scripts/python.exe -u tools/real_whisper_http_smoke.py --duration-seconds 3600`（Windows 合成語音；加 `--format mp4` 或 `--format webm` 需本機 FFmpeg）；檢查正式服務回傳的字幕時間軸及工作槽釋放。
 
 

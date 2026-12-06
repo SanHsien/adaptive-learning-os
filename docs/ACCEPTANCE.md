@@ -1,5 +1,27 @@
 # 驗收清冊
 
+## 2026-12-06 P0 結案範圍與結果
+
+依維護者調整，P0 限於單機展示原型，以現有測試及實機證據驗收；以下結案判定取代歷史紀錄中的 P0 待驗收狀態，歷史資料保留原樣。
+
+| 項目 | 結果及證據範圍 |
+| --- | --- |
+| 核心功能 | 採既有學習者／科目隔離、匯入回復、版本／備份相容、媒體限制回歸及合成資料瀏覽器實測。 |
+| 最終本機回歸 | 基準 a4c352d：npm ci、Node 36/36、JS 語法檢查、Python 133 項（106 通過、27 略過）、相依新鮮度 19/19、npm audit 0 漏洞、CodeQL 開放警示 0；命令 session 34219 最終 exit 0（chunk 686aa9）。Python 測試輸出含程序回收未確認警告；不據此推論實際程序已回收。基準 CI 47615598700、CodeQL 47615598668 成功。交付文件 commit 的 CI／CodeQL 另依 GitHub Actions 結果判定。 |
+| 程序與退出 | Windows Job Object、Linux delegated cgroup v2、macOS 正式 launcher 的既有資源／退出實測僅適用於記錄環境及情境；Linux cgroup 已有資源限制及退出證據。 |
+| 轉錄與媒體 | 固定 43.83 秒自然教育語音四平台 CER 6/207（2.90%），低於該樣本診斷門檻 20%，僅部分品質驗收；Windows Common Voice zh-TW 100 段 CER 18.44% 未設通過門檻，11 分鐘教育語料亦為診斷。既有合成一小時 HTTP 真模型與格式測試僅證明記錄條件下的流程。所有草稿須人工校對。 |
+| OCR 與瀏覽器 | 採已有合成 E2E、三平台壓力／退出與復原證據；Windows 三引擎及 macOS WebKit 的千輪測試已有 worker 退出紀錄，仍有間歇崩潰及記憶體成長限制。 |
+
+### 排除項目及已知限制
+
+- macOS 4 GiB 整組硬記憶體限制（RLIMIT_AS EINVAL）、通用後代逃逸、永久 OS 終止拒絕、自主清理保證、實際斷電／重啟及窮舉 watchdog／中斷組合不納入 P0 驗收。保留既有 fail-closed、資源及清理控制。
+- Windows WebKit 原生媒體 0/5、Safari 磁碟 File NotReadableError；這些媒體路徑不列為已支援驗收。更廣泛連續課程、多語料、術語／算式／時間精度與完整編碼器邊界研究不納入 P0。
+- 不再追查千輪 OCR 記憶體成長或完整 OS 程序覆蓋；既有間歇 WebKit 崩潰與取樣限制仍成立。不得宣稱無記憶體洩漏。
+- 本結案不涵蓋正式帳號授權、加密、公開部署、完整沙箱或真實敏感家人資料。未驗證項目仍屬已知限制，不等同通過。
+
+## 歷史驗收紀錄
+
+
 2026-12-06：Windows 真模型 MP3 HTTP 驗收，`python -u tools/real_whisper_http_smoke.py --duration-seconds 30 --format mp3`（session 61439，chunk `9902f8`，exit 0）及 `--duration-seconds 3600 --format mp3`（session 34760，chunk `cfa0a6`，exit 0）。FFmpeg libmp3lame 48 kHz mono、Xing，兩次均驗證解碼樣本數、HTTP 200、SRT 時間軸與工作槽釋放。30 秒：240,429 bytes、13 cues、末段 30.0 秒、HTTP 21.45 秒；3600 秒：28,800,429 bytes、1,455 cues、末段 3599.92 秒、HTTP 1162.17 秒。退出後查詢原 PID 42936、13324 與 TEMP 下 adaptive-http-smoke-* 未回傳項目（chunk `1c4627`）。前版 5de953b CI 47613331413／CodeQL 47613331404 均成功（chunk `81e010`）。此為重複合成語音，其他編碼器、無 Xing 一小時、自然語音品質與其他平台仍待驗收。
 
 2026-12-06：Windows 11／Python 3.14.10／PyAV 19.0.2／NumPy 2.5.5，合成 MP3 實測（session 42755，chunks `90ef67`、`1c95af`、`6b3016`、`b83aa9`，exit 0）：48 kHz mono、預設 Xing，3600 秒解碼為 57,600,000 個 16 kHz 樣本，3601 秒拒絕；2 秒對照（chunk `eefa68`）顯示 44.1／48 kHz 有 Xing 時皆為 32,000 樣本，無 Xing 時分別為 32,601／32,640 樣本。新增 `test_mp3_gapless_sample_boundary` 八組短檔回歸（chunk `5011f6`，exit 0），保留實際 PCM 樣本硬上限，不推測無 gapless 資訊的填充量。全 Python `python -m unittest discover -s tools -p test_*.py -q`（session 77897）133 項執行、27 跳過、exit 0；`npm ci`、`npm test`（36 項）、JS 語法及 diff 檢查（session 97697）exit 0。npm 提示 Tesseract postinstall 未列入 allowScripts；未變更安裝政策。此為合成音訊解碼驗收，無 Xing 的完整一小時、其他編碼器、其他平台及真模型 MP3 HTTP 流程仍待驗收。
