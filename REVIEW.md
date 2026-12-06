@@ -24,6 +24,7 @@
 
 官方檢索入口：[台灣 TIPO](https://cloud.tipo.gov.tw/S282/S282WV1/)、[美國 USPTO](https://tmsearch.uspto.gov/search/)、[WIPO](https://www.wipo.int/en/web/global-brand-database)。已查核公開入口及市場使用，尚未取得官方個案檢索結果，不能判定商標權利狀態或註冊可用性。正式發布前須查核相同及近似文字、指定商品服務（尤其第 9、41、42 類）及權利狀態；本紀錄非法律意見。
 
+2026-12-06 補充查核：近似文字 LEARNFORCE 的第三方個案索引包括美國申請序號 [79177627](https://trademarks.justia.com/791/77/learnforce-79177627.html) 及 [97917706](https://uspto.report/TM/97917706)。這些是待核對的線索，不代表現行權利狀態已獲官方確認。直接存取 USPTO TSDR 個案路徑分別回傳 HTTP 404、403；TIPO 入口回傳 HTTP 200，但未取得個案結果。官方檢索限制仍存在，不可據此推論無同名商標。依已記載的同名教育產品，建議商業發布前另選名稱並完成新名稱的正式查核；現階段保留原型代稱。
 ## 歷史修復紀錄
 
 2026-12-05：修復 POSIX supervisor 遭遇訊號拒絕時清理執行緒提前退出的問題；修復 commit `a54de05131da9b44757d15369007c5e88dfcdaae`。macOS ARM64 run 47513241851 的暫時性拒絕重試及永久拒絕所有權保留測試均通過；永久拒絕仍需外部清理。
