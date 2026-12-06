@@ -967,6 +967,21 @@ runpy.run_path(sys.argv[0], run_name='__main__')
         self.assertEqual(self.request('POST', '/api/transcribe', WAV, {**self.auth(), 'Origin': 'https://evil.example'})[0], 403)
         self.assertEqual(self.request('POST', '/api/transcribe', WAV, {**self.auth(), 'X-Local-Token': 'no'})[0], 403)
 
+    def test_legacy_export_is_opt_in_and_static_only(self):
+        host = f'localhost:{self.server.server_port}'
+        self.assertEqual(self.request('GET', '/', headers={'Host': host})[0], 403)
+        self.server.legacy_export = True
+        try:
+            for method in ('GET', 'HEAD'):
+                self.assertEqual(self.request(method, '/', headers={'Host': host})[0], 200)
+                self.assertEqual(self.request(method, '/README.md', headers={'Host': host})[0], 404)
+                self.assertEqual(self.request(method, '/api/session', headers={'Host': host, 'Referer': self.origin + '/'})[0], 403)
+                self.assertEqual(self.request(method, '/', headers={'Host': 'evil.example'})[0], 403)
+            self.assertEqual(self.request('POST', '/api/transcribe', WAV, {**self.auth(), 'Host': host})[0], 403)
+            self.assertEqual(self.request('DELETE', '/api/transcribe', headers={**self.auth(), 'Host': host})[0], 403)
+        finally:
+            self.server.legacy_export = False
+
     def test_static_paths_are_allowlisted(self):
         for method in ('GET', 'HEAD'):
             self.assertEqual(self.request(method, '/index.html')[0], 200)

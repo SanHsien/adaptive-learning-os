@@ -200,12 +200,13 @@ class LocalServer(ThreadingHTTPServer):
         TCPServer.server_bind(self)
         self.server_name, self.server_port = self.server_address[:2]
 
-    def __init__(self, address, handler, model='small', *, batched=False, storage=None):
+    def __init__(self, address, handler, model='small', *, batched=False, storage=None, legacy_export=False):
         super().__init__(address, handler)
         self.token = secrets.token_urlsafe(32)
         self.model = model
         self.batched = batched
         self.storage = storage
+        self.legacy_export = legacy_export
         self.lock = threading.Lock()
         self.active = None
         self.closing = False
@@ -288,9 +289,13 @@ class Handler(SimpleHTTPRequestHandler):
 
     def _serve_read_request(self):
         path = urlsplit(self.path).path
-        if self.headers.get('Host') != f'127.0.0.1:{self.server.server_port}':
+        host = self.headers.get('Host')
+        legacy = self.server.legacy_export and host == f'localhost:{self.server.server_port}'
+        if host != f'127.0.0.1:{self.server.server_port}' and not legacy:
             return self.send_error(403)
         if path == '/api/session':
+            if legacy:
+                return self.send_error(403)
             if self.command != 'GET':
                 return self.send_error(405)
             expected = f'http://127.0.0.1:{self.server.server_port}'
@@ -507,6 +512,7 @@ def main():
     parser.add_argument('--port', type=int, default=4173)
     parser.add_argument('--model', default='small')
     parser.add_argument('--batched', action='store_true', help='啟用 CPU 批次轉錄')
+    parser.add_argument('--legacy-export', action='store_true', help='Temporarily allow localhost static resources for legacy backup export')
     options = parser.parse_args()
     storage = None
     if sys.platform == 'win32':
@@ -534,7 +540,7 @@ def main():
             sync_directory(directory.parent)
         storage = prepare_storage(state / 'adaptive-learning-os-transcription', boot_id())
     with LocalServer(('127.0.0.1', options.port), Handler, options.model,
-                     batched=options.batched, storage=storage) as server:
+                     batched=options.batched, storage=storage, legacy_export=options.legacy_export) as server:
         print(f'本機自修網站：http://127.0.0.1:{server.server_port}', flush=True)
         try:
             server.serve_forever()

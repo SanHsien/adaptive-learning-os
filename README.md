@@ -21,7 +21,7 @@ Windows 一鍵轉錄工作使用 Job Object 回收根程序與衍生程序，已
 
 ## 立即使用
 
-安裝 Python 3 後，在專案資料夾執行 `npm run serve`（或 `python tools/local_server.py`），以瀏覽器開啟 `http://127.0.0.1:4173`。服務僅綁定 loopback，且限制可讀取的網站資源。若舊資料儲存於 `http://localhost:4173`，請先從舊來源匯出 JSON，再於新來源匯入；不同 origin 的 IndexedDB 不共用。品牌改名保留原有資料庫與備份識別碼。請勿用 `file://` 開啟（部分瀏覽器會限制 ES modules）。
+安裝 Python 3 後，在專案資料夾執行 `npm run serve`（或 `python tools/local_server.py`），以瀏覽器開啟 `http://127.0.0.1:4173`。服務僅綁定 loopback，且限制可讀取的網站資源。若舊資料儲存於 `http://localhost:4173`，先關閉一般服務，以 `python tools/local_server.py --legacy-export` 暫時啟用舊來源的靜態頁面，使用原瀏覽器設定檔開啟 `http://localhost:4173`，逐科匯出 JSON；切換至 `http://127.0.0.1:4173` 逐科匯入並核對，再關閉服務並以一般模式重啟。不同 origin 的 IndexedDB 不共用；此模式不提供舊來源的轉錄 API，也不刪除原資料。品牌改名保留原有資料庫與備份識別碼。請勿用 `file://` 開啟（部分瀏覽器會限制 ES modules）。
 
 1. 新增家人並選取。
 2. 新增科目並選取。
