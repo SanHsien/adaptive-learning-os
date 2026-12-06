@@ -19,7 +19,14 @@ from transcribe_local import MAX_AUDIO_SECONDS, MAX_BYTES, SAMPLE_RATE, decode_b
 def make_media(folder, duration, media_format):
     source = Path(folder) / 'synthetic.m4a'
     long_audio(source, duration)
-    if media_format != 'm4a':
+    if media_format == 'mp3':
+        audio = source.with_suffix('.mp3')
+        subprocess.run([
+            'ffmpeg', '-nostdin', '-v', 'error', '-i', str(source),
+            '-c:a', 'libmp3lame', '-ar', '48000', '-write_xing', '1', str(audio),
+        ], check=True, timeout=300, capture_output=True)
+        source = audio
+    elif media_format != 'm4a':
         video = source.with_suffix('.' + media_format)
         video_codec, audio_codec = ('mpeg4', 'copy') if media_format == 'mp4' else ('libvpx', 'libopus')
         frame_rate = 1 if media_format == 'mp4' else 10
@@ -80,7 +87,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--duration-seconds', type=int, default=30,
                         choices=range(30, MAX_AUDIO_SECONDS + 1), metavar='30..3600')
-    parser.add_argument('--format', choices=('m4a', 'mp4', 'webm'), default='m4a')
+    parser.add_argument('--format', choices=('m4a', 'mp3', 'mp4', 'webm'), default='m4a')
     args = parser.parse_args()
     if sys.platform.startswith('linux'):
         from posix_cgroup import PosixCgroupJob
