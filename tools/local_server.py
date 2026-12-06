@@ -281,10 +281,18 @@ class Handler(SimpleHTTPRequestHandler):
             pass
 
     def do_GET(self):
+        self._serve_read_request()
+
+    def do_HEAD(self):
+        self._serve_read_request()
+
+    def _serve_read_request(self):
         path = urlsplit(self.path).path
         if self.headers.get('Host') != f'127.0.0.1:{self.server.server_port}':
             return self.send_error(403)
         if path == '/api/session':
+            if self.command != 'GET':
+                return self.send_error(405)
             expected = f'http://127.0.0.1:{self.server.server_port}'
             if (self.headers.get('Referer', '').split('?', 1)[0].split('#', 1)[0].startswith(expected + '/') is False
                     or self.headers.get('Sec-Fetch-Site', 'same-origin') != 'same-origin'):
@@ -304,6 +312,8 @@ class Handler(SimpleHTTPRequestHandler):
         if path.startswith(('/src/', '/vendor/')) and (candidate.relative_to(ROOT).parts[0] != path.split('/')[1]
                 or candidate.suffix.lower() not in {'.js', '.mjs', '.wasm', '.gz', '.json'}):
             return self.send_error(404)
+        if self.command == 'HEAD':
+            return super().do_HEAD()
         return super().do_GET()
 
     def finish(self):

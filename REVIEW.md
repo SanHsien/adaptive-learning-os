@@ -10,6 +10,10 @@
 | P2 | dependency freshness workflow 原硬編碼 repo 名稱，改採 GitHub 提供的 `GITHUB_REPOSITORY`。 |
 | P2 | 品牌改為 LearnForge，保留舊 IndexedDB、備份 schema 與轉錄目錄識別碼；README、ROADMAP、SECURITY 與架構文件同步。 |
 
+2026-12-06：品牌、啟動入口及相依檢查修正 commit `0d75cc6b60152fcda3f3b4f3f95c5a231c42b8be`。Node 36/36、freshness 19/19、HTTP 33 通過、10 略過，npm audit 0。HTTP 回歸另有受控程序回收未確認警告。
+
+新增發現：`SimpleHTTPRequestHandler` 原繼承的 HEAD 未套用 GET 白名單及 Host 檢查，可能暴露非公開檔案存在與大小。統一 GET/HEAD 存取控制，並禁止 HEAD 取得 session。
+
 後續工作以 [ROADMAP](ROADMAP.md) 為準，既有修復紀錄如下。
 
 ## 歷史修復紀錄

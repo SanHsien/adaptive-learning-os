@@ -968,11 +968,14 @@ runpy.run_path(sys.argv[0], run_name='__main__')
         self.assertEqual(self.request('POST', '/api/transcribe', WAV, {**self.auth(), 'X-Local-Token': 'no'})[0], 403)
 
     def test_static_paths_are_allowlisted(self):
-        self.assertEqual(self.request('GET', '/index.html')[0], 200)
-        for path in ('/.git/config', '/README.md', '/tools/local_server.py', '/src/../README.md',
-                     '/src/%2e%2e/README.md', '/src/%252e%252e/README.md', '/src/app.js/../../README.md'):
-            with self.subTest(path=path):
-                self.assertNotEqual(self.request('GET', path)[0], 200)
+        for method in ('GET', 'HEAD'):
+            self.assertEqual(self.request(method, '/index.html')[0], 200)
+            self.assertEqual(self.request(method, '/index.html', headers={'Host': 'evil.example'})[0], 403)
+            for path in ('/.git/config', '/README.md', '/tools/local_server.py', '/src/../README.md',
+                         '/src/%2e%2e/README.md', '/src/%252e%252e/README.md', '/src/app.js/../../README.md'):
+                with self.subTest(method=method, path=path):
+                    self.assertEqual(self.request(method, path)[0], 404)
+        self.assertEqual(self.request('HEAD', '/api/session', headers={'Referer': self.origin + '/'})[0], 405)
 
     def test_invalid_media_and_uuid(self):
         self.assertEqual(self.request('POST', '/api/transcribe', WAV, {**self.auth(), 'X-Job-ID': 'bad'})[0], 400)
