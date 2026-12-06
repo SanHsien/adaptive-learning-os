@@ -107,3 +107,10 @@ test('Preview extensions cannot resolve inherited properties', async () => {
   await assert.rejects(() => validateImageFile(file));
   await assert.rejects(() => validateMediaFile(file));
 });
+
+
+test('Material extensions cannot resolve inherited properties', async () => {
+  for (const extension of ['constructor', '__proto__', 'toString']) {
+    await assert.rejects(() => parseMaterialFile(textFile('sample.' + extension, 'test')), /DOCX/);
+  }
+});

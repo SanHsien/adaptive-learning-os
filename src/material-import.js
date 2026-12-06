@@ -111,7 +111,7 @@ export async function parseMaterialFile(file, signal) {
   signal?.throwIfAborted();
   if (!file || typeof file.name !== 'string') throw new Error('請選擇教材檔案');
   const extension = file.name.toLowerCase().split('.').pop();
-  const type = FORMATS[extension];
+  const type = Object.hasOwn(FORMATS, extension) ? FORMATS[extension] : null;
   if (!type) throw new Error('支援 TXT、Markdown、CSV、SRT、VTT、PDF 或 DOCX；舊版 DOC 請先轉成 DOCX');
   if (!file.size || file.size > (['pdf', 'docx'].includes(extension) ? 8 : 1) * 1024 * 1024) {
     throw new Error('文字教材上限 1 MB，PDF／DOCX 上限 8 MB，空白檔案不可匯入');
