@@ -1,3 +1,4 @@
+# fleet-waiver: multi-commit -- 2026-11-22 建立，晚於艦隊一次性歷史壓縮（PLAYBOOK §5），從來沒有需要清理的舊歷史；正常工作累積的提交不該逼它重寫一次，且是公開 repo、CI／CodeQL 的 run 與修復紀錄都以 commit SHA 為證據
 version: 2
 updates:
   - package-ecosystem: "github-actions"
