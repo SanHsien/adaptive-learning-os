@@ -134,3 +134,7 @@ T3、T5 的命令輸出僅保留尾段；本次沒有保存所有完整原始回
 ### Tutor diagnostic context
 
 - Opt-in tutor previews include aggregate counts from matching attempted concepts, with regression priority and explicit rules for hinted versus independent evidence. Unselected catalog text and private answers are excluded. Chrome smoke also verified a real catalog attempt with one hint, opt-in/out, exact mock-provider payload, and exclusion of private answers and other scopes. This is a deterministic prompt improvement; human teaching-quality evaluation remains open.
+
+### Qwen3 4B 離線產品提示詞實測（2026-12-12）
+
+使用 Qwen3 4B GGUF Q4_K Medium（Ollama blob SHA256 `3e4cb14174460404e7a233e531675303b2fbf7749c02f91864fe311ab6344e4f`），llama.cpp b12843-918fe468d，沿用五案正式產品提示詞、CPU 離線及上述 192 token 上限。T1–T5 程序皆正常退出，但生成上限前僅輸出思考內容，未產出可供學習者評量的最終回答。T2 另以 `--reasoning off --reasoning-budget 0` 重測，仍僅輸出思考內容。故本次執行設定下五案均無可評量答案；不據此推論模型在其他設定下的教學能力，也不採納為正式預設。後續評量需使用能輸出正式答案的模型／推論設定，並依既有規準與逐次同意進行；不再重複此配置的測試。
