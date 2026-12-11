@@ -56,19 +56,46 @@ EXTENDED_CASES = [
 ]
 
 
-def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument('model_directory', type=Path)
-    group = parser.add_mutually_exclusive_group()
-    group.add_argument('--held-out', action='store_true')
-    group.add_argument('--extended', action='store_true')
-    args = parser.parse_args()
-    samples, queries = (HELD_OUT_MATERIAL, HELD_OUT_QUERIES) if args.held_out else (MATERIAL, QUERIES)
-    cases = [(query, (index,) if index < len(samples) else ())
-             for index, query in enumerate(queries)]
-    if args.extended:
-        samples, cases = EXTENDED_MATERIAL, EXTENDED_CASES
-    embed = LocalEmbedder(args.model_directory)
+
+INDEPENDENT_SETS = [
+    (
+        "physics",
+        [
+            "聲音由物體振動產生，透過介質傳播。",
+            "光線在真空中仍能傳播。",
+            "凸透鏡可使平行光線會聚。",
+            "磁鐵同性相斥、異性相吸。",
+        ],
+        [
+            ("聲波在沒有空氣的地方能傳遞嗎", (0,)),
+            ("什麼東西可以在沒有介質時傳播", (1,)),
+            ("凸透鏡怎樣改變光的方向", (2,)),
+            ("兩個北極接近會怎樣", (3,)),
+            ("怎樣計算光速", ()),
+            ("如何測量音量的分貝數", ()),
+        ],
+    ),
+    (
+        "finance",
+        [
+            "單利只以本金計算利息。",
+            "複利將前期利息併入本金再計息。",
+            "通貨膨脹使貨幣購買力下降。",
+            "分散投資可減少個別資產的風險。",
+        ],
+        [
+            ("利息也會再生利息的計息方式", (1,)),
+            ("物價上升時同樣的錢能買多少商品", (2,)),
+            ("如何避免將所有資產押在單一標的", (3,)),
+            ("比較單利和複利的計算原理", (0, 1)),
+            ("如何計算匯率", ()),
+            ("台灣現在的政策利率是多少", ()),
+        ],
+    ),
+]
+
+
+def evaluate(samples, cases, embed):
     material = '\n\n'.join(samples)
     passed = 0
     for index, (query, expected_indices) in enumerate(cases):
@@ -81,7 +108,32 @@ def main():
               [(samples.index(result['text']), round(result['score'], 4))
                for result in results])
     print(f'{passed}/{len(cases)} passed')
-    return 0 if passed == len(cases) else 1
+    return passed
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('model_directory', type=Path)
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument('--held-out', action='store_true')
+    group.add_argument('--extended', action='store_true')
+    group.add_argument('--independent', action='store_true')
+    args = parser.parse_args()
+    samples, queries = (HELD_OUT_MATERIAL, HELD_OUT_QUERIES) if args.held_out else (MATERIAL, QUERIES)
+    cases = [(query, (index,) if index < len(samples) else ())
+             for index, query in enumerate(queries)]
+    if args.extended:
+        samples, cases = EXTENDED_MATERIAL, EXTENDED_CASES
+    embed = LocalEmbedder(args.model_directory)
+    if args.independent:
+        passed = total = 0
+        for name, samples, cases in INDEPENDENT_SETS:
+            print(name)
+            passed += evaluate(samples, cases, embed)
+            total += len(cases)
+        print(f'{passed}/{total} total passed')
+        return 0 if passed == total else 1
+    return 0 if evaluate(samples, cases, embed) == len(cases) else 1
 
 
 if __name__ == '__main__':
