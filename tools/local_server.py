@@ -209,6 +209,7 @@ class LocalServer(ThreadingHTTPServer):
         self.legacy_export = legacy_export
         self.semantic_embedder = semantic_embedder
         self.semantic_lock = threading.Lock()
+        self.tutor_lock = threading.Lock()
         self.lock = threading.Lock()
         self.active = None
         self.closing = False
@@ -385,7 +386,57 @@ class Handler(SimpleHTTPRequestHandler):
             self.server.semantic_lock.release()
         return self._json(200, {'results': results})
 
+    def _tutor(self):
+        from tutor_provider import configured_providers, request_tutor, TutorError, MAX_PROMPT
+        if not self._authorized():
+            return self._json(403, {'error': 'Unauthorized'})
+        if self.headers.get_content_type() != 'application/json':
+            return self._json(415, {'error': 'JSON required'})
+        try:
+            size = int(self.headers.get('Content-Length', '0'))
+            if not 0 < size <= 150000:
+                return self._json(413, {'error': 'Invalid body size'})
+            deadline = time.monotonic() + 15
+            payload = bytearray()
+            while len(payload) < size:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise TimeoutError
+                self.connection.settimeout(remaining)
+                chunk = self.rfile.read1(min(65536, size - len(payload)))
+                if not chunk:
+                    raise ValueError
+                payload.extend(chunk)
+            self.connection.settimeout(15)
+            body = json.loads(payload.decode('utf-8'))
+            if not isinstance(body, dict):
+                raise ValueError
+            if body == {'action': 'providers'}:
+                return self._json(200, {'providers': configured_providers()})
+            if set(body) != {'provider', 'prompt', 'consent'} or body['consent'] is not True:
+                raise ValueError
+            provider, prompt = body['provider'], body['prompt']
+            if not isinstance(provider, str) or not isinstance(prompt, str) or not prompt.strip() or len(prompt) > MAX_PROMPT:
+                raise ValueError
+        except (ValueError, TypeError, OSError):
+            return self._json(400, {'error': 'Invalid tutor request or missing consent'})
+        if provider not in configured_providers():
+            return self._json(503, {'error': 'Tutor provider unavailable'})
+        if not self.server.tutor_lock.acquire(blocking=False):
+            return self._json(409, {'error': 'Tutor request already running'})
+        try:
+            answer = request_tutor(provider, prompt)
+        except TutorError:
+            return self._json(502, {'error': 'Tutor provider request failed'})
+        finally:
+            self.server.tutor_lock.release()
+        return self._json(200, {'answer': answer})
+
+
+
     def do_POST(self):
+        if urlsplit(self.path).path == '/api/tutor':
+            return self._tutor()
         if urlsplit(self.path).path == '/api/semantic-search':
             return self._semantic_search()
         if urlsplit(self.path).path != '/api/transcribe' or not self._authorized():

@@ -45,3 +45,7 @@
 ### Chrome dashboard smoke (2026-12-12)
 
 - Run: `python tools/dashboard_browser_smoke.py`. Chrome with synthetic learners and subjects passed latest catalog outcome counts, regression, free-practice exclusion and scope switching. The historical evidence label is separate from the current catalog counts. This measures recorded outcomes, not educational effectiveness.
+
+### Optional tutor API smoke (2026-12-12)
+
+- Run: `python tools/tutor_browser_smoke.py` and `python -m unittest discover -s tools -p "test_tutor*.py"`. The Chrome smoke uses three mocked provider responses through the real loopback API and checks exact consent payload, default exclusion, current material opt-in, text-only rendering, consent reset and stale-response suppression after switching learner. No external browser requests were observed. Real provider connectivity and pedagogical scoring remain unassessed; this implementation is single-turn.

@@ -117,6 +117,7 @@ async function refreshWorkspace() {
   $('workspace').hidden = true;
   const scope = JSON.stringify([requestedLearner, requestedSubject]);
   if (scope !== renderedScope) {
+    $('tutorQuestion').value = '';
     $('tutorMaterial').checked = false;
     $('tutorAttempts').checked = false;
     resetAttempt();
@@ -566,6 +567,8 @@ $('semanticForm').addEventListener('submit', async event => {
 
 let tutorPreviewGeneration = 0;
 let tutorPreviewScope = null;
+let tutorController = null;
+const tutorProviderIds = {ChatGPT: 'openai', Gemini: 'google', Claude: 'anthropic'};
 
 function resetTutorPreview() {
   tutorPreviewGeneration++;
@@ -574,14 +577,24 @@ function resetTutorPreview() {
   $('tutorConsent').checked = false;
   $('tutorConsent').disabled = true;
   $('copyPrompt').disabled = true;
+  tutorController?.abort();
+  tutorController = null;
+  $('sendTutor').disabled = true;
+  $('cancelTutor').disabled = true;
+  $('tutorStatus').textContent = '';
+  $('tutorAnswer').textContent = '';
 }
 
 for (const id of ['tutorProvider', 'tutorMaterial', 'tutorAttempts']) {
   $(id).addEventListener('change', resetTutorPreview);
 }
 
+$('tutorQuestion').addEventListener('input', resetTutorPreview);
+
 $('tutorConsent').addEventListener('change', () => {
-  $('copyPrompt').disabled = !tutorPreviewScope || !$('tutorConsent').checked;
+  const disabled = !tutorPreviewScope || !$('tutorConsent').checked;
+  $('copyPrompt').disabled = disabled;
+  $('sendTutor').disabled = disabled || !tutorPreviewScope?.apiAvailable;
 });
 
 $('previewPrompt').addEventListener('click', () => safe(async () => {
@@ -590,6 +603,7 @@ $('previewPrompt').addEventListener('click', () => safe(async () => {
   const owner = learnerId, course = subjectId;
   const provider = $('tutorProvider').value;
   if (!['ChatGPT', 'Gemini', 'Claude'].includes(provider)) throw new Error('請先選擇 AI 目的地');
+  const question = $('tutorQuestion').value.trim();
   const includeMaterial = $('tutorMaterial').checked;
   const includeAttempts = $('tutorAttempts').checked;
   const [learner, subject, attempts] = await Promise.all([
@@ -597,8 +611,24 @@ $('previewPrompt').addEventListener('click', () => safe(async () => {
   ]);
   if (generation !== tutorPreviewGeneration || owner !== learnerId || course !== subjectId) return;
   if (!learner || !subject || subject.learnerId !== learner.id) throw new Error('學習空間驗證失敗');
-  const prompt = externalTutorPrompt(learner, subject, attempts, {includeMaterial, includeAttempts});
-  tutorPreviewScope = {owner, course, provider, prompt};
+  const base = externalTutorPrompt(learner, subject, attempts, {includeMaterial, includeAttempts});
+  const prompt = question ? base + '\n\n本次學習者提問：\n' + question : base;
+  let apiAvailable = false;
+  if (location.hostname === '127.0.0.1' && location.protocol === 'http:') {
+    try {
+      const response = await fetch('/api/session');
+      if (response.ok) {
+        const {token} = await response.json();
+        const result = await fetch('/api/tutor', {method: 'POST',
+          headers: {'Content-Type': 'application/json', 'X-Local-Token': token},
+          body: JSON.stringify({action: 'providers'})});
+        if (result.ok) apiAvailable = (await result.json()).providers.includes(tutorProviderIds[provider]);
+      }
+    } catch { /* Manual copy remains available. */ }
+  }
+  if (generation !== tutorPreviewGeneration || owner !== learnerId || course !== subjectId) return;
+  tutorPreviewScope = {owner, course, provider, prompt, apiAvailable};
+  $('tutorStatus').textContent = apiAvailable ? '本機 API 已啟用，送出將傳至 ' + provider : '此平台的本機 API 未啟用，可自行複製。';
   $('tutorPreview').value = prompt;
   $('tutorConsent').disabled = false;
 }));
@@ -614,6 +644,45 @@ $('copyPrompt').addEventListener('click', () => safe(async () => {
   await navigator.clipboard.writeText(preview.prompt);
   if (generation + 1 === tutorPreviewGeneration) notify('已複製指令，請自行貼到 ' + preview.provider + '。');
 }));
+
+$('cancelTutor').addEventListener('click', () => {
+  resetTutorPreview();
+  $('tutorStatus').textContent = '已取消等待；已傳出的資料無法撤回。';
+});
+
+$('sendTutor').addEventListener('click', async () => {
+  const preview = tutorPreviewScope;
+  if (!preview?.apiAvailable || !$('tutorConsent').checked ||
+      preview.owner !== learnerId || preview.course !== subjectId ||
+      preview.provider !== $('tutorProvider').value || $('tutorPreview').value !== preview.prompt) return;
+  resetTutorPreview();
+  const controller = new AbortController();
+  tutorController = controller;
+  const current = () => tutorController === controller && preview.owner === learnerId && preview.course === subjectId;
+  $('cancelTutor').disabled = false;
+  $('tutorStatus').textContent = '等待 AI 回覆…';
+  try {
+    const session = await fetch('/api/session', {signal: controller.signal});
+    if (!session.ok) throw new Error('本機工作階段無法使用。');
+    const {token} = await session.json();
+    if (!current()) return;
+    const response = await fetch('/api/tutor', {method: 'POST', signal: controller.signal,
+      headers: {'Content-Type': 'application/json', 'X-Local-Token': token},
+      body: JSON.stringify({provider: tutorProviderIds[preview.provider], prompt: preview.prompt, consent: true})});
+    if (!response.ok) throw new Error('家教 API 無法完成本次請求。');
+    const {answer} = await response.json();
+    if (!current()) return;
+    $('tutorAnswer').textContent = answer;
+    $('tutorStatus').textContent = '已收到回覆。AI 內容仍需查證。';
+  } catch (error) {
+    if (current() && error.name !== 'AbortError') $('tutorStatus').textContent = '家教 API 無法完成本次請求。';
+  } finally {
+    if (current()) {
+      tutorController = null;
+      $('cancelTutor').disabled = true;
+    }
+  }
+});
 
 $('export').addEventListener('click', () => safe(async () => {
   const backup = await exportScope(learnerId, subjectId);
