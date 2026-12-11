@@ -1,4 +1,4 @@
-import { normalizeName, reviewDue, evidenceLevel, tutorPrompt } from './core.js';
+import { normalizeName, nextReviewDue, reviewQueue, evidenceLevel, tutorPrompt } from './core.js';
 import { listLearners, listSubjects, getLearner, getSubject, addLearner, addSubject, saveMaterial, listMaterialVersions, listAttempts, addAttempt, exportScope, importIsolated } from './storage.js';
 import { parseMaterialFile, parseSubtitle, validateImageFile, validateMediaFile } from './material-import.js';
 import { recognizeImage } from './ocr.js';
@@ -125,7 +125,31 @@ async function refreshWorkspace() {
   history.selectedIndex = 0;
   $('total').textContent = attempts.length;
   $('mastery').textContent = evidenceLevel(attempts);
-  $('due').textContent = attempts.filter(a => a.reviewDue && new Date(a.reviewDue) <= new Date()).length;
+  const queue = reviewQueue(attempts);
+  $('due').textContent = queue.due.length;
+  for (const [id, items] of [['reviewQueue', queue.due], ['mistakeQueue', queue.mistakes]]) {
+    const list = $(id);
+    list.replaceChildren();
+    if (!items.length) {
+      const li = document.createElement('li');
+      li.textContent = '目前沒有項目。';
+      list.append(li);
+    }
+    for (const item of items) {
+      const li = document.createElement('li');
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = item.question;
+      button.addEventListener('click', () => {
+        $('attemptForm').reset();
+        $('question').value = item.question;
+        $('kind').value = item.kind;
+        $('answer').focus();
+      });
+      li.append(button);
+      list.append(li);
+    }
+  }
   const attemptHistory = $('history');
   attemptHistory.replaceChildren();
   if (!attempts.length) {
@@ -365,9 +389,9 @@ $('attemptForm').addEventListener('submit', event => { event.preventDefault(); s
   const question = $('question').value.trim(), answer = $('answer').value.trim();
   const hints = Number($('hints').value), kind = $('kind').value;
   if (!question || !answer || !Number.isInteger(hints) || hints < 0 || hints > 99 || !['recall','transfer'].includes(kind)) throw new Error('請填寫有效的練習資料');
-  const prior = (await listAttempts(owner, course)).filter(a => a.result === 'correct' && a.hints === 0);
-  const reviewLevel = result === 'incorrect' ? 0 : Math.min(prior.length, 3);
-  await addAttempt(owner, course, { question, answer, kind, hints, result, reviewDue: reviewDue(reviewLevel) });
+  const prior = await listAttempts(owner, course);
+  const current = { question, answer, kind, hints, result };
+  await addAttempt(owner, course, { ...current, reviewDue: nextReviewDue(prior, current) });
   if (owner === learnerId && course === subjectId) {
     $('attemptForm').reset(); await refreshWorkspace(); notify('已儲存作答與複習日期。');
   }

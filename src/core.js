@@ -56,6 +56,34 @@ export function reviewDue(level, from = new Date()) {
   return day.toISOString();
 }
 
+// Attempts arrive in chronological order within one learner/subject scope.
+function reviewKey(question) {
+  return question.trim().replace(/\s+/g, ' ');
+}
+
+export function nextReviewDue(attempts, current, from = new Date()) {
+  if (current.result !== 'correct' || current.hints !== 0) return reviewDue(0, from);
+  const key = reviewKey(current.question);
+  let level = 0;
+  for (let i = attempts.length - 1; i >= 0 && level < REVIEW_INTERVALS.length - 1; i--) {
+    const previous = attempts[i];
+    if (reviewKey(previous.question) !== key) continue;
+    if (previous.result !== 'correct' || previous.hints !== 0) break;
+    level++;
+  }
+  return reviewDue(level, from);
+}
+
+export function reviewQueue(attempts, now = new Date()) {
+  const latest = new Map();
+  for (const attempt of attempts) latest.set(reviewKey(attempt.question), attempt);
+  const items = [...latest.values()];
+  return {
+    due: items.filter(a => a.reviewDue && new Date(a.reviewDue) <= now),
+    mistakes: items.filter(a => a.result !== 'correct' || a.hints !== 0)
+  };
+}
+
 export function evidenceLevel(attempts) {
   const independent = attempts.filter(a => a.result === 'correct' && Number(a.hints) === 0);
   const transfer = independent.some(a => a.kind === 'transfer');

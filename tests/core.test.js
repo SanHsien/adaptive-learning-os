@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { scopedKey, ensureOwner, evidenceLevel, validateBackup, tutorPrompt, reviewDue } from '../src/core.js';
+import { scopedKey, ensureOwner, evidenceLevel, validateBackup, tutorPrompt, reviewDue, nextReviewDue, reviewQueue } from '../src/core.js';
 
 test('學習者和科目組成不同隔離鍵', () => {
   assert.notEqual(scopedKey('family-a','math'), scopedKey('family-b','math'));
@@ -44,4 +44,27 @@ test('提示只包含指定家人科目與傳入紀錄', () => {
 test('複習日期依階段遞增', () => {
   const start = new Date('2026-11-22T08:00:00Z');
   assert.ok(new Date(reviewDue(0,start)) < new Date(reviewDue(3,start)));
+});
+
+
+test('逐題排程只累計同題連續無提示答對，答錯或提示重置', () => {
+  const now = new Date('2026-12-11T08:00:00Z');
+  const a = {question:'A', result:'correct', hints:0};
+  const b = {...a, question:'B'};
+  assert.equal(nextReviewDue([b,b,b],a,now),reviewDue(0,now));
+  assert.equal(nextReviewDue([a,b,{...a,question:' A '}],a,now),reviewDue(2,now));
+  assert.equal(nextReviewDue([a,a,a,a],a,now),reviewDue(3,now));
+  for (const reset of [{...a,result:'incorrect'}, {...a,hints:1}]) {
+    assert.equal(nextReviewDue([a,a],reset,now),reviewDue(0,now));
+    assert.equal(nextReviewDue([a,a,reset,b],a,now),reviewDue(0,now));
+  }
+});
+
+test('複習和補強清單以每題最後一次作答為準', () => {
+  const now = new Date('2026-12-11T08:00:00Z');
+  const old = {question:'A',result:'incorrect',hints:0,reviewDue:'2026-12-10T08:00:00Z'};
+  const current = {...old,question:' A ',result:'correct',reviewDue:'2026-12-14T08:00:00Z'};
+  const other = {...old,question:'B',result:'correct',hints:1};
+  assert.deepEqual(reviewQueue([old,current,other],now),{due:[other],mistakes:[other]});
+  assert.deepEqual(reviewQueue([],now),{due:[],mistakes:[]});
 });
