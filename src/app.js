@@ -1,11 +1,12 @@
-import { normalizeName, nextReviewDue, reviewQueue, evidenceLevel, tutorPrompt } from './core.js';
-import { listLearners, listSubjects, getLearner, getSubject, addLearner, addSubject, saveMaterial, listMaterialVersions, listAttempts, addAttempt, exportScope, importIsolated } from './storage.js';
+import { normalizeName, nextReviewDue, reviewQueue, evidenceLevel, tutorPrompt, conceptEvidence } from './core.js';
+import { listLearners, listSubjects, getLearner, getSubject, addLearner, addSubject, saveMaterial, listMaterialVersions, listAttempts, addAttempt, exportScope, importIsolated, addConcept, addQuestion } from './storage.js';
 import { parseMaterialFile, parseSubtitle, validateImageFile, validateMediaFile } from './material-import.js';
 import { recognizeImage } from './ocr.js';
 
 const $ = id => document.getElementById(id);
 let learnerId = '';
 let subjectId = '';
+let renderedScope = '';
 let snapshot = [];
 let pendingMaterialSource = null;
 let importGeneration = 0;
@@ -102,6 +103,13 @@ async function refreshWorkspace() {
   const requestedLearner = learnerId;
   const requestedSubject = subjectId;
   $('workspace').hidden = true;
+  const scope = JSON.stringify([requestedLearner, requestedSubject]);
+  if (scope !== renderedScope) {
+    resetAttempt();
+    $('conceptForm').reset();
+    $('questionForm').reset();
+    renderedScope = scope;
+  }
   snapshot = [];
   pendingMaterialSource = null;
   $('materialFile').value = '';
@@ -113,6 +121,7 @@ async function refreshWorkspace() {
   if (requestedLearner !== learnerId || requestedSubject !== subjectId) return;
   if (!learner || !subject || subject.learnerId !== learner.id) throw new Error('學習空間驗證失敗');
   snapshot = attempts;
+  renderCatalog(subject, attempts);
   $('contextTitle').textContent = `${learner.name} / ${subject.name}`;
   $('material').value = subject.material || '';
   $('materialOrigin').textContent = subject.materialSource ? `來源：${subject.materialSource.name} · 版本 ${subject.materialVersion || 0}` : `手動教材 · 版本 ${subject.materialVersion || 0}`;
@@ -141,10 +150,7 @@ async function refreshWorkspace() {
       button.type = 'button';
       button.textContent = item.question;
       button.addEventListener('click', () => {
-        $('attemptForm').reset();
-        $('question').value = item.question;
-        $('kind').value = item.kind;
-        $('answer').focus();
+        selectQuestion(item);
       });
       li.append(button);
       list.append(li);
@@ -165,6 +171,73 @@ async function refreshWorkspace() {
   }
   $('workspace').hidden = false;
 }
+
+function resetAttempt() {
+  $('attemptForm').reset();
+  $('selectedQuestionId').value = '';
+  $('question').readOnly = false;
+  $('kind').disabled = false;
+}
+
+function selectQuestion(item) {
+  resetAttempt();
+  $('selectedQuestionId').value = item.questionId || (item.conceptId ? item.id : '') || '';
+  $('question').value = item.question;
+  $('kind').value = item.kind;
+  $('question').readOnly = Boolean($('selectedQuestionId').value);
+  $('kind').disabled = Boolean($('selectedQuestionId').value);
+  $('answer').focus();
+}
+
+$('clearQuestion').addEventListener('click', resetAttempt);
+
+function renderCatalog(subject, attempts) {
+  const concepts = subject.concepts || [];
+  const questions = subject.questions || [];
+  setOptions($('conceptChoice'), concepts, '選擇知識點');
+  $('conceptEvidence').replaceChildren();
+  $('questionBank').replaceChildren();
+  for (const concept of concepts) {
+    const evidence = conceptEvidence(concept.id, questions, attempts);
+    const li = document.createElement('li');
+    li.textContent = concept.name + '：題數 ' + evidence.total + '，已練 ' + evidence.attempted +
+      '，無提示答對 ' + evidence.independent + '，變形應用 ' + evidence.transfer + '，待補強 ' + evidence.needsPractice;
+    $('conceptEvidence').append(li);
+  }
+  for (const question of questions) {
+    const li = document.createElement('li');
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = question.question;
+    button.addEventListener('click', () => selectQuestion(question));
+    li.append(button);
+    $('questionBank').append(li);
+  }
+}
+
+$('conceptForm').addEventListener('submit', event => {
+  event.preventDefault();
+  safe(async () => {
+    const owner = learnerId, course = subjectId;
+    await addConcept(owner, course, $('conceptName').value);
+    if (owner === learnerId && course === subjectId) {
+      $('conceptForm').reset();
+      await refreshWorkspace();
+    }
+  });
+});
+
+$('questionForm').addEventListener('submit', event => {
+  event.preventDefault();
+  safe(async () => {
+    const owner = learnerId, course = subjectId;
+    await addQuestion(owner, course, $('conceptChoice').value, $('bankQuestion').value, $('bankKind').value);
+    if (owner === learnerId && course === subjectId) {
+      $('questionForm').reset();
+      await refreshWorkspace();
+    }
+  });
+});
 
 function download(filename, content) {
   const blob = new Blob([content], { type: 'application/json;charset=utf-8' });
@@ -389,11 +462,11 @@ $('attemptForm').addEventListener('submit', event => { event.preventDefault(); s
   const question = $('question').value.trim(), answer = $('answer').value.trim();
   const hints = Number($('hints').value), kind = $('kind').value;
   if (!question || !answer || !Number.isInteger(hints) || hints < 0 || hints > 99 || !['recall','transfer'].includes(kind)) throw new Error('請填寫有效的練習資料');
+  const current = { question, answer, kind, hints, result, ...($("selectedQuestionId").value ? {questionId: $("selectedQuestionId").value} : {}) };
   const prior = await listAttempts(owner, course);
-  const current = { question, answer, kind, hints, result };
   await addAttempt(owner, course, { ...current, reviewDue: nextReviewDue(prior, current) });
   if (owner === learnerId && course === subjectId) {
-    $('attemptForm').reset(); await refreshWorkspace(); notify('已儲存作答與複習日期。');
+    resetAttempt(); await refreshWorkspace(); notify('已儲存作答與複習日期。');
   }
 }); });
 

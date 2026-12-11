@@ -1,4 +1,4 @@
-import { ensureOwner, newId, scopedKey, validateBackup, validateAttempt, validateMaterial, normalizeName } from './core.js';
+import { ensureOwner, newId, scopedKey, validateBackup, validateAttempt, validateMaterial, normalizeName, validateCatalog } from './core.js';
 
 const DB_NAME = 'adaptive-learning-os-v1';
 const DB_VERSION = 2;
@@ -142,10 +142,48 @@ export async function listAttempts(learnerId, subjectId) {
   return (await all('attempts', 'scope', scopedKey(learnerId, subjectId))).sort((a,b) => a.createdAt.localeCompare(b.createdAt));
 }
 
+async function updateCatalog(learnerId, subjectId, update) {
+  ensureOwner(await getSubject(subjectId), learnerId);
+  let result;
+  await transaction(['subjects'], 'readwrite', tx => {
+    const store = tx.objectStore('subjects');
+    const request = store.get(subjectId);
+    request.onsuccess = () => {
+      try {
+        const subject = request.result;
+        ensureOwner(subject, learnerId);
+        const catalog = validateCatalog(subject.concepts, subject.questions);
+        result = update(catalog);
+        store.put({...subject, ...validateCatalog(catalog.concepts, catalog.questions)});
+      } catch (_error) { tx.abort(); }
+    };
+  });
+  return result;
+}
+
+export async function addConcept(learnerId, subjectId, name) {
+  const concept = {id: newId(), name: normalizeName(name)};
+  return updateCatalog(learnerId, subjectId, catalog => {
+    catalog.concepts.push(concept);
+    return concept;
+  });
+}
+
+export async function addQuestion(learnerId, subjectId, conceptId, question, kind) {
+  const entry = {id: newId(), conceptId, question: String(question).trim(), kind};
+  return updateCatalog(learnerId, subjectId, catalog => {
+    catalog.questions.push(entry);
+    return entry;
+  });
+}
+
 export async function addAttempt(learnerId, subjectId, values) {
   const subject = await getSubject(subjectId);
   ensureOwner(subject, learnerId);
   const fields = validateAttempt(values);
+  if (fields.questionId != null && !(subject.questions || []).some(q => q.id === fields.questionId && q.question === fields.question && q.kind === fields.kind)) {
+    throw new Error('Invalid attempt question reference');
+  }
   const attempt = { ...fields, id: newId(), learnerId, subjectId, scope: scopedKey(learnerId,subjectId), materialVersion: subject.materialVersion || 0, createdAt: new Date().toISOString() };
   await transaction(['attempts'], 'readwrite', tx => tx.objectStore('attempts').add(attempt));
   return attempt;
@@ -158,7 +196,7 @@ export async function exportScope(learnerId, subjectId) {
   ensureOwner(subject, learnerId);
   const attempts = await listAttempts(learnerId, subjectId);
   const versions = await listMaterialVersions(learnerId, subjectId);
-  return { schema: 'adaptive-learning-os/v1', exportedAt: new Date().toISOString(), learner: { name: learner.name }, subject: { name: subject.name, material: subject.material, materialVersion: subject.materialVersion || 0, materialSource: subject.materialSource || null }, materialVersions: versions.map(({version,content,source,contentHash,parserStatus,createdAt}) => ({version,content,source,contentHash,parserStatus,createdAt})), attempts: attempts.map(({question, answer, result, hints, kind, createdAt, reviewDue, materialVersion}) => ({question, answer, result, hints, kind, createdAt, reviewDue, materialVersion})) };
+  return { schema: 'adaptive-learning-os/v1', exportedAt: new Date().toISOString(), learner: { name: learner.name }, subject: { name: subject.name, material: subject.material, materialVersion: subject.materialVersion || 0, materialSource: subject.materialSource || null, ...validateCatalog(subject.concepts, subject.questions) }, materialVersions: versions.map(({version,content,source,contentHash,parserStatus,createdAt}) => ({version,content,source,contentHash,parserStatus,createdAt})), attempts: attempts.map(({question, answer, result, hints, kind, createdAt, reviewDue, materialVersion, questionId}) => ({question, answer, result, hints, kind, createdAt, reviewDue, materialVersion, ...(questionId != null ? {questionId} : {})})) };
 }
 
 export async function importIsolated(backup) {
@@ -187,6 +225,11 @@ export async function importIsolated(backup) {
   }
   const learner = { id: newId(), name: `${learnerName}（匯入）`, createdAt: new Date().toISOString() };
   const subject = { id: newId(), learnerId: learner.id, name: subjectName, material: backup.subject.material ?? '', materialVersion: backup.subject.materialVersion || (backup.subject.material ? 1 : 0), materialSource: backup.subject.materialSource || null, createdAt: new Date().toISOString() };
+  const catalog = validateCatalog(backup.subject.concepts, backup.subject.questions);
+  const conceptIds = new Map(catalog.concepts.map(c => [c.id, newId()]));
+  const questionIds = new Map(catalog.questions.map(q => [q.id, newId()]));
+  subject.concepts = catalog.concepts.map(c => ({...c, id: conceptIds.get(c.id)}));
+  subject.questions = catalog.questions.map(q => ({...q, id: questionIds.get(q.id), conceptId: conceptIds.get(q.conceptId)}));
   const versions = backup.materialVersions || (subject.materialVersion ? [{version: subject.materialVersion, content: subject.material, source: subject.materialSource, contentHash: null, parserStatus:'confirmed', createdAt: subject.createdAt}] : []);
   await transaction(['learners','subjects','attempts','materials'], 'readwrite', tx => {
     tx.objectStore('learners').add(learner);
@@ -194,6 +237,7 @@ export async function importIsolated(backup) {
     for (const entry of versions) tx.objectStore('materials').add(versionRecord(subject, entry.version, entry.content, entry.source, entry.createdAt, entry.contentHash));
     for (const a of backup.attempts) {
       const fields = validateAttempt(a);
+      if (fields.questionId != null) fields.questionId = questionIds.get(fields.questionId);
       tx.objectStore('attempts').add({
         ...fields, id: newId(), learnerId: learner.id, subjectId: subject.id, scope: scopedKey(learner.id,subject.id),
         createdAt: typeof a.createdAt === 'string' ? a.createdAt : new Date().toISOString(), materialVersion: a.materialVersion ?? subject.materialVersion

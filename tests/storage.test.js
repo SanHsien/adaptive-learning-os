@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { addLearner, addSubject, saveMaterial, getSubject, listMaterialVersions, addAttempt, listAttempts, exportScope, importIsolated, listSubjects } from '../src/storage.js';
+import { addLearner, addSubject, saveMaterial, getSubject, listMaterialVersions, addAttempt, listAttempts, exportScope, importIsolated, listSubjects, addConcept, addQuestion } from '../src/storage.js';
 
 test('不同家人與科目完全分開查詢、修改與匯出', async () => {
   const parent = await addLearner('甲');
@@ -177,4 +177,34 @@ test('拒絕最新版本不一致及作答引用不存在的版本', async () =>
   const missing = structuredClone(backup);
   missing.attempts[0].materialVersion = 99;
   await assert.rejects(() => importIsolated(missing), /不存在的教材版本/);
+});
+
+test('P2 catalog isolation and backup remapping', async () => {
+  const owner = await addLearner('Synthetic P2');
+  const other = await addLearner('Synthetic other');
+  const subject = await addSubject(owner.id, 'Math');
+  const second = await addSubject(owner.id, 'Science');
+  const concept = await addConcept(owner.id, subject.id, 'Addition');
+  const question = await addQuestion(owner.id, subject.id, concept.id, '1+1?', 'recall');
+  await assert.rejects(() => addQuestion(owner.id, second.id, concept.id, '1+1?', 'recall'));
+  await assert.rejects(() => addConcept(other.id, subject.id, 'Foreign'));
+  const attempt = {questionId: question.id, question: question.question, answer: '2', kind: 'recall', hints: 0, result: 'correct'};
+  await assert.rejects(() => addAttempt(owner.id, second.id, attempt));
+  await assert.rejects(() => addAttempt(owner.id, subject.id, {...attempt, question: 'different'}));
+  await addAttempt(owner.id, subject.id, attempt);
+  const backup = await exportScope(owner.id, subject.id);
+  assert.equal(backup.subject.concepts[0].id, concept.id);
+  assert.equal(backup.subject.questions[0].conceptId, concept.id);
+  assert.equal(backup.attempts[0].questionId, question.id);
+  const imported = await importIsolated(backup);
+  const restored = await getSubject(imported.subject.id);
+  const restoredAttempts = await listAttempts(imported.learner.id, restored.id);
+  assert.notEqual(restored.concepts[0].id, concept.id);
+  assert.notEqual(restored.questions[0].id, question.id);
+  assert.equal(restored.questions[0].conceptId, restored.concepts[0].id);
+  assert.equal(restoredAttempts[0].questionId, restored.questions[0].id);
+  const forged = structuredClone(backup);
+  forged.attempts[0].questionId = 'missing';
+  await assert.rejects(() => importIsolated(forged));
+  assert.equal((await getSubject(second.id)).questions?.length || 0, 0);
 });

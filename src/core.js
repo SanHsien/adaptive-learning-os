@@ -7,6 +7,31 @@ export function validateMaterial(value) {
   return value;
 }
 
+export function validateCatalog(concepts = [], questions = []) {
+  if (!Array.isArray(concepts) || !Array.isArray(questions) || concepts.length > 1000 || questions.length > 10000) {
+    throw new Error('Invalid learning catalog');
+  }
+  const conceptIds = new Set();
+  const questionIds = new Set();
+  const validId = id => typeof id === 'string' && /^[a-zA-Z0-9-]{1,80}$/.test(id);
+  for (const concept of concepts) {
+    if (!concept || !validId(concept.id) || conceptIds.has(concept.id) || typeof concept.name !== 'string') throw new Error('Invalid knowledge point');
+    normalizeName(concept.name);
+    conceptIds.add(concept.id);
+  }
+  for (const question of questions) {
+    if (!question || !validId(question.id) || questionIds.has(question.id) ||
+        !conceptIds.has(question.conceptId) || typeof question.question !== 'string' ||
+        !question.question.trim() || question.question.length > MAX_ATTEMPT_CHARS ||
+        !['recall', 'transfer'].includes(question.kind)) throw new Error('Invalid question bank entry');
+    questionIds.add(question.id);
+  }
+  return {
+    concepts: concepts.map(({id, name}) => ({id, name: normalizeName(name)})),
+    questions: questions.map(({id, conceptId, question, kind}) => ({id, conceptId, question: question.trim(), kind}))
+  };
+}
+
 export function validateAttempt(value) {
   if (!value || typeof value !== 'object' || Array.isArray(value) ||
       typeof value.question !== 'string' || !value.question.trim() || value.question.length > MAX_ATTEMPT_CHARS ||
@@ -21,7 +46,9 @@ export function validateAttempt(value) {
       throw new Error(`${key} 日期格式無效`);
     }
   }
+  if (value.questionId != null && (typeof value.questionId !== 'string' || !/^[a-zA-Z0-9-]{1,80}$/.test(value.questionId))) throw new Error('Invalid question ID');
   return {
+    ...(value.questionId != null ? {questionId: value.questionId} : {}),
     question: value.question, answer: value.answer, result: value.result,
     kind: value.kind, hints: value.hints,
     reviewDue: value.reviewDue ?? null
@@ -57,17 +84,17 @@ export function reviewDue(level, from = new Date()) {
 }
 
 // Attempts arrive in chronological order within one learner/subject scope.
-function reviewKey(question) {
-  return question.trim().replace(/\s+/g, ' ');
+function reviewKey(attempt) {
+  return attempt.questionId ? 'id:' + attempt.questionId : 'text:' + attempt.question.trim().replace(/\s+/g, ' ');
 }
 
 export function nextReviewDue(attempts, current, from = new Date()) {
   if (current.result !== 'correct' || current.hints !== 0) return reviewDue(0, from);
-  const key = reviewKey(current.question);
+  const key = reviewKey(current);
   let level = 0;
   for (let i = attempts.length - 1; i >= 0 && level < REVIEW_INTERVALS.length - 1; i--) {
     const previous = attempts[i];
-    if (reviewKey(previous.question) !== key) continue;
+    if (reviewKey(previous) !== key) continue;
     if (previous.result !== 'correct' || previous.hints !== 0) break;
     level++;
   }
@@ -76,7 +103,7 @@ export function nextReviewDue(attempts, current, from = new Date()) {
 
 export function reviewQueue(attempts, now = new Date()) {
   const latest = new Map();
-  for (const attempt of attempts) latest.set(reviewKey(attempt.question), attempt);
+  for (const attempt of attempts) latest.set(reviewKey(attempt), attempt);
   const items = [...latest.values()];
   return {
     due: items.filter(a => a.reviewDue && new Date(a.reviewDue) <= now),
@@ -120,8 +147,10 @@ export function validateBackup(value) {
     }
     if ((value.subject.materialVersion || 0) > 0 && !versions.has(value.subject.materialVersion)) throw new Error('教材最新版本不存在');
   }
+  const catalog = validateCatalog(value.subject.concepts, value.subject.questions);
   for (const a of value.attempts) {
     validateAttempt(a);
+    if (a.questionId != null && !catalog.questions.some(q => q.id === a.questionId && q.question === a.question && q.kind === a.kind)) throw new Error('Invalid attempt question reference');
     if (a.materialVersion !== undefined && (!Number.isInteger(a.materialVersion) || a.materialVersion < 0 || a.materialVersion > 1000000)) throw new Error('作答教材版本無效');
   }
   return { learnerName, subjectName };
@@ -130,4 +159,17 @@ export function validateBackup(value) {
 export function tutorPrompt(learner, subject, attempts = []) {
   const recent = attempts.slice(-5).map(a => `題目：${a.question.slice(0,180)}；結果：${a.result}；提示：${a.hints} 次`).join('\n');
   return `你是繁體中文自適應家教。學習者：${learner.name}；科目：${subject.name}。\n教材：\n${subject.material || '尚未提供教材；先詢問教材或明確標示外部知識。'}\n\n教學規則：先用最多三題診斷先備知識；每次只問一題；先提示再揭露答案；錯誤先處理一個主要觀念；區分筆誤與概念錯誤；使用教材作答並標記超出教材資訊；最後用無提示變形題驗收。若使用者明確要求直接完成任務則切換為任務模式。不要將其他家人或科目的資料混入本次教學。\n最近作答：\n${recent || '尚無紀錄'}\n請先提出本次最適合的一個學習動作。`;
+}
+
+export function conceptEvidence(conceptId, questions, attempts) {
+  const entries = questions.filter(q => q.conceptId === conceptId);
+  const latest = new Map();
+  for (const attempt of attempts) if (attempt.questionId) latest.set(attempt.questionId, attempt);
+  const evidence = entries.map(q => latest.get(q.id)).filter(Boolean);
+  const independent = evidence.filter(a => a.result === 'correct' && a.hints === 0);
+  return {
+    total: entries.length, attempted: evidence.length, independent: independent.length,
+    transfer: independent.filter(a => a.kind === 'transfer').length,
+    needsPractice: evidence.length - independent.length
+  };
 }
