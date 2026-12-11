@@ -96,6 +96,24 @@ test('external tutor preview requires scoped ownership and explicit data selecti
   assert.throws(() => externalTutorPrompt({id: 'synthetic-b'}, subject, attempts, {includeMaterial: true, includeAttempts: true}));
 });
 
+test('tutor diagnosis is opt-in and summarizes only matching attempted concepts', () => {
+  const learner = {id: 'synthetic-a'};
+  const subject = {...subjects[0], learnerId: learner.id,
+    concepts: [...subjects[0].concepts, {id: 'other', name: 'Hidden concept marker'}],
+    questions: [...subjects[0].questions, {id: 'hidden', conceptId: 'other', question: 'Hidden catalog marker', kind: 'recall'}]};
+  const q = subject.questions[0];
+  const attempt = {questionId: q.id, question: q.question, kind: q.kind, result: 'correct', hints: 0, answer: 'Private answer marker'};
+  const hinted = {...attempt, hints: 1};
+  const render = (attempts, includeAttempts = true) => externalTutorPrompt(learner, subject, attempts, {includeAttempts});
+  assert.doesNotMatch(render([hinted], false), /本機診斷摘要|提示後答對 1/);
+  assert.match(render([hinted]), /退步 0；錯誤 0；提示後答對 1；獨立遷移 0；獨立回憶 0/);
+  const regression = render([attempt, hinted]);
+  assert.match(regression, /退步 1；錯誤 0；提示後答對 0/);
+  assert.match(regression, /提示後答對不得視為獨立精熟/);
+  assert.doesNotMatch(regression, /Hidden concept marker|Hidden catalog marker|Private answer marker/);
+  assert.match(render([{...attempt, question: 'obsolete'}]), /尚無符合目前題庫的診斷證據/);
+});
+
 test('dashboard counts only latest matching catalog attempts', () => {
   const questions = subjects[0].questions;
   const attempt = (q, result, hints) => ({questionId: q.id, question: q.question, kind: q.kind, result, hints});

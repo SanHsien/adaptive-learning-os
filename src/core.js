@@ -164,10 +164,19 @@ export function tutorPrompt(learner, subject, attempts = []) {
 // Build the exact text shown before any manual third-party AI handoff.
 export function externalTutorPrompt(learner, subject, attempts, options = {}) {
   ensureOwner(subject, learner.id);
-  return tutorPrompt({name: '匿名學習者'}, {
+  const prompt = tutorPrompt({name: '匿名學習者'}, {
     name: subject.name,
     material: options.includeMaterial === true ? subject.material : ''
   }, options.includeAttempts === true ? attempts : []);
+  if (options.includeAttempts !== true) return prompt;
+  const counts = { regression: 0, incorrect: 0, hinted: 0, transfer: 0, recall: 0 };
+  for (const diagnosis of diagnoseConcepts(subject.concepts ?? [], subject.questions ?? [], attempts)) {
+    if (diagnosis.attempted > 0 && Object.hasOwn(counts, diagnosis.state)) counts[diagnosis.state]++;
+  }
+  const summary = Object.values(counts).some(Boolean)
+    ? `退步 ${counts.regression}；錯誤 ${counts.incorrect}；提示後答對 ${counts.hinted}；獨立遷移 ${counts.transfer}；獨立回憶 ${counts.recall}`
+    : '尚無符合目前題庫的診斷證據';
+  return `${prompt}\n\n本機診斷摘要（依目前題庫與已授權作答紀錄）：${summary}。\n判讀規則：優先處理退步與錯誤；提示後答對不得視為獨立精熟；只有無提示作答才可作為獨立回憶或遷移證據。未有證據的觀念維持未知，摘要不代表整科精熟。`;
 }
 
 // Summarize the latest matching attempt for each current catalog question.

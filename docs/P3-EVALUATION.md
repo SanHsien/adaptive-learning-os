@@ -113,3 +113,7 @@ T3、T5 的命令輸出僅保留尾段；本次沒有保存所有完整原始回
 - Reproduce with the same evaluator and model revision using the default mode, `--held-out`, `--extended`, `--independent`, `--fresh` and `--relative-holdout`. The latter two new domains improved from 6/13 to 10/13 combined; supported top-one remained 9/9 and unsupported rejection 3/4.
 - The adopted 0.015 gap retains the absolute 0.85 floor and five-result cap. Exact matches: calibration 8/8, held-out 6/6, extended 4/7, physics 3/6, finance 5/6, biology 7/8, economics 4/8, chemistry 5/6, statistics 5/7. Overall 47/62 (75.8%) versus 39/62 (62.9%) without relative filtering.
 - The rule can omit a relevant lower-scoring passage, as seen in the extended evaporation case; unsupported false positives remain. This is synthetic development evidence, not external validation or a measure of educational effectiveness. Chrome scope and failure-handling smoke was repeated with the adopted rule and passed.
+
+### Tutor diagnostic context
+
+- Opt-in tutor previews include aggregate counts from matching attempted concepts, with regression priority and explicit rules for hinted versus independent evidence. Unselected catalog text and private answers are excluded. This is a deterministic prompt improvement; human teaching-quality evaluation remains open.
