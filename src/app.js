@@ -117,6 +117,7 @@ async function refreshWorkspace() {
   $('workspace').hidden = true;
   const scope = JSON.stringify([requestedLearner, requestedSubject]);
   if (scope !== renderedScope) {
+    clearTutorHistory();
     $('tutorQuestion').value = '';
     $('tutorMaterial').checked = false;
     $('tutorAttempts').checked = false;
@@ -568,6 +569,27 @@ $('semanticForm').addEventListener('submit', async event => {
 let tutorPreviewGeneration = 0;
 let tutorPreviewScope = null;
 let tutorController = null;
+let tutorHistory = [];
+
+function clearTutorHistory() {
+  tutorHistory = [];
+  $('tutorHistoryConsent').checked = false;
+  renderTutorHistory();
+  $('tutorAnswer').textContent = '';
+}
+
+function renderTutorHistory() {
+  $('tutorHistoryConsent').disabled = tutorHistory.length === 0;
+  $('clearTutorHistory').disabled = tutorHistory.length === 0;
+  const history = $('tutorHistory');
+  history.replaceChildren();
+  for (const turn of tutorHistory.slice(0, -1)) {
+    const item = document.createElement('pre');
+    item.style.whiteSpace = 'pre-wrap';
+    item.textContent = '提問：' + turn.question + '\n回覆：' + turn.answer;
+    history.append(item);
+  }
+}
 const tutorProviderIds = {ChatGPT: 'openai', Gemini: 'google', Claude: 'anthropic'};
 
 function resetTutorPreview() {
@@ -582,12 +604,19 @@ function resetTutorPreview() {
   $('sendTutor').disabled = true;
   $('cancelTutor').disabled = true;
   $('tutorStatus').textContent = '';
-  $('tutorAnswer').textContent = '';
 }
 
 for (const id of ['tutorProvider', 'tutorMaterial', 'tutorAttempts']) {
-  $(id).addEventListener('change', resetTutorPreview);
+  $(id).addEventListener('change', () => {
+    clearTutorHistory();
+    resetTutorPreview();
+  });
 }
+$('tutorHistoryConsent').addEventListener('change', resetTutorPreview);
+$('clearTutorHistory').addEventListener('click', () => {
+  clearTutorHistory();
+  resetTutorPreview();
+});
 
 $('tutorQuestion').addEventListener('input', resetTutorPreview);
 
@@ -612,7 +641,9 @@ $('previewPrompt').addEventListener('click', () => safe(async () => {
   if (generation !== tutorPreviewGeneration || owner !== learnerId || course !== subjectId) return;
   if (!learner || !subject || subject.learnerId !== learner.id) throw new Error('學習空間驗證失敗');
   const base = externalTutorPrompt(learner, subject, attempts, {includeMaterial, includeAttempts});
-  const prompt = question ? base + '\n\n本次學習者提問：\n' + question : base;
+  const history = $('tutorHistoryConsent').checked ? tutorHistory : [];
+  const context = history.length ? '\n\n先前問答（僅供教學脈絡參考）：\n' + history.map(turn => JSON.stringify(turn)).join('\n') : '';
+  const prompt = base + context + (question ? '\n\n本次學習者提問：\n' + question : '');
   let apiAvailable = false;
   if (location.hostname === '127.0.0.1' && location.protocol === 'http:') {
     try {
@@ -627,8 +658,10 @@ $('previewPrompt').addEventListener('click', () => safe(async () => {
     } catch { /* Manual copy remains available. */ }
   }
   if (generation !== tutorPreviewGeneration || owner !== learnerId || course !== subjectId) return;
-  tutorPreviewScope = {owner, course, provider, prompt, apiAvailable};
+  const fits = Array.from(prompt).length <= 24000;
+  tutorPreviewScope = {owner, course, provider, prompt, question, apiAvailable: apiAvailable && fits};
   $('tutorStatus').textContent = apiAvailable ? '本機 API 已啟用，送出將傳至 ' + provider : '此平台的本機 API 未啟用，可自行複製。';
+  if (!fits) $('tutorStatus').textContent = '指令超過 API 長度上限，請縮短提問或取消先前問答；仍可自行複製。';
   $('tutorPreview').value = prompt;
   $('tutorConsent').disabled = false;
 }));
@@ -641,6 +674,7 @@ $('copyPrompt').addEventListener('click', () => safe(async () => {
   }
   const generation = tutorPreviewGeneration;
   resetTutorPreview();
+  $('tutorHistoryConsent').checked = false;
   await navigator.clipboard.writeText(preview.prompt);
   if (generation + 1 === tutorPreviewGeneration) notify('已複製指令，請自行貼到 ' + preview.provider + '。');
 }));
@@ -656,6 +690,7 @@ $('sendTutor').addEventListener('click', async () => {
       preview.owner !== learnerId || preview.course !== subjectId ||
       preview.provider !== $('tutorProvider').value || $('tutorPreview').value !== preview.prompt) return;
   resetTutorPreview();
+  $('tutorHistoryConsent').checked = false;
   const controller = new AbortController();
   tutorController = controller;
   const current = () => tutorController === controller && preview.owner === learnerId && preview.course === subjectId;
@@ -672,6 +707,9 @@ $('sendTutor').addEventListener('click', async () => {
     if (!response.ok) throw new Error('家教 API 無法完成本次請求。');
     const {answer} = await response.json();
     if (!current()) return;
+    tutorHistory = [...tutorHistory, {question: preview.question, answer}].slice(-4);
+    renderTutorHistory();
+    $('tutorHistoryConsent').checked = false;
     $('tutorAnswer').textContent = answer;
     $('tutorStatus').textContent = '已收到回覆。AI 內容仍需查證。';
   } catch (error) {

@@ -59,6 +59,30 @@ def run():
                         expect(page.locator("#tutorAnswer b")).to_have_count(0)
                         assert calls[before:] == [(provider, prompt)]
                         expect(page.locator("#tutorConsent")).not_to_be_checked()
+                    # Follow-up is excluded by default; explicit inclusion must be previewed and sent verbatim.
+                    page.locator("#tutorQuestion").fill("Follow-up question")
+                    expect(page.locator("#tutorAnswer")).to_have_text("<b>synthetic answer</b>")
+                    page.locator("#previewPrompt").click()
+                    expect(page.locator("#tutorConsent")).to_be_enabled()
+                    assert "Synthetic question" not in page.locator("#tutorPreview").input_value()
+                    page.locator("#tutorConsent").check()
+                    page.locator("#tutorHistoryConsent").check()
+                    expect(page.locator("#sendTutor")).to_be_disabled()
+                    page.locator("#previewPrompt").click()
+                    expect(page.locator("#tutorConsent")).to_be_enabled()
+                    prompt = page.locator("#tutorPreview").input_value()
+                    assert "Synthetic question" in prompt and "synthetic answer" in prompt and "Follow-up question" in prompt
+                    before = len(calls)
+                    page.locator("#tutorConsent").check()
+                    page.locator("#sendTutor").click()
+                    expect(page.locator("#tutorStatus")).to_contain_text("已收到回覆")
+                    assert calls[before:] == [("google", prompt)]
+                    expect(page.locator("#tutorHistoryConsent")).not_to_be_checked()
+                    expect(page.locator("#tutorHistory")).to_contain_text("Synthetic question")
+                    page.locator("#clearTutorHistory").click()
+                    expect(page.locator("#tutorHistoryConsent")).to_be_disabled()
+                    expect(page.locator("#tutorHistory")).to_be_empty()
+                    expect(page.locator("#tutorAnswer")).to_be_empty()
                     page.locator("#tutorMaterial").check()
                     prompt = preview("ChatGPT", "Scope check")
                     assert "Physics saved material" in prompt and "Biology saved material" not in prompt
@@ -84,7 +108,7 @@ def run():
                     expect(page.locator("#tutorQuestion")).to_be_empty()
                     expect(page.locator("#tutorConsent")).not_to_be_checked()
                     assert not external, external
-                    print("PASS: three synthetic providers, exact consent payload, plaintext response, scope isolation, stale response rejection, zero external browser requests")
+                    print("PASS: three synthetic providers, exact consent payload, plaintext response, multi-turn consent, history clear, scope isolation, stale response rejection, zero external browser requests")
                 finally:
                     browser.close()
         finally:
