@@ -26,7 +26,7 @@
 | 項目 | 觸發條件 | 驗收方式 | 建議執行者 | 證據 |
 | --- | --- | --- | --- | --- |
 | 商業發布前重新命名並完成正式商標查核 | 要商業發布、公開部署或對外募集使用者之前 | 新名稱完成 TIPO／USPTO／WIPO 個案檢索（相同與近似文字，第 9、41、42 類）並留下官方結果；README、SECURITY、架構、套件名同步；**IndexedDB、備份 schema、轉錄目錄識別碼要不要跟著換，須先寫舊資料遷移方案**（目前刻意保留舊識別碼） | 維護者 | [REVIEW](REVIEW.md)「LearnForge 名稱查核」 |
-| P4 多帳號、授權、雲端同步與加密備份 | [安全設計草案](docs/P4-SECURITY-DESIGN.md) 已建立，待獨立審查 | 設計文件通過獨立審查；後端授權與隱私審核完成後才可公開部署或啟用 GitHub Pages；`learnerId`／`subjectId` 隔離升級為帳號級授權並有負向測試 | Claude Opus | [SECURITY](SECURITY.md) |
+| P4 多帳號、授權、雲端同步與加密備份 | 本機加密備份已實作，Chrome 合成資料匯出／還原及錯誤密碼隔離驗收通過；[安全設計草案](docs/P4-SECURITY-DESIGN.md)待獨立審查 | 設計文件通過獨立審查；後端授權與隱私審核完成後才可公開部署或啟用 GitHub Pages；`learnerId`／`subjectId` 隔離升級為帳號級授權並有負向測試 | Claude Opus | [SECURITY](SECURITY.md) |
 | 複習間隔實證校準 | 有合法且適當的真實學習成效資料可供評估 | 已完成[合成敏感度分析](docs/REVIEW-INTERVAL-EVALUATION.md)；真實資料須能支持排程比較及個人化效果才調整預設 | 維護者 | [評估報告](docs/REVIEW-INTERVAL-EVALUATION.md) |
 | 補驗 Safari／Windows WebKit 媒體與 macOS 4 GiB 硬限制 | 目標使用者實際用到 Safari 或 macOS 轉錄，或 macOS 出現可行的整組記憶體限制手段 | 對應實機（或 runner）測試留下 run id 與結果；通過才可從「已知限制」移除 | Claude Sonnet | [驗收清冊](docs/ACCEPTANCE.md) |
 

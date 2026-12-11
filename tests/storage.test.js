@@ -1,3 +1,4 @@
+import { encryptBackup, decryptBackup } from '../src/encrypted-backup.js';
 import 'fake-indexeddb/auto';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -266,4 +267,23 @@ test('legacy historical references survive repeated scoped and full backup resto
   const invalid = structuredClone(scoped);
   invalid.attempts[0].materialVersion = 6;
   await assert.rejects(() => importIsolated(invalid), /不存在的教材版本/);
+});
+
+
+test('encrypted full backup restores isolated data and rejects wrong password without writes', async () => {
+  const learner = await addLearner('ENCRYPTED_SYNTHETIC');
+  const subject = await addSubject(learner.id, 'Synthetic subject', 'Synthetic first version');
+  await saveMaterial(learner.id, subject.id, 'Synthetic second version');
+  const snapshot = await exportFullBackup();
+  const backup = {...snapshot, learners: snapshot.learners.filter(group => group.name === learner.name)};
+  const password = 'synthetic-long-password';
+  const envelope = await encryptBackup(backup, password);
+  const before = await listLearners();
+  await assert.rejects(async () => importFullBackup(await decryptBackup(envelope, 'wrong password')), /密碼錯誤/);
+  assert.deepEqual(await listLearners(), before);
+  const [restored] = await importFullBackup(await decryptBackup(envelope, password));
+  assert.notEqual(restored.learner.id, learner.id);
+  assert.notEqual(restored.subjects[0].id, subject.id);
+  assert.deepEqual((await listMaterialVersions(restored.learner.id, restored.subjects[0].id)).map(v => v.content), ['Synthetic first version', 'Synthetic second version']);
+  assert.equal((await listMaterialVersions(learner.id, subject.id)).length, 2);
 });

@@ -2,6 +2,7 @@ import { normalizeName, nextReviewDue, reviewQueue, evidenceLevel, externalTutor
 import { listLearners, listSubjects, getLearner, getSubject, addLearner, addSubject, saveMaterial, listMaterialVersions, listAttempts, addAttempt, exportScope, importIsolated, exportFullBackup, importFullBackup, FULL_BACKUP_MAX_BYTES, addConcept, addQuestion } from './storage.js';
 import { parseMaterialFile, parseSubtitle, validateImageFile, validateMediaFile } from './material-import.js';
 import { recognizeImage } from './ocr.js';
+import { encryptBackup, decryptBackup, ENCRYPTED_BACKUP_SCHEMA, ENCRYPTED_BACKUP_MAX_BYTES } from './encrypted-backup.js';
 
 const $ = id => document.getElementById(id);
 let learnerId = '';
@@ -728,26 +729,92 @@ $('export').addEventListener('click', () => safe(async () => {
   notify('已匯出目前科目資料，請妥善保存備份。');
 }));
 
-$('exportFull').addEventListener('click', () => safe(async () => {
+let fullBackupBusy = false;
+
+function requestBackupPassword(exporting) {
+  const dialog = $('backupDialog');
+  const form = $('backupPasswordForm');
+  const input = $('backupPassword');
+  const confirmation = $('backupConfirm');
+  const error = $('backupPasswordError');
+  $('backupDialogTitle').textContent = exporting ? '設定加密備份密碼（至少 12 字元）' : '輸入備份密碼';
+  $('backupConfirmField').hidden = !exporting;
+  input.autocomplete = exporting ? 'new-password' : 'current-password';
+  confirmation.required = exporting;
+  error.textContent = '';
+  form.reset();
+  return new Promise(resolve => {
+    let password = null;
+    function submit(event) {
+      event.preventDefault();
+      if (exporting && (input.value.length < 12 || input.value !== confirmation.value)) {
+        error.textContent = '密碼須至少 12 字元，且兩次輸入一致。';
+        return;
+      }
+      password = input.value;
+      dialog.close();
+    }
+    function cancel() { dialog.close(); }
+    form.addEventListener('submit', submit);
+    $('backupCancel').addEventListener('click', cancel);
+    dialog.addEventListener('close', () => {
+      form.removeEventListener('submit', submit);
+      $('backupCancel').removeEventListener('click', cancel);
+      form.reset();
+      resolve(password);
+    }, { once: true });
+    dialog.showModal();
+    input.focus();
+  });
+}
+
+async function withFullBackup(action) {
+  if (fullBackupBusy) return;
+  fullBackupBusy = true;
+  for (const id of ['exportFull', 'exportEncrypted', 'importFullFile']) $(id).disabled = true;
+  try { await safe(action); }
+  finally {
+    fullBackupBusy = false;
+    for (const id of ['exportFull', 'exportEncrypted', 'importFullFile']) $(id).disabled = false;
+  }
+}
+
+$('exportFull').addEventListener('click', () => withFullBackup(async () => {
   const backup = await exportFullBackup();
   download(`learnforge-full-${new Date().toISOString().slice(0,10)}.json`, JSON.stringify(backup));
   notify('已匯出所有學習者資料，請妥善保存未加密的備份。');
 }));
 
-$('importFullFile').addEventListener('change', event => safe(async () => {
+$('exportEncrypted').addEventListener('click', () => withFullBackup(async () => {
+  const password = await requestBackupPassword(true);
+  if (password === null) return;
+  const envelope = await encryptBackup(await exportFullBackup(), password);
+  download(`learnforge-encrypted-${new Date().toISOString().slice(0,10)}.json`, JSON.stringify(envelope));
+  notify('已匯出加密備份，請另外妥善保管密碼。');
+}));
+
+$('importFullFile').addEventListener('change', event => {
   const file = event.target.files?.[0];
+  event.target.value = '';
   if (!file) return;
-  try {
-    if (file.size > FULL_BACKUP_MAX_BYTES) throw new Error('完整備份檔案上限為 32 MB');
-    const backup = JSON.parse(await file.text());
+  return withFullBackup(async () => {
+    if (file.size > ENCRYPTED_BACKUP_MAX_BYTES) throw new Error('完整備份檔案超過上限');
+    let backup = JSON.parse(await file.text());
+    if (backup?.schema === ENCRYPTED_BACKUP_SCHEMA) {
+      const password = await requestBackupPassword(false);
+      if (password === null) return;
+      backup = await decryptBackup(backup, password);
+    } else if (file.size > FULL_BACKUP_MAX_BYTES) {
+      throw new Error('完整備份檔案上限為 32 MB');
+    }
     const groups = await importFullBackup(backup);
     if (groups.length) {
       subjectId = groups[0].subjects[0]?.id || '';
       await refreshLearners(groups[0].learner.id);
     }
     notify(`完整匯入成功：已新增 ${groups.length} 位學習者，原紀錄不受影響。`);
-  } finally { event.target.value = ''; }
-}));
+  });
+});
 
 $('importFile').addEventListener('change', event => safe(async () => {
   const file = event.target.files?.[0];
