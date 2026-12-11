@@ -38,6 +38,11 @@
 
 - Reproduce with the same command and `--held-out`. Four independent synthetic relevant queries ranked the intended passage first (scores 0.8640, 0.9041, 0.8785, 0.9252); two unrelated queries returned no result. Exact result-set match was 5/6 at the unchanged 0.85 threshold. Query 3 returned an additional irrelevant passage about oxygen transport (0.8581). The evaluator exits nonzero for that case; this known false positive is not an acceptance pass. Avoid tuning the threshold against this held-out set alone. Chrome isolation smoke passed (see below).
 
+### Extended retrieval evaluation (2026-12-12)
+
+- Reproduce with `--extended` using the same local model. Seven synthetic queries include two relevant passages for one query, related but irrelevant distractors, paraphrases, and two unsupported queries. At the unchanged threshold 0.85, exact result-set match was 4/7, relevant top-one 4/5, and no-result accuracy 1/2. The failures were an extra condensation passage for evaporation, incorrect first rank for fog formation, and a rectangle-area result for circle circumference. The evaluation exits 1; these failures remain open.
+- Character bigram overlap was inspected on all 21 queries. Several correctly retrieved paraphrases shared no bigram with their target, so mandatory lexical overlap would suppress valid answers. No ranking change is accepted from this experiment.
+
 ### Chrome semantic search smoke (2026-12-12)
 
 - Run: `python tools/semantic_browser_smoke.py <local-onnx-directory>`. Chrome with the same local ONNX revision returned expected results for three synthetic English passages. The request contained only the selected saved material, excluded an unsaved draft, and switched correctly between subjects and learners. A simulated late response was discarded after changing scope; disabling the server model returned real HTTP 503 and cleared results. No external HTTP(S) request was observed in the browser context. This is a focused isolation and failure-handling check; the held-out Chinese relevance false positive remains open.
