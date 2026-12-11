@@ -83,6 +83,33 @@ def run():
                     expect(page.locator("#tutorHistoryConsent")).to_be_disabled()
                     expect(page.locator("#tutorHistory")).to_be_empty()
                     expect(page.locator("#tutorAnswer")).to_be_empty()
+                    # Diagnosis is derived only from the current catalog and explicitly selected attempts.
+                    page.locator("#conceptName").fill("Synthetic concept marker")
+                    page.locator("#conceptForm button").click()
+                    expect(page.locator("#conceptChoice option").filter(has_text="Synthetic concept marker")).to_have_count(1)
+                    page.locator("#conceptChoice").select_option(label="Synthetic concept marker")
+                    page.locator("#bankQuestion").fill("Diagnostic recall marker")
+                    page.locator("#questionForm button").click()
+                    expect(page.locator("#questionBank").get_by_text("Diagnostic recall marker", exact=True)).to_be_visible()
+                    page.locator("#questionBank").get_by_text("Diagnostic recall marker", exact=True).click()
+                    page.locator("#answer").fill("Private answer marker")
+                    page.locator("#hints").fill("1")
+                    page.locator('button[name="result"][value="correct"]').click()
+                    expect(page.locator("#dashboard-hinted")).to_have_text("1")
+                    prompt = preview("ChatGPT", "Diagnostic opt-in")
+                    assert "本機診斷摘要" not in prompt and "Diagnostic recall marker" not in prompt
+                    page.locator("#tutorAttempts").check()
+                    prompt = preview("ChatGPT", "Diagnostic opt-in")
+                    assert "提示後答對 1" in prompt and "Diagnostic recall marker" in prompt
+                    assert "Private answer marker" not in prompt and "Synthetic concept marker" not in prompt
+                    assert "Astronomy practice" not in prompt and "Biology practice" not in prompt
+                    before = len(calls)
+                    page.locator("#tutorConsent").check()
+                    page.locator("#sendTutor").click()
+                    expect(page.locator("#tutorStatus")).to_contain_text("已收到回覆")
+                    assert calls[before:] == [("openai", prompt)]
+                    page.locator("#tutorAttempts").uncheck()
+                    assert "本機診斷摘要" not in preview("ChatGPT", "Diagnostic opt-out")
                     page.locator("#tutorMaterial").check()
                     prompt = preview("ChatGPT", "Scope check")
                     assert "Physics saved material" in prompt and "Biology saved material" not in prompt
@@ -108,7 +135,7 @@ def run():
                     expect(page.locator("#tutorQuestion")).to_be_empty()
                     expect(page.locator("#tutorConsent")).not_to_be_checked()
                     assert not external, external
-                    print("PASS: three synthetic providers, exact consent payload, plaintext response, multi-turn consent, history clear, scope isolation, stale response rejection, zero external browser requests")
+                    print("PASS: three synthetic providers, exact consent payload, plaintext response, multi-turn consent, history clear, diagnostic opt-in/out and exact payload, scope isolation, stale response rejection, zero external browser requests")
                 finally:
                     browser.close()
         finally:

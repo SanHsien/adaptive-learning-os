@@ -116,4 +116,4 @@ T3、T5 的命令輸出僅保留尾段；本次沒有保存所有完整原始回
 
 ### Tutor diagnostic context
 
-- Opt-in tutor previews include aggregate counts from matching attempted concepts, with regression priority and explicit rules for hinted versus independent evidence. Unselected catalog text and private answers are excluded. This is a deterministic prompt improvement; human teaching-quality evaluation remains open.
+- Opt-in tutor previews include aggregate counts from matching attempted concepts, with regression priority and explicit rules for hinted versus independent evidence. Unselected catalog text and private answers are excluded. Chrome smoke also verified a real catalog attempt with one hint, opt-in/out, exact mock-provider payload, and exclusion of private answers and other scopes. This is a deterministic prompt improvement; human teaching-quality evaluation remains open.
