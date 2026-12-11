@@ -22,7 +22,18 @@
     </section>
     <section id="workspace" hidden>
       <div class="context"><div><p class="eyebrow">目前學習空間</p><h2 id="contextTitle"></h2></div><span class="pill">資料隔離中</span></div>
-      <div class="stats"><div><span>作答次數</span><strong id="total">0</strong></div><div><span>掌握證據</span><strong id="mastery">待驗證</strong></div><div><span>待複習</span><strong id="due">0</strong></div></div>
+      <div class="stats"><div><span>作答次數</span><strong id="total">0</strong></div><div><span>歷史最高學習證據</span><strong id="mastery">待驗證</strong></div><div><span>待複習</span><strong id="due">0</strong></div></div>
+      <section class="panel" aria-labelledby="dashboardTitle">
+        <h3 id="dashboardTitle">題庫學習進度</h3>
+        <p class="muted">目前科目各題最新作答，未作答題目另外計算；自由練習仍列入歷史紀錄。</p>
+        <div class="stats" aria-live="polite">
+          <div><span>獨立回憶</span><strong id="dashboard-recall">0</strong></div>
+          <div><span>變形應用</span><strong id="dashboard-transfer">0</strong></div>
+          <div><span>提示後答對</span><strong id="dashboard-hinted">0</strong></div>
+          <div><span>需補強</span><strong id="dashboard-incorrect">0</strong></div>
+          <div><span>尚未作答</span><strong id="dashboard-unseen">0</strong></div>
+        </div>
+      </section>
       <div class="grid">
         <section class="panel"><div class="section-heading"><div><p class="eyebrow">01 / MATERIAL</p><h3>專屬教材</h3></div></div><p class="muted">可貼上文字或匯入 TXT、Markdown、CSV、SRT、VTT、PDF、DOCX；圖片可本機 OCR 並人工校對。影音可暫時播放；語音自動轉錄請先在自己的電腦執行 tools/transcribe_local.py，再匯入輸出的 SRT。文字須確認後才儲存。</p><label for="materialFile">選擇教材檔案</label><input id="materialFile" type="file" accept=".txt,.md,.markdown,.csv,.srt,.vtt,.pdf,.docx,.png,.jpg,.jpeg,.webp,.mp3,.wav,.m4a,.mp4,.webm"><div id="imagePanel" hidden><p class="muted">圖片僅供本機預覽及 OCR，不保存原圖。辨識結果可能有誤，請先校對。</p><img id="imagePreview" alt="待辨識的教材圖片" style="max-width:100%;max-height:360px;object-fit:contain"><button type="button" class="button secondary" id="runOcr">本機 OCR 辨識繁體中文</button></div><div id="mediaPanel" hidden><p class="muted">影音僅供本次播放，切換科目即移除；瀏覽器尚無自動語音辨識。可人工輸入，或使用本機轉錄工具產生 SRT 後重新選取檔案匯入。</p><video id="mediaPreview" controls preload="metadata" playsinline style="max-width:100%;max-height:300px"></video></div><p class="muted" id="materialOrigin"></p><form id="materialForm"><label for="material">教材內容／逐字稿</label><textarea id="material" rows="9" placeholder="貼上這位家人在此科目的教材、課綱、逐字稿或學習目標"></textarea><button class="button" type="submit">儲存教材</button></form><label for="materialVersions">教材版本歷程</label><select id="materialVersions" aria-label="選擇舊版教材"></select><button type="button" class="button secondary" id="viewMaterialVersion">檢視所選版本</button></section>
         <section class="panel">

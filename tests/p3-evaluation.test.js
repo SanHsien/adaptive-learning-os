@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { validateCatalog, validateAttempt, conceptEvidence, diagnoseConcepts, externalTutorPrompt } from '../src/core.js';
+import { validateCatalog, validateAttempt, conceptEvidence, diagnoseConcepts, externalTutorPrompt, dashboardEvidence } from '../src/core.js';
 
 const subjects = [
   {
@@ -94,4 +94,20 @@ test('external tutor preview requires scoped ownership and explicit data selecti
   assert.match(summary, /Synthetic question marker/);
   assert.doesNotMatch(summary, /Synthetic material marker|Private answer marker|Synthetic Learner A/);
   assert.throws(() => externalTutorPrompt({id: 'synthetic-b'}, subject, attempts, {includeMaterial: true, includeAttempts: true}));
+});
+
+test('dashboard counts only latest matching catalog attempts', () => {
+  const questions = subjects[0].questions;
+  const attempt = (q, result, hints) => ({questionId: q.id, question: q.question, kind: q.kind, result, hints});
+  const recall = attempt(questions[0], 'correct', 0);
+  const transfer = attempt(questions[1], 'correct', 0);
+  assert.deepEqual(dashboardEvidence(questions, []), {recall: 0, transfer: 0, hinted: 0, incorrect: 0, unseen: 2});
+  assert.deepEqual(dashboardEvidence(questions, [recall, transfer]), {recall: 1, transfer: 1, hinted: 0, incorrect: 0, unseen: 0});
+  assert.deepEqual(dashboardEvidence(questions, [recall, transfer,
+    {...recall, result: 'incorrect'}, {...transfer, hints: 1},
+    {...recall, question: 'unrelated'}, {...transfer, kind: 'recall'},
+    attempt(subjects[1].questions[0], 'correct', 0)]),
+    {recall: 0, transfer: 0, hinted: 1, incorrect: 1, unseen: 0});
+  assert.deepEqual(dashboardEvidence(subjects[1].questions, [recall, transfer]),
+    {recall: 0, transfer: 0, hinted: 0, incorrect: 0, unseen: 2});
 });

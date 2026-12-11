@@ -170,6 +170,26 @@ export function externalTutorPrompt(learner, subject, attempts, options = {}) {
   }, options.includeAttempts === true ? attempts : []);
 }
 
+// Summarize the latest matching attempt for each current catalog question.
+export function dashboardEvidence(questions, attempts) {
+  const catalog = new Map(questions.map(q => [q.id, q]));
+  const latest = new Map();
+  for (const attempt of attempts) {
+    const question = catalog.get(attempt.questionId);
+    if (question && question.question === attempt.question && question.kind === attempt.kind) {
+      latest.set(question.id, attempt);
+    }
+  }
+  const counts = { recall: 0, transfer: 0, hinted: 0, incorrect: 0, unseen: catalog.size - latest.size };
+  for (const attempt of latest.values()) {
+    if (attempt.result !== 'correct') counts.incorrect++;
+    else if (attempt.hints !== 0) counts.hinted++;
+    else if (attempt.kind === 'transfer') counts.transfer++;
+    else counts.recall++;
+  }
+  return counts;
+}
+
 export function conceptEvidence(conceptId, questions, attempts) {
   const entries = questions.filter(q => q.conceptId === conceptId);
   const latest = new Map();

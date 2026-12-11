@@ -41,3 +41,7 @@
 ### Chrome semantic search smoke (2026-12-12)
 
 - Run: `python tools/semantic_browser_smoke.py <local-onnx-directory>`. Chrome with the same local ONNX revision returned expected results for three synthetic English passages. The request contained only the selected saved material, excluded an unsaved draft, and switched correctly between subjects and learners. A simulated late response was discarded after changing scope; disabling the server model returned real HTTP 503 and cleared results. No external HTTP(S) request was observed in the browser context. This is a focused isolation and failure-handling check; the held-out Chinese relevance false positive remains open.
+
+### Chrome dashboard smoke (2026-12-12)
+
+- Run: `python tools/dashboard_browser_smoke.py`. Chrome with synthetic learners and subjects passed latest catalog outcome counts, regression, free-practice exclusion and scope switching. The historical evidence label is separate from the current catalog counts. This measures recorded outcomes, not educational effectiveness.

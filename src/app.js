@@ -1,4 +1,4 @@
-import { normalizeName, nextReviewDue, reviewQueue, evidenceLevel, externalTutorPrompt, conceptEvidence, diagnoseConcepts } from './core.js';
+import { normalizeName, nextReviewDue, reviewQueue, evidenceLevel, externalTutorPrompt, conceptEvidence, diagnoseConcepts, dashboardEvidence } from './core.js';
 import { listLearners, listSubjects, getLearner, getSubject, addLearner, addSubject, saveMaterial, listMaterialVersions, listAttempts, addAttempt, exportScope, importIsolated, exportFullBackup, importFullBackup, FULL_BACKUP_MAX_BYTES, addConcept, addQuestion } from './storage.js';
 import { parseMaterialFile, parseSubtitle, validateImageFile, validateMediaFile } from './material-import.js';
 import { recognizeImage } from './ocr.js';
@@ -150,6 +150,10 @@ async function refreshWorkspace() {
   $('mastery').textContent = evidenceLevel(attempts);
   const queue = reviewQueue(attempts);
   $('due').textContent = queue.due.length;
+  const dashboard = dashboardEvidence(subject.questions || [], attempts);
+  for (const [key, count] of Object.entries(dashboard)) {
+    $('dashboard-' + key).textContent = count;
+  }
   for (const [id, items] of [['reviewQueue', queue.due], ['mistakeQueue', queue.mistakes]]) {
     const list = $(id);
     list.replaceChildren();
