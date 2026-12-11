@@ -39,6 +39,7 @@
       </div>
     </section>
     <section class="panel importbox"><div><p class="eyebrow">BACKUP / RESTORE</p><h3>匯入獨立學習空間</h3><p class="muted">匯入 JSON 會建立新的家人與科目副本，不會寫入或覆蓋任何現有人的紀錄。</p></div><label class="button secondary upload" for="importFile">選擇備份 JSON<input id="importFile" type="file" accept=".json,application/json" hidden></label></section>
+    <section class="panel importbox"><div><h3>完整備份與還原</h3><p class="muted">包含所有學習者、科目、教材版本、題庫及作答。JSON 未加密，請妥善保管。完整還原上限 32 MB，建立獨立副本。</p></div><div class="actions"><button id="exportFull" type="button" class="button secondary">匯出完整備份</button><label class="button secondary upload" for="importFullFile">還原完整備份<input id="importFullFile" type="file" accept=".json,application/json" hidden></label></div></section>
     <p id="message" role="status" aria-live="polite"></p>
   </main>
   <footer>LearnForge · 本機原型 v0.1 · 資料只保存在此瀏覽器，請定期匯出備份。</footer>

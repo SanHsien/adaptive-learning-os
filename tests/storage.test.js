@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { addLearner, addSubject, saveMaterial, getSubject, listMaterialVersions, addAttempt, listAttempts, exportScope, importIsolated, listSubjects, addConcept, addQuestion } from '../src/storage.js';
+import { addLearner, addSubject, saveMaterial, getSubject, listMaterialVersions, addAttempt, listAttempts, exportScope, importIsolated, listSubjects, addConcept, addQuestion, listLearners, exportFullBackup, importFullBackup, FULL_BACKUP_SCHEMA } from '../src/storage.js';
 
 test('不同家人與科目完全分開查詢、修改與匯出', async () => {
   const parent = await addLearner('甲');
@@ -207,4 +207,63 @@ test('P2 catalog isolation and backup remapping', async () => {
   forged.attempts[0].questionId = 'missing';
   await assert.rejects(() => importIsolated(forged));
   assert.equal((await getSubject(second.id)).questions?.length || 0, 0);
+});
+
+test('full backup preserves learner groups, empty learners, versions and catalog references', async () => {
+  const alpha = await addLearner('FULL_ALPHA');
+  const beta = await addLearner('FULL_BETA');
+  await addLearner('FULL_EMPTY');
+  const math = await addSubject(alpha.id, 'math', 'v1');
+  await saveMaterial(alpha.id, math.id, 'v2');
+  await addSubject(alpha.id, 'english', 'words');
+  await addSubject(beta.id, 'math', 'other math');
+  const concept = await addConcept(alpha.id, math.id, 'addition');
+  const question = await addQuestion(alpha.id, math.id, concept.id, '1+1?', 'recall');
+  await addAttempt(alpha.id, math.id, {questionId: question.id, question: question.question, answer: '2', kind: 'recall', hints: 0, result: 'correct', reviewDue: '2026-12-12T00:00:00.000Z'});
+  const snapshot = await exportFullBackup();
+  assert.equal(snapshot.schema, FULL_BACKUP_SCHEMA);
+  const backup = {...snapshot, learners: snapshot.learners.filter(group => group.name.startsWith('FULL_'))};
+  assert.equal(backup.learners.length, 3);
+  const restored = await importFullBackup(JSON.parse(JSON.stringify(backup)));
+  const a = restored.find(group => group.learner.name.startsWith('FULL_ALPHA'));
+  const b = restored.find(group => group.learner.name.startsWith('FULL_BETA'));
+  const empty = restored.find(group => group.learner.name.startsWith('FULL_EMPTY'));
+  assert.notEqual(a.learner.id, alpha.id);
+  assert.equal(a.subjects.length, 2);
+  assert.equal(b.subjects.length, 1);
+  assert.equal(empty.subjects.length, 0);
+  const restoredMath = a.subjects.find(subject => subject.name === 'math');
+  assert.notEqual(restoredMath.id, math.id);
+  assert.deepEqual((await listMaterialVersions(a.learner.id, restoredMath.id)).map(v => v.content), ['v1', 'v2']);
+  const records = await listAttempts(a.learner.id, restoredMath.id);
+  assert.equal(records.length, 1);
+  assert.equal(records[0].questionId, restoredMath.questions[0].id);
+  assert.notEqual(records[0].questionId, question.id);
+  assert.equal(restoredMath.questions[0].conceptId, restoredMath.concepts[0].id);
+  assert.equal(records[0].reviewDue, '2026-12-12T00:00:00.000Z');
+  assert.equal((await listAttempts(alpha.id, math.id)).length, 1);
+  const corrupt = structuredClone(backup);
+  const invalid = corrupt.learners.find(group => group.name === 'FULL_ALPHA').subjects.find(subject => subject.subject.name === 'math');
+  invalid.materialVersions[0].content = 'tampered';
+  const before = await listLearners();
+  await assert.rejects(() => importFullBackup(corrupt), /SHA-256/);
+  assert.deepEqual(await listLearners(), before);
+});
+
+
+test('legacy historical references survive repeated scoped and full backup restores', async () => {
+  const old = {schema:'adaptive-learning-os/v1', learner:{name:'LEGACY_ROUNDTRIP'}, subject:{name:'Math',material:'v4',materialVersion:4}, attempts:[{question:'old question',answer:'old answer',kind:'recall',result:'correct',hints:0,materialVersion:2}]};
+  const first = await importIsolated(old);
+  await saveMaterial(first.learner.id, first.subject.id, 'v5');
+  const scoped = await exportScope(first.learner.id, first.subject.id);
+  const second = await importIsolated(scoped);
+  assert.equal((await listAttempts(second.learner.id, second.subject.id))[0].materialVersion, 2);
+  const snapshot = await exportFullBackup();
+  const group = snapshot.learners.find(group => group.name === first.learner.name);
+  const [restored] = await importFullBackup({...snapshot, learners:[group]});
+  assert.deepEqual((await listMaterialVersions(restored.learner.id, restored.subjects[0].id)).map(v => v.version), [4,5]);
+  assert.equal((await listAttempts(restored.learner.id, restored.subjects[0].id))[0].materialVersion, 2);
+  const invalid = structuredClone(scoped);
+  invalid.attempts[0].materialVersion = 6;
+  await assert.rejects(() => importIsolated(invalid), /不存在的教材版本/);
 });

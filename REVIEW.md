@@ -2,7 +2,7 @@
 
 ## 2026-12-11｜P2 與維護文件
 
-P2 `b27e149` 已交付：知識點、題庫、逐題複習、錯題本與掌握證據。既有紀錄為 Node 42/42、Chrome 合成資料驗收、CI 48803470334 與 CodeQL 48803470348 成功。README 精簡啟動入口，轉錄細節移至 [TRANSCRIPTION](docs/TRANSCRIPTION.md)，新增 [CHANGELOG](CHANGELOG.md)。後續完整備份與工作流程成本檢視列於 ROADMAP。
+P2 `b27e149` 已交付：知識點、題庫、逐題複習、錯題本與掌握證據。既有紀錄為 Node 42/42、Chrome 合成資料驗收、CI 48803470334 與 CodeQL 48803470348 成功。README 精簡啟動入口，轉錄細節移至 [TRANSCRIPTION](docs/TRANSCRIPTION.md)，新增 [CHANGELOG](CHANGELOG.md)。完整備份已加入；Node 44/44、Chrome 合成資料匯出、還原、跨人隔離、題庫引用與雜湊竄改拒絕通過。2026-12-11 修復舊版教材歷史引用無法再次匯入的問題（本次完整備份提交）。剩餘工作流程成本檢視列於 ROADMAP。
 
 
 ## 2026-12-06｜目前審查（基準 24aeab0）

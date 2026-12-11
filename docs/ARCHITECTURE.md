@@ -35,7 +35,7 @@ Linux 本機轉錄在 cgroup v2 已委派且 `cpu`、`memory`、`pids` 控制器
 └────────────────────────────────────────────────────────────────────────────────┘
         │ 使用者手動                         │ 使用者手動
         ▼                                    ▼
-  複製家教提示詞 → 自選的 ChatGPT／Gemini／Claude     匯出單一 scope JSON 備份
+  複製家教提示詞 → 自選的 ChatGPT／Gemini／Claude     匯出單科或完整 JSON 備份
 ```
 
 ## 模組職責
@@ -60,7 +60,7 @@ Browser (learnerId + subjectId) -> 127.0.0.1:4173 (session token)
 | `src/storage.js` | IndexedDB（`DB_VERSION = 2`）四個 store；每個寫入／讀取 scope 資料前先 `ensureOwner`；教材版本化（全文＋來源＋SHA-256）；單 scope 匯出、匯入時建立新 learner/subject ID | 不信任 UI 傳來的選取值；匯入不覆寫既有資料 |
 | `src/material-import.js` | 依副檔名與檔頭驗證檔案與大小上限；TXT/MD/CSV 直接讀、PDF 動態載入 PDF.js（無文字層的頁交給 `ocr.js`）、DOCX 用 `index.html` 以 `<script>` 載入的 Mammoth（`globalThis.mammoth`）；圖片與影音只驗證不保存 | 不把「已選檔案」當成「已理解教材」；失敗不留部分資料 |
 | `src/ocr.js` | 像素上限檢查（2000 萬、最長邊縮到 2200 px）；用本機 `vendor/ocr/` 的 worker、wasm core、`chi_tra` 模型辨識 | 不連第三方 OCR 服務 |
-| `src/app.js` | 介面狀態、事件綁定、預覽與人工校對流程、切換人或科目時撤銷 blob URL | 介面層另有幾項早期攔截（作答提示次數 0–99 與類型、備份檔 4 MB 上限、選取科目歸屬），歸屬與作答欄位在 `storage.js`／`core.js` 會再驗一次，不靠介面這層 |
+| `src/app.js` | 介面狀態、事件綁定、預覽與人工校對流程、切換人或科目時撤銷 blob URL | 介面層另有幾項早期攔截（作答提示次數 0–99 與類型、單科備份檔 4 MB、完整備份檔 32 MB 上限、選取科目歸屬），歸屬與作答欄位在 `storage.js`／`core.js` 會再驗一次，不靠介面這層 |
 
 相依方向（無循環）：`app.js → {storage, material-import, ocr}`、`material-import → ocr`，三者再 `→ core.js`。`core.js` 不依賴任何模組。
 
@@ -106,11 +106,11 @@ CI（`.github/workflows/ci.yml`）在 push／PR 到 `main` 或手動觸發（`wo
 選擇家人 -> 選擇科目 -> 儲存純文字教材
                          |-> 複製限定 scope 的 AI 家教提示
                          |-> 登錄作答 -> 計算掌握證據與複習日期
-                         +-> 匯出單一 scope JSON
+                         +-> 匯出單科或完整 JSON
 匯入單一 scope JSON -> 格式檢查 -> 建立新家人/科目與作答副本
 ```
 
-目前沒有後端與自動 AI API；subject 的 `material`、`materialVersion`、`materialSource` 保留目前最新版供舊程式使用。IndexedDB v2 新增 `materials` store，以 `learnerId:subjectId` scope 索引保存每版全文、來源、SHA-256、確認狀態、建立時間；作答紀錄保留當時 `materialVersion`。升級舊資料庫後，第一次更新舊科目會保留既有最新版；無法憑空還原升級前已被覆蓋的更早版本。JSON 備份沿用 v1 schema，新增選用 `materialVersions` 欄位並相容舊備份。固定複習間隔不代表已校準的個人化模型。
+目前沒有後端與自動 AI API；subject 的 `material`、`materialVersion`、`materialSource` 保留目前最新版供舊程式使用。IndexedDB v2 新增 `materials` store，以 `learnerId:subjectId` scope 索引保存每版全文、來源、SHA-256、確認狀態、建立時間；作答紀錄保留當時 `materialVersion`。升級舊資料庫後，第一次更新舊科目會保留既有最新版；無法憑空還原升級前已被覆蓋的更早版本。單科 JSON 備份沿用 v1 schema 並相容舊資料。完整備份 `adaptive-learning-os/full-v1` 以一筆唯讀交易取得四個 stores 的一致快照，包含無科目的學習者；匯入先驗證格式、所有教材雜湊及引用，再以一筆寫入交易新增學習者、科目及重映射的題庫 ID。完整備份上限 32 MiB、1,000 位學習者、1,000 科、100,000 筆作答，並沿用單科限制。未加密。最早保留版本若為舊版遷移的空雜湊，允許引用更早的未保存版本，但不重建缺失全文。固定複習間隔不代表已校準的個人化模型。
 
 ## 後續資料模型設計限制
 

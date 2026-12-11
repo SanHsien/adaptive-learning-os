@@ -196,11 +196,15 @@ export async function exportScope(learnerId, subjectId) {
   ensureOwner(subject, learnerId);
   const attempts = await listAttempts(learnerId, subjectId);
   const versions = await listMaterialVersions(learnerId, subjectId);
+  return scopeBackup(learner, subject, attempts, versions);
+}
+
+function scopeBackup(learner, subject, attempts, versions) {
   return { schema: 'adaptive-learning-os/v1', exportedAt: new Date().toISOString(), learner: { name: learner.name }, subject: { name: subject.name, material: subject.material, materialVersion: subject.materialVersion || 0, materialSource: subject.materialSource || null, ...validateCatalog(subject.concepts, subject.questions) }, materialVersions: versions.map(({version,content,source,contentHash,parserStatus,createdAt}) => ({version,content,source,contentHash,parserStatus,createdAt})), attempts: attempts.map(({question, answer, result, hints, kind, createdAt, reviewDue, materialVersion, questionId}) => ({question, answer, result, hints, kind, createdAt, reviewDue, materialVersion, ...(questionId != null ? {questionId} : {})})) };
 }
 
-export async function importIsolated(backup) {
-  const { learnerName, subjectName } = validateBackup(backup);
+async function prepareScope(backup, learner) {
+  const { subjectName } = validateBackup(backup);
   // Check content integrity before opening a write transaction. Legacy hashes may be null.
   if (backup.materialVersions) {
     const latest = backup.materialVersions.find(entry => entry.version === (backup.subject.materialVersion || 0));
@@ -215,15 +219,19 @@ export async function importIsolated(backup) {
   if (!backup.materialVersions && (backup.subject.materialVersion || backup.subject.material)) {
     allowedVersions.add(backup.subject.materialVersion || 1);
   }
+  // A null hash on the oldest retained version identifies a migrated legacy snapshot.
+  // Only references predating that snapshot can lack historical content.
+  const oldest = (backup.materialVersions || []).reduce((first, entry) =>
+    !first || entry.version < first.version ? entry : first, null);
   for (const attempt of backup.attempts) {
-    const legacyHistoricalReference = !backup.materialVersions && attempt.materialVersion > 0 &&
-      attempt.materialVersion <= (backup.subject.materialVersion || 0);
+    const legacyHistoricalReference = attempt.materialVersion > 0 && (
+      (!backup.materialVersions && attempt.materialVersion <= (backup.subject.materialVersion || 0)) ||
+      (oldest?.contentHash === null && attempt.materialVersion < oldest.version));
     if (attempt.materialVersion != null && attempt.materialVersion !== 0 &&
         !allowedVersions.has(attempt.materialVersion) && !legacyHistoricalReference) {
       throw new Error('作答引用不存在的教材版本');
     }
   }
-  const learner = { id: newId(), name: `${learnerName}（匯入）`, createdAt: new Date().toISOString() };
   const subject = { id: newId(), learnerId: learner.id, name: subjectName, material: backup.subject.material ?? '', materialVersion: backup.subject.materialVersion || (backup.subject.material ? 1 : 0), materialSource: backup.subject.materialSource || null, createdAt: new Date().toISOString() };
   const catalog = validateCatalog(backup.subject.concepts, backup.subject.questions);
   const conceptIds = new Map(catalog.concepts.map(c => [c.id, newId()]));
@@ -231,18 +239,110 @@ export async function importIsolated(backup) {
   subject.concepts = catalog.concepts.map(c => ({...c, id: conceptIds.get(c.id)}));
   subject.questions = catalog.questions.map(q => ({...q, id: questionIds.get(q.id), conceptId: conceptIds.get(q.conceptId)}));
   const versions = backup.materialVersions || (subject.materialVersion ? [{version: subject.materialVersion, content: subject.material, source: subject.materialSource, contentHash: null, parserStatus:'confirmed', createdAt: subject.createdAt}] : []);
-  await transaction(['learners','subjects','attempts','materials'], 'readwrite', tx => {
-    tx.objectStore('learners').add(learner);
-    tx.objectStore('subjects').add({...subject, materialHistoryMigrated: true});
-    for (const entry of versions) tx.objectStore('materials').add(versionRecord(subject, entry.version, entry.content, entry.source, entry.createdAt, entry.contentHash));
-    for (const a of backup.attempts) {
-      const fields = validateAttempt(a);
-      if (fields.questionId != null) fields.questionId = questionIds.get(fields.questionId);
-      tx.objectStore('attempts').add({
-        ...fields, id: newId(), learnerId: learner.id, subjectId: subject.id, scope: scopedKey(learner.id,subject.id),
-        createdAt: typeof a.createdAt === 'string' ? a.createdAt : new Date().toISOString(), materialVersion: a.materialVersion ?? subject.materialVersion
-      });
-    }
+  const attempts = backup.attempts.map(a => {
+    const fields = validateAttempt(a);
+    if (fields.questionId != null) fields.questionId = questionIds.get(fields.questionId);
+    return {
+      ...fields, id: newId(), learnerId: learner.id, subjectId: subject.id, scope: scopedKey(learner.id, subject.id),
+      createdAt: typeof a.createdAt === 'string' ? a.createdAt : new Date().toISOString(),
+      materialVersion: a.materialVersion ?? subject.materialVersion
+    };
   });
-  return { learner, subject };
+  return { subject: {...subject, materialHistoryMigrated: true}, versions, attempts };
+}
+
+const BACKUP_STORES = ['learners', 'subjects', 'attempts', 'materials'];
+export const FULL_BACKUP_MAX_BYTES = 32 * 1024 * 1024;
+export const FULL_BACKUP_SCHEMA = 'adaptive-learning-os/full-v1';
+
+function writeScopes(tx, groups) {
+  for (const {learner, scopes} of groups) {
+    tx.objectStore('learners').add(learner);
+    for (const {subject, versions, attempts} of scopes) {
+      tx.objectStore('subjects').add(subject);
+      for (const entry of versions) {
+        tx.objectStore('materials').add(versionRecord(subject, entry.version, entry.content, entry.source, entry.createdAt, entry.contentHash));
+      }
+      for (const attempt of attempts) tx.objectStore('attempts').add(attempt);
+    }
+  }
+}
+
+function importedLearner(name) {
+  return { id: newId(), name: normalizeName(name).slice(0, 66) + '（匯入）', createdAt: new Date().toISOString() };
+}
+
+export async function importIsolated(backup) {
+  const {learnerName} = validateBackup(backup);
+  const learner = importedLearner(learnerName);
+  const scope = await prepareScope(backup, learner);
+  await transaction(BACKUP_STORES, 'readwrite', tx => writeScopes(tx, [{learner, scopes: [scope]}]));
+  return {learner, subject: scope.subject};
+}
+
+export async function exportFullBackup() {
+  // Queue all reads in one readonly transaction for a consistent snapshot.
+  const snapshot = await transaction(BACKUP_STORES, 'readonly', tx =>
+    Promise.all(BACKUP_STORES.map(store => requestResult(tx.objectStore(store).getAll()))));
+  const [learners, subjects, attempts, materials] = snapshot;
+  const learnerIds = new Set(learners.map(learner => learner.id));
+  const subjectById = new Map(subjects.map(subject => [subject.id, subject]));
+  if (subjects.some(subject => !learnerIds.has(subject.learnerId))) throw new Error('科目歸屬無效');
+  for (const record of [...attempts, ...materials]) {
+    ensureOwner(subjectById.get(record.subjectId), record.learnerId);
+    if (record.scope !== scopedKey(record.learnerId, record.subjectId)) throw new Error('紀錄範圍無效');
+  }
+  const backup = {
+    schema: FULL_BACKUP_SCHEMA,
+    exportedAt: new Date().toISOString(),
+    learners: learners.map(learner => ({
+      name: learner.name,
+      subjects: subjects.filter(subject => subject.learnerId === learner.id).map(subject => {
+        const versions = materials.filter(entry => entry.subjectId === subject.id).sort((a, b) => a.version - b.version);
+        if (subject.materialVersion && !versions.some(entry => entry.version === subject.materialVersion)) {
+          versions.push(versionRecord(subject, subject.materialVersion, subject.material || '', subject.materialSource || null, subject.materialUpdatedAt || subject.createdAt, null));
+        }
+        const scoped = scopeBackup(learner, subject, attempts.filter(entry => entry.subjectId === subject.id).sort((a, b) => a.createdAt.localeCompare(b.createdAt)), versions);
+        return {subject: scoped.subject, materialVersions: scoped.materialVersions, attempts: scoped.attempts};
+      })
+    }))
+  };
+  validateFullShape(backup);
+  return backup;
+}
+
+function validateFullShape(backup) {
+  if (!backup || backup.schema !== FULL_BACKUP_SCHEMA || !Array.isArray(backup.learners) || backup.learners.length > 1000) {
+    throw new Error('完整備份格式無效');
+  }
+  if (new TextEncoder().encode(JSON.stringify(backup)).length > FULL_BACKUP_MAX_BYTES) throw new Error('完整備份上限為 32 MB');
+  let subjectCount = 0;
+  let attemptCount = 0;
+  for (const group of backup.learners) {
+    if (!group || typeof group.name !== 'string' || !Array.isArray(group.subjects)) throw new Error('完整備份學習者格式無效');
+    normalizeName(group.name);
+    subjectCount += group.subjects.length;
+    if (subjectCount > 1000) throw new Error('完整備份科目上限為 1,000');
+    for (const scope of group.subjects) {
+      if (!scope || !Array.isArray(scope.materialVersions) || !Array.isArray(scope.attempts)) throw new Error('完整備份科目格式無效');
+      attemptCount += scope.attempts.length;
+      if (attemptCount > 100000) throw new Error('完整備份作答上限為 100,000');
+      validateBackup({...scope, schema: 'adaptive-learning-os/v1', learner: {name: group.name}});
+    }
+  }
+}
+
+export async function importFullBackup(backup) {
+  validateFullShape(backup);
+  const groups = [];
+  for (const group of backup.learners) {
+    const learner = importedLearner(group.name);
+    const scopes = [];
+    for (const scope of group.subjects) {
+      scopes.push(await prepareScope({...scope, schema: 'adaptive-learning-os/v1', learner: {name: group.name}}, learner));
+    }
+    groups.push({learner, scopes});
+  }
+  await transaction(BACKUP_STORES, 'readwrite', tx => writeScopes(tx, groups));
+  return groups.map(({learner, scopes}) => ({learner, subjects: scopes.map(scope => scope.subject)}));
 }

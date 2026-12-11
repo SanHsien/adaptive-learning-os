@@ -1,5 +1,5 @@
 import { normalizeName, nextReviewDue, reviewQueue, evidenceLevel, tutorPrompt, conceptEvidence } from './core.js';
-import { listLearners, listSubjects, getLearner, getSubject, addLearner, addSubject, saveMaterial, listMaterialVersions, listAttempts, addAttempt, exportScope, importIsolated, addConcept, addQuestion } from './storage.js';
+import { listLearners, listSubjects, getLearner, getSubject, addLearner, addSubject, saveMaterial, listMaterialVersions, listAttempts, addAttempt, exportScope, importIsolated, exportFullBackup, importFullBackup, FULL_BACKUP_MAX_BYTES, addConcept, addQuestion } from './storage.js';
 import { parseMaterialFile, parseSubtitle, validateImageFile, validateMediaFile } from './material-import.js';
 import { recognizeImage } from './ocr.js';
 
@@ -482,6 +482,27 @@ $('export').addEventListener('click', () => safe(async () => {
   const backup = await exportScope(learnerId, subjectId);
   download(`learning-${new Date().toISOString().slice(0,10)}.json`, JSON.stringify(backup, null, 2));
   notify('已匯出目前科目資料，請妥善保存備份。');
+}));
+
+$('exportFull').addEventListener('click', () => safe(async () => {
+  const backup = await exportFullBackup();
+  download(`learnforge-full-${new Date().toISOString().slice(0,10)}.json`, JSON.stringify(backup));
+  notify('已匯出所有學習者資料，請妥善保存未加密的備份。');
+}));
+
+$('importFullFile').addEventListener('change', event => safe(async () => {
+  const file = event.target.files?.[0];
+  if (!file) return;
+  try {
+    if (file.size > FULL_BACKUP_MAX_BYTES) throw new Error('完整備份檔案上限為 32 MB');
+    const backup = JSON.parse(await file.text());
+    const groups = await importFullBackup(backup);
+    if (groups.length) {
+      subjectId = groups[0].subjects[0]?.id || '';
+      await refreshLearners(groups[0].learner.id);
+    }
+    notify(`完整匯入成功：已新增 ${groups.length} 位學習者，原紀錄不受影響。`);
+  } finally { event.target.value = ''; }
 }));
 
 $('importFile').addEventListener('change', event => safe(async () => {
