@@ -21,12 +21,12 @@
 
 ## 可重現基準
 
-執行 `node --test tests/p3-evaluation.test.js`，驗證既有掌握證據對兩份合成教材的無紀錄、提示、遷移、退步及跨科場景。此測試是後續診斷功能的基線；AI 回答、語意搜尋、家教品質與外部模型尚待實作及評量。
+執行 `node --test tests/p3-evaluation.test.js`，驗證既有掌握證據對兩份合成教材的無紀錄、提示、遷移、退步及跨科場景。此測試是後續診斷功能的基線；AI 回答、家教品質與外部模型仍待評量；語意搜尋證據見下方。
 
 ## 階段性證據
 
 - 家教手動交接：Chrome 合成資料 smoke（d97bcf4）檢查預設排除教材、作答與姓名；選配只包含目前範圍；平台切換及複製後重置同意，切換學習者後重置選項；無外部請求。剪貼簿比對採 CRLF 正規化。
-- 語意搜尋：`python -m unittest discover -s tools -p test_semantic_search.py` 使用模擬向量檢查排序、空結果與輸入限制；HTTP 授權、錯誤輸入及並行限制由 `test_local_server.ServerTests.test_semantic_search_authorization_and_results` 檢查（需設定 `PYTHONPATH=tools`）。已完成初始真實中文模型校準；獨立樣本與瀏覽器隔離仍待評量。
+- 語意搜尋：`python -m unittest discover -s tools -p test_semantic_search.py` 使用模擬向量檢查排序、空結果與輸入限制；HTTP 授權、錯誤輸入及並行限制由 `test_local_server.ServerTests.test_semantic_search_authorization_and_results` 檢查（需設定 `PYTHONPATH=tools`）。已完成初始真實中文模型校準；獨立樣本及瀏覽器隔離證據見下方。
 
 ### Local model calibration (2026-12-11)
 
@@ -36,4 +36,8 @@
 
 ### Held-out retrieval evaluation (2026-12-12)
 
-- Reproduce with the same command and `--held-out`. Four independent synthetic relevant queries ranked the intended passage first (scores 0.8640, 0.9041, 0.8785, 0.9252); two unrelated queries returned no result. Exact result-set match was 5/6 at the unchanged 0.85 threshold. Query 3 returned an additional irrelevant passage about oxygen transport (0.8581). The evaluator exits nonzero for that case; this known false positive is not an acceptance pass. Avoid tuning the threshold against this held-out set alone. Browser isolation remains pending.
+- Reproduce with the same command and `--held-out`. Four independent synthetic relevant queries ranked the intended passage first (scores 0.8640, 0.9041, 0.8785, 0.9252); two unrelated queries returned no result. Exact result-set match was 5/6 at the unchanged 0.85 threshold. Query 3 returned an additional irrelevant passage about oxygen transport (0.8581). The evaluator exits nonzero for that case; this known false positive is not an acceptance pass. Avoid tuning the threshold against this held-out set alone. Chrome isolation smoke passed (see below).
+
+### Chrome semantic search smoke (2026-12-12)
+
+- Run: `python tools/semantic_browser_smoke.py <local-onnx-directory>`. Chrome with the same local ONNX revision returned expected results for three synthetic English passages. The request contained only the selected saved material, excluded an unsaved draft, and switched correctly between subjects and learners. A simulated late response was discarded after changing scope; disabling the server model returned real HTTP 503 and cleared results. No external HTTP(S) request was observed in the browser context. This is a focused isolation and failure-handling check; the held-out Chinese relevance false positive remains open.
