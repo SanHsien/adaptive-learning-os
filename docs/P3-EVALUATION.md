@@ -26,4 +26,10 @@
 ## 階段性證據
 
 - 家教手動交接：Chrome 合成資料 smoke（d97bcf4）檢查預設排除教材、作答與姓名；選配只包含目前範圍；平台切換及複製後重置同意，切換學習者後重置選項；無外部請求。剪貼簿比對採 CRLF 正規化。
-- 語意搜尋：`python -m unittest discover -s tools -p test_semantic_search.py` 使用模擬向量檢查排序、空結果與輸入限制；HTTP 授權、錯誤輸入及並行限制由 `test_local_server.ServerTests.test_semantic_search_authorization_and_results` 檢查（需設定 `PYTHONPATH=tools`）。真實中文模型、相關性門檻及瀏覽器隔離仍未評量。
+- 語意搜尋：`python -m unittest discover -s tools -p test_semantic_search.py` 使用模擬向量檢查排序、空結果與輸入限制；HTTP 授權、錯誤輸入及並行限制由 `test_local_server.ServerTests.test_semantic_search_authorization_and_results` 檢查（需設定 `PYTHONPATH=tools`）。已完成初始真實中文模型校準；獨立樣本與瀏覽器隔離仍待評量。
+
+### Local model calibration (2026-12-11)
+
+- Model: `intfloat/multilingual-e5-small`, MIT, revision `614241f622f53c4eeff9890bdc4f31cfecc418b3`; ONNX CPU, local tokenizer and model files only.
+- Reproduce: `python tools/evaluate_semantic_search.py <local-onnx-directory>`. No download is performed by the evaluator.
+- Five relevant queries ranked their expected passage first (0.8614-0.8948); highest other passage 0.8483; three unrelated queries had maximum score 0.8083. At cosine 0.85 all eight calibration cases passed. This small synthetic calibration set does not establish general relevance or educational effectiveness.

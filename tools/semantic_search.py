@@ -22,7 +22,7 @@ def passages(material):
     return chunks
 
 
-def search(query, material, embed, threshold=0.55, limit=5):
+def search(query, material, embed, threshold=0.85, limit=5):
     if not isinstance(query, str) or not query.strip() or len(query) > MAX_QUERY:
         raise ValueError("Invalid query")
     chunks = passages(material)
