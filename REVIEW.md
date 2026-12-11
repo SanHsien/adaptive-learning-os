@@ -2,7 +2,7 @@
 
 ## 2026-12-11｜P2 與維護文件
 
-P2 `b27e149` 已交付：知識點、題庫、逐題複習、錯題本與掌握證據。既有紀錄為 Node 42/42、Chrome 合成資料驗收、CI 48803470334 與 CodeQL 48803470348 成功。README 精簡啟動入口，轉錄細節移至 [TRANSCRIPTION](docs/TRANSCRIPTION.md)，新增 [CHANGELOG](CHANGELOG.md)。完整備份已加入；Node 44/44、Chrome 合成資料匯出、還原、跨人隔離、題庫引用與雜湊竄改拒絕通過。2026-12-11 修復舊版教材歷史引用無法再次匯入的問題（`fb49732`）。完整備份 CI 48806884218、CodeQL 48806884303 均成功，耗時分別 40、64 秒。工作流程成本檢視完成：13 個 workflow 中，CI、CodeQL、dependency freshness 已有併發取消機制；其餘 10 個平台或影音專項驗收僅手動觸發。保留既有觸發條件與安全檢查。12 月 9 日 freshness 48295807877 警示 CodeQL Action v4.39.5，已更新至 v4.39.6 的固定 commit；新版本 CI 結果待 GitHub 執行。
+P2 `b27e149` 已交付：知識點、題庫、逐題複習、錯題本與掌握證據。既有紀錄為 Node 42/42、Chrome 合成資料驗收、CI 48803470334 與 CodeQL 48803470348 成功。README 精簡啟動入口，轉錄細節移至 [TRANSCRIPTION](docs/TRANSCRIPTION.md)，新增 [CHANGELOG](CHANGELOG.md)。完整備份已加入；Node 44/44、Chrome 合成資料匯出、還原、跨人隔離、題庫引用與雜湊竄改拒絕通過。2026-12-11 修復舊版教材歷史引用無法再次匯入的問題（`fb49732`）。完整備份 CI 48806884218、CodeQL 48806884303 均成功，耗時分別 40、64 秒。工作流程成本檢視完成：13 個 workflow 中，CI、CodeQL、dependency freshness 已有併發取消機制；其餘 10 個平台或影音專項驗收僅手動觸發。保留既有觸發條件與安全檢查。12 月 9 日 freshness 48295807877 警示 CodeQL Action v4.39.5，已更新至 v4.39.6 的固定 commit；維護提交 `70330fc` 的 CI 48807861537、CodeQL 48807861515 與 dependency freshness 48807861615 均成功。
 
 
 ## 2026-12-06｜目前審查（基準 24aeab0）
