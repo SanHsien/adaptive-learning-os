@@ -33,3 +33,7 @@
 - Model: `intfloat/multilingual-e5-small`, MIT, revision `614241f622f53c4eeff9890bdc4f31cfecc418b3`; ONNX CPU, local tokenizer and model files only.
 - Reproduce: `python tools/evaluate_semantic_search.py <local-onnx-directory>`. No download is performed by the evaluator.
 - Five relevant queries ranked their expected passage first (0.8614-0.8948); highest other passage 0.8483; three unrelated queries had maximum score 0.8083. At cosine 0.85 all eight calibration cases passed. This small synthetic calibration set does not establish general relevance or educational effectiveness.
+
+### Held-out retrieval evaluation (2026-12-12)
+
+- Reproduce with the same command and `--held-out`. Four independent synthetic relevant queries ranked the intended passage first (scores 0.8640, 0.9041, 0.8785, 0.9252); two unrelated queries returned no result. Exact result-set match was 5/6 at the unchanged 0.85 threshold. Query 3 returned an additional irrelevant passage about oxygen transport (0.8581). The evaluator exits nonzero for that case; this known false positive is not an acceptance pass. Avoid tuning the threshold against this held-out set alone. Browser isolation remains pending.
