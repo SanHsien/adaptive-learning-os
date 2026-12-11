@@ -47,7 +47,7 @@ Browser (current learner/subject, saved material only)
   -> ranked passages -> current scope/version display
 ```
 
-The optional model is loaded from an explicitly supplied local directory. Requests are limited to 500 query characters, 100000 material characters, 1000 passages and a 15-second body-read deadline; only one inference runs at a time. Model loading failures disable retrieval while the rest of the local server remains available. No third-party request or persistent search index is created. The browser aborts and clears results on scope changes. The initial cosine threshold is 0.85, calibrated on eight synthetic Traditional Chinese cases with multilingual E5 small; independent relevance and browser isolation evaluation remain pending.
+The optional model is loaded from an explicitly supplied local directory. Requests are limited to 500 query characters, 100000 material characters, 1000 passages and a 15-second body-read deadline; only one inference runs at a time. Model loading failures disable retrieval while the rest of the local server remains available. No third-party request or persistent search index is created. The browser aborts and clears results on scope changes. The cosine threshold is 0.85, calibrated on eight synthetic Traditional Chinese cases with multilingual E5 small. Results must also be within 0.015 of the highest score and are capped at five. Synthetic evaluation covers 62 queries, with 47 exact matches; Chrome scope isolation and failure handling passed. Relevance errors remain.
 
 ## 模組職責
 

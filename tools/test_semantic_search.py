@@ -10,6 +10,18 @@ class SemanticSearchTest(unittest.TestCase):
         self.assertEqual(search("thermal conduction", material, embed)[0]["text"], "heat moves through metal")
         self.assertEqual(search("unrelated", material, lambda texts: [[1, 0], [0, 1], [0, 1]]), [])
 
+    def test_relative_cutoff_retains_close_matches_and_rejects_distant_candidates(self):
+        import math
+        material = "first\n\nsecond\n\nthird"
+        def vector(score):
+            return [score, math.sqrt(1 - score * score)]
+        def embed(texts):
+            return [[1, 0], vector(0.89), vector(0.9), vector(0.87)]
+        results = search("query", material, embed)
+        self.assertEqual([result["text"] for result in results], ["second", "first"])
+        self.assertEqual(len(search("query", material, embed, limit=1)), 1)
+        self.assertEqual(search("query", material, embed, threshold=0.95), [])
+
     def test_input_bounds_and_invalid_model(self):
         with self.assertRaises(ValueError):
             search("", "text", lambda texts: [])

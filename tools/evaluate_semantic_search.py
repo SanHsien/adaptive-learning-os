@@ -142,6 +142,25 @@ FRESH_SETS = [
 ]
 
 
+RELATIVE_HOLDOUT_SETS = [('chemistry',
+  ['催化劑降低反應所需的活化能。', '氧化反應涉及電子的失去。', '還原反應涉及電子的獲得。', '溶液的酸鹼值低於七時通常呈酸性。', '電解利用電能驅動化學反應。'],
+  [('什麼物質能加快反應而降低能量障礙', (0,)),
+   ('比較氧化還原時電子轉移的方向', (1, 2)),
+   ('酸性溶液的pH有何特徵', (3,)),
+   ('如何透過電流促成化學變化', (4,)),
+   ('氯化鈉的熔點是多少', ()),
+   ('如何計算分子量', ())]),
+ ('statistics',
+  ['中位數將排序後的資料分成兩半。', '標準差衡量資料偏離平均數的程度。', '相關係數衡量兩變數的線性關聯程度。', '隨機抽樣可降低選樣偏誤。', '信賴區間反映估計值的不確定性。'],
+  [('把數值由小到大排列後中間的位置代表什麼', (0,)),
+   ('如何衡量觀測值圍繞算術平均的分散程度', (1,)),
+   ('兩變量是否一起呈線性變動用什麼指標', (2,)),
+   ('選取研究對象如何減少人為偏差', (3,)),
+   ('比較描述估計不確定性與資料離散程度的概念', (1, 4)),
+   ('如何計算卡方檢定的自由度', ()),
+   ('如何建立神經網路', ())])]
+
+
 def evaluate(samples, cases, embed):
     material = '\n\n'.join(samples)
     passed = 0
@@ -166,6 +185,7 @@ def main():
     group.add_argument('--extended', action='store_true')
     group.add_argument('--independent', action='store_true')
     group.add_argument('--fresh', action='store_true')
+    group.add_argument('--relative-holdout', action='store_true')
     args = parser.parse_args()
     samples, queries = (HELD_OUT_MATERIAL, HELD_OUT_QUERIES) if args.held_out else (MATERIAL, QUERIES)
     cases = [(query, (index,) if index < len(samples) else ())
@@ -173,9 +193,10 @@ def main():
     if args.extended:
         samples, cases = EXTENDED_MATERIAL, EXTENDED_CASES
     embed = LocalEmbedder(args.model_directory)
-    if args.independent or args.fresh:
+    if args.independent or args.fresh or args.relative_holdout:
         passed = total = 0
-        for name, samples, cases in (FRESH_SETS if args.fresh else INDEPENDENT_SETS):
+        sets = RELATIVE_HOLDOUT_SETS if args.relative_holdout else (FRESH_SETS if args.fresh else INDEPENDENT_SETS)
+        for name, samples, cases in sets:
             print(name)
             passed += evaluate(samples, cases, embed)
             total += len(cases)

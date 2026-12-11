@@ -46,7 +46,7 @@ npm run serve
 
 ### 本機教材語意搜尋（開發中）
 
-選配本機 ONNX 模型：安裝 `onnxruntime`、`tokenizers`、`numpy`，準備相容的 multilingual E5 模型目錄（`tokenizer.json`、`model.onnx`），以 `python tools/local_server.py --semantic-model-dir <模型目錄>` 啟動。模型須由使用者事先取得，服務不會下載模型或將教材送往外部。搜尋僅使用目前科目已儲存的教材（最多 100,000 字元）；中文初始門檻為 0.85；模型版本與合成測試見 [P3 評量](docs/P3-EVALUATION.md)，獨立中文樣本精確匹配 5/6（1 筆誤收），Chrome 合成資料隔離驗收通過；品質仍待擴充評量。
+選配本機 ONNX 模型：安裝 `onnxruntime`、`tokenizers`、`numpy`，準備相容的 multilingual E5 模型目錄（`tokenizer.json`、`model.onnx`），以 `python tools/local_server.py --semantic-model-dir <模型目錄>` 啟動。模型須由使用者事先取得，服務不會下載模型或將教材送往外部。搜尋僅使用目前科目已儲存的教材（最多 100,000 字元）；中文最低餘弦相似度為 0.85，且保留距最高分 0.015 以內的候選；模型版本與合成測試見 [P3 評量](docs/P3-EVALUATION.md)，62 筆中文合成查詢完整匹配 47/62，Chrome 合成資料隔離驗收通過；品質仍待擴充評量。
 
 Windows 可直接執行 `python tools/local_server.py` 啟動同一服務。可選用的本機 Whisper 依賴、CLI、平台限制及合成資料驗收指令集中於 [本機影音轉錄與診斷](docs/TRANSCRIPTION.md)。瀏覽器功能測試使用 `python tools/browser_smoke.py`（需 Playwright、Pillow 與 Chrome）。
 

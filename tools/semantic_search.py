@@ -45,7 +45,11 @@ def search(query, material, embed, threshold=0.85, limit=5):
         score = sum(a * b for a, b in zip(target, vector))
         if score >= threshold:
             results.append({"text": chunk, "score": min(1.0, score)})
-    return sorted(results, key=lambda result: result["score"], reverse=True)[:limit]
+    results.sort(key=lambda result: result["score"], reverse=True)
+    if results:
+        best = results[0]["score"]
+        results = [result for result in results if best - result["score"] <= 0.015]
+    return results[:limit]
 
 
 class LocalEmbedder:
