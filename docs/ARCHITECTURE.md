@@ -135,4 +135,4 @@ CI（`.github/workflows/ci.yml`）在 push／PR 到 `main` 或手動觸發（`wo
 
 - 教材檔案需保留 `learnerId`、`subjectId`、source、version、hash 與 parser 狀態；相同科目也不得跨 learner 共用內容，除非使用者明確選擇複製。
 - 任務與評量須以 scope + material version 關聯來源，避免新版教材覆蓋舊證據的語境。
-- 引入同步服務前先定義帳號身分、權限、衝突解決、刪除/復原及備份版本規範；瀏覽器端檢查不得替代後端授權。
+- 引入同步服務前先依 [P4 安全設計草案](P4-SECURITY-DESIGN.md) 審查帳號身分、權限、衝突解決、刪除/復原及備份版本規範；瀏覽器端檢查不得替代後端授權。
