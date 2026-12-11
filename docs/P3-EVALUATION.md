@@ -43,6 +43,11 @@
 - Reproduce with `--extended` using the same local model. Seven synthetic queries include two relevant passages for one query, related but irrelevant distractors, paraphrases, and two unsupported queries. At the unchanged threshold 0.85, exact result-set match was 4/7, relevant top-one 4/5, and no-result accuracy 1/2. The failures were an extra condensation passage for evaporation, incorrect first rank for fog formation, and a rectangle-area result for circle circumference. The evaluation exits 1; these failures remain open.
 - Character bigram overlap was inspected on all 21 queries. Several correctly retrieved paraphrases shared no bigram with their target, so mandatory lexical overlap would suppress valid answers. No ranking change is accepted from this experiment.
 
+### Alternative ranking experiment (2026-12-12)
+
+- The same 21 synthetic Chinese queries were evaluated with passage-centered E5 cosine similarity. Centering reduced one held-out distractor but still ranked evaporation above condensation for fog and retained the unsupported circle query as a strong rectangle match. No production change was made.
+- `mixedbread-ai/mxbai-rerank-xsmall-v1` revision `b5c6e9da73abc3711f593f705371cdbe9e0fe422` was evaluated locally on CPU with PyTorch 2.15.0 and Transformers 4.57.6, with local files only and remote code disabled. Relevant top-one was 11/14 (4/5 calibration, 3/4 held-out, 4/5 extended) versus E5 13/14. No rejection threshold was calibrated for the cross-encoder. Its standalone ranking regressed, and the existing production search is retained pending evidence of a better approach.
+
 ### Chrome semantic search smoke (2026-12-12)
 
 - Run: `python tools/semantic_browser_smoke.py <local-onnx-directory>`. Chrome with the same local ONNX revision returned expected results for three synthetic English passages. The request contained only the selected saved material, excluded an unsaved draft, and switched correctly between subjects and learners. A simulated late response was discarded after changing scope; disabling the server model returned real HTTP 503 and cleared results. No external HTTP(S) request was observed in the browser context. This is a focused isolation and failure-handling check; the held-out Chinese relevance false positive remains open.
