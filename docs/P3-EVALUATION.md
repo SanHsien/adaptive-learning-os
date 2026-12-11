@@ -75,6 +75,12 @@
 - Compared the same ONNX model with `query: ` for both queries and passages, against the existing `query: ` / `passage: ` encoding. The cutoff 0.875445 was selected exclusively from the initial calibration set, as the midpoint between the lowest relevant score (0.883465) and highest irrelevant score (0.867425). Held-out, extended, physics and finance sets were evaluated without adjusting that cutoff.
 - Exact result-set matches by set were 8/8, 6/6, 4/7, 2/6 and 3/6 (23/33 total), versus 8/8, 5/6, 4/7, 2/6 and 5/6 (24/33) for the existing encoding. Relevant top-one after thresholding was 19/22 for both; unsupported-query rejection improved from 9/11 to 11/11. The alternative still missed relevant passages and included irrelevant results. The production encoding and cutoff remain unchanged. Further search quality work should use fresh independent cases rather than tuning these 33 development samples.
 
+### Fresh domain evaluation (2026-12-12)
+
+- Run the same local evaluator with `--fresh`. Sixteen new synthetic cases (biology and economics, eight each) were defined before running the unchanged production model and 0.85 cutoff.
+- Exact result-set matches were 5/8 in biology and 4/8 in economics (9/16 overall). Relevant top-one was 8/10, and unsupported-query rejection was 5/6. Five supported cases included irrelevant passages or omitted relevant passages despite returning results, one supported case returned nothing, and one unsupported case returned results. The evaluator exits 1.
+- Across the earlier 33 cases and these 16 additional cases, exact result-set accuracy is 33/49 (67.3%). The additional sample exposes subject-dependent false positives and misses; no model or threshold change is accepted. This is synthetic development evidence, not a blind external test or proof of educational effectiveness.
+
 ### Chrome semantic search smoke (2026-12-12)
 
 - Run: `python tools/semantic_browser_smoke.py <local-onnx-directory>`. Chrome with the same local ONNX revision returned expected results for three synthetic English passages. The request contained only the selected saved material, excluded an unsaved draft, and switched correctly between subjects and learners. A simulated late response was discarded after changing scope; disabling the server model returned real HTTP 503 and cleared results. No external HTTP(S) request was observed in the browser context. This is a focused isolation and failure-handling check; the held-out Chinese relevance false positive remains open.

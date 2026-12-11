@@ -95,6 +95,53 @@ INDEPENDENT_SETS = [
 ]
 
 
+
+FRESH_SETS = [
+    (
+        "biology",
+        [
+            "腎臟過濾血液並調節體內水分與電解質。",
+            "肺泡是肺部氣體交換的主要場所。",
+            "胰島素促進細胞攝取葡萄糖，使血糖下降。",
+            "疫苗訓練免疫系統辨識特定病原體。",
+            "消化酵素將食物中的大分子分解為較小分子。",
+            "小腸絨毛增加吸收營養的表面積。",
+        ],
+        [
+            ("哪個器官負責清除血液廢物並維持水分平衡", (0,)),
+            ("吸進的氧氣主要在哪裡進入血液", (1,)),
+            ("哪一種激素可以降低血液中的糖濃度", (2,)),
+            ("預防接種如何讓身體認得病菌", (3,)),
+            ("食物分解及養分吸收各有哪些構造或物質參與", (4, 5)),
+            ("如何判斷骨折的位置", ()),
+            ("肺癌的五年存活率是多少", ()),
+            ("紅血球的平均壽命", ()),
+        ],
+    ),
+    (
+        "economics",
+        [
+            "機會成本是選擇某方案時放棄的最佳替代方案價值。",
+            "需求價格彈性衡量需求量對價格變動的敏感程度。",
+            "市場均衡發生在供給量等於需求量時。",
+            "價格上限低於均衡價格時可能造成短缺。",
+            "固定成本不隨短期產量變化。",
+            "邊際成本是多生產一單位所增加的成本。",
+        ],
+        [
+            ("選擇工作而不繼續進修所犧牲的最佳替代利益叫什麼", (0,)),
+            ("售價漲百分之一時購買量的反應如何衡量", (1,)),
+            ("買方想買的數量和賣方願賣的數量相同時稱什麼", (2,)),
+            ("政府把最高售價訂得比市場均衡還低會有什麼結果", (3,)),
+            ("比較產量不變動的支出與額外生產一件商品的增量支出", (4, 5)),
+            ("今年國內生產毛額是多少", ()),
+            ("如何計算所得稅", ()),
+            ("價格下限會造成什麼現象", ()),
+        ],
+    ),
+]
+
+
 def evaluate(samples, cases, embed):
     material = '\n\n'.join(samples)
     passed = 0
@@ -118,6 +165,7 @@ def main():
     group.add_argument('--held-out', action='store_true')
     group.add_argument('--extended', action='store_true')
     group.add_argument('--independent', action='store_true')
+    group.add_argument('--fresh', action='store_true')
     args = parser.parse_args()
     samples, queries = (HELD_OUT_MATERIAL, HELD_OUT_QUERIES) if args.held_out else (MATERIAL, QUERIES)
     cases = [(query, (index,) if index < len(samples) else ())
@@ -125,9 +173,9 @@ def main():
     if args.extended:
         samples, cases = EXTENDED_MATERIAL, EXTENDED_CASES
     embed = LocalEmbedder(args.model_directory)
-    if args.independent:
+    if args.independent or args.fresh:
         passed = total = 0
-        for name, samples, cases in INDEPENDENT_SETS:
+        for name, samples, cases in (FRESH_SETS if args.fresh else INDEPENDENT_SETS):
             print(name)
             passed += evaluate(samples, cases, embed)
             total += len(cases)
