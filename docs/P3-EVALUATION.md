@@ -22,3 +22,8 @@
 ## 可重現基準
 
 執行 `node --test tests/p3-evaluation.test.js`，驗證既有掌握證據對兩份合成教材的無紀錄、提示、遷移、退步及跨科場景。此測試是後續診斷功能的基線；AI 回答、語意搜尋、家教品質與外部模型尚待實作及評量。
+
+## 階段性證據
+
+- 家教手動交接：Chrome 合成資料 smoke（d97bcf4）檢查預設排除教材、作答與姓名；選配只包含目前範圍；平台切換及複製後重置同意，切換學習者後重置選項；無外部請求。剪貼簿比對採 CRLF 正規化。
+- 語意搜尋：`python -m unittest discover -s tools -p test_semantic_search.py` 使用模擬向量檢查排序、空結果與輸入限制；HTTP 授權、錯誤輸入及並行限制由 `test_local_server.ServerTests.test_semantic_search_authorization_and_results` 檢查（需設定 `PYTHONPATH=tools`）。真實中文模型、相關性門檻及瀏覽器隔離仍未評量。

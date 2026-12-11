@@ -17,6 +17,16 @@ let pendingImageFile = null;
 let pendingMediaFile = null;
 let activeImportController = null;
 let activeTranscription = null;
+let semanticController = null;
+
+function resetSemanticSearch() {
+  semanticController?.abort();
+  semanticController = null;
+  $("semanticQuery").value = "";
+  $("semanticResults").replaceChildren();
+  $("semanticStatus").textContent = "";
+  $("semanticSubmit").disabled = false;
+}
 
 function cancelImport() {
   activeTranscription?.cancel();
@@ -96,6 +106,7 @@ async function refreshSubjects(selectId = subjectId) {
 
 async function refreshWorkspace() {
   resetTutorPreview();
+  resetSemanticSearch();
   importGeneration++;
   cancelImport();
   clearImagePreview();
@@ -285,6 +296,7 @@ $('addLearner').addEventListener('submit', event => { event.preventDefault(); sa
 
 $('learner').addEventListener('change', () => safe(async () => {
   resetTutorPreview();
+  resetSemanticSearch();
   learnerId = $('learner').value;
   subjectId = '';
   await refreshSubjects('');
@@ -498,6 +510,55 @@ $('attemptForm').addEventListener('submit', event => { event.preventDefault(); s
     resetAttempt(); await refreshWorkspace(); notify('已儲存作答與複習日期。');
   }
 }); });
+
+$('semanticForm').addEventListener('submit', async event => {
+  event.preventDefault();
+  semanticController?.abort();
+  const controller = new AbortController();
+  semanticController = controller;
+  const owner = learnerId, course = subjectId;
+  const current = () => semanticController === controller && owner === learnerId && course === subjectId;
+  const status = $('semanticStatus');
+  $('semanticResults').replaceChildren();
+  $('semanticSubmit').disabled = true;
+  status.textContent = '搜尋中…';
+  try {
+    if (location.hostname !== '127.0.0.1' || location.protocol !== 'http:') throw new Error('請使用本機服務啟動語意搜尋。');
+    const query = $('semanticQuery').value.trim();
+    if (!query || query.length > 500) throw new Error('請輸入有效搜尋內容。');
+    const subject = await getSubject(course);
+    if (!current()) return;
+    if (!subject || subject.learnerId !== owner) throw new Error('學習空間驗證失敗');
+    const material = subject.material || '';
+    if (!material.trim()) throw new Error('請先儲存教材。');
+    if (material.length > 100000) throw new Error('教材超出語意搜尋上限。');
+    const session = await fetch('/api/session', {signal: controller.signal});
+    if (!session.ok) throw new Error('本機語意搜尋服務無法使用。');
+    const {token} = await session.json();
+    if (!current()) return;
+    const response = await fetch('/api/semantic-search', {
+      method: 'POST', signal: controller.signal,
+      headers: {'Content-Type': 'application/json', 'X-Local-Token': token},
+      body: JSON.stringify({query, material})
+    });
+    if (!response.ok) throw new Error(response.status === 503 ? '本機語意模型未啟用或推論失敗。' : '語意搜尋失敗。');
+    const {results} = await response.json();
+    if (!current()) return;
+    for (const result of results) {
+      const item = document.createElement('li');
+      item.textContent = result.text;
+      $('semanticResults').append(item);
+    }
+    status.textContent = `教材版本 ${subject.materialVersion || 0}：${results.length ? `找到 ${results.length} 段` : '無符合門檻的段落'}`;
+  } catch (error) {
+    if (current() && error.name !== 'AbortError') status.textContent = error.message || '搜尋失敗。';
+  } finally {
+    if (current()) {
+      semanticController = null;
+      $('semanticSubmit').disabled = false;
+    }
+  }
+});
 
 let tutorPreviewGeneration = 0;
 let tutorPreviewScope = null;

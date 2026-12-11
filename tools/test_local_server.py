@@ -957,6 +957,25 @@ runpy.run_path(sys.argv[0], run_name='__main__')
             time.sleep(.02)
         self.assertIsNone(self.server.active, 'job slot was not released')
 
+    def test_semantic_search_authorization_and_results(self):
+        path = '/api/semantic-search'
+        headers = {**self.auth(), 'Content-Type': 'application/json'}
+        payload = json.dumps({'query': 'heat', 'material': 'metal\n\nplants'})
+        self.assertEqual(self.request('POST', path, payload)[0], 403)
+        self.assertEqual(self.request('POST', path, payload, headers)[0], 503)
+        with patch.object(self.server, 'semantic_embedder', lambda texts: [[1, 0], [1, 0], [0, 1]]):
+            for key, value in [('Origin', 'https://evil.example'), ('Host', 'evil.example'), ('X-Local-Token', 'bad')]:
+                self.assertEqual(self.request('POST', path, payload, {**headers, key: value})[0], 403)
+            self.assertEqual(self.request('POST', path, '{}', headers)[0], 400)
+            self.assertEqual(self.request('POST', path, 'not json', headers)[0], 400)
+            self.assertEqual(self.request('POST', path, payload, {**headers, 'Content-Type': 'text/plain'})[0], 415)
+            status, data = self.request('POST', path, payload, headers)
+            self.assertEqual(status, 200)
+            self.assertEqual(json.loads(data)['results'], [{'text': 'metal', 'score': 1.0}])
+            with self.server.semantic_lock:
+                self.assertEqual(self.request('POST', path, payload, headers)[0], 409)
+        self.assertFalse(self.server.semantic_lock.locked())
+
     def test_session_requires_same_origin_navigation(self):
         self.assertEqual(self.request('GET', '/api/session')[0], 403)
         self.assertEqual(self.request('GET', '/api/session', headers={'Referer': self.origin + '/index.html'})[0], 200)

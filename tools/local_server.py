@@ -200,13 +200,15 @@ class LocalServer(ThreadingHTTPServer):
         TCPServer.server_bind(self)
         self.server_name, self.server_port = self.server_address[:2]
 
-    def __init__(self, address, handler, model='small', *, batched=False, storage=None, legacy_export=False):
+    def __init__(self, address, handler, model='small', *, batched=False, storage=None, legacy_export=False, semantic_embedder=None):
         super().__init__(address, handler)
         self.token = secrets.token_urlsafe(32)
         self.model = model
         self.batched = batched
         self.storage = storage
         self.legacy_export = legacy_export
+        self.semantic_embedder = semantic_embedder
+        self.semantic_lock = threading.Lock()
         self.lock = threading.Lock()
         self.active = None
         self.closing = False
@@ -341,7 +343,51 @@ class Handler(SimpleHTTPRequestHandler):
                 except OSError:
                     pass
 
+    def _semantic_search(self):
+        from semantic_search import search, MAX_QUERY, MAX_MATERIAL
+        if not self._authorized():
+            return self._json(403, {'error': 'Unauthorized'})
+        if self.server.semantic_embedder is None:
+            return self._json(503, {'error': 'Local semantic model unavailable'})
+        if self.headers.get_content_type() != 'application/json':
+            return self._json(415, {'error': 'JSON required'})
+        try:
+            size = int(self.headers.get('Content-Length', '0'))
+            if not 0 < size <= 1250000:
+                return self._json(413, {'error': 'Invalid body size'})
+            deadline = time.monotonic() + 15
+            payload = bytearray()
+            while len(payload) < size:
+                remaining_time = deadline - time.monotonic()
+                if remaining_time <= 0:
+                    raise TimeoutError
+                self.connection.settimeout(remaining_time)
+                chunk = self.rfile.read1(min(65536, size - len(payload)))
+                if not chunk:
+                    raise ValueError
+                payload.extend(chunk)
+            self.connection.settimeout(15)
+            body = json.loads(payload.decode('utf-8'))
+            query, material = body['query'], body['material']
+            if not isinstance(query, str) or not query.strip() or len(query) > MAX_QUERY:
+                raise ValueError
+            if not isinstance(material, str) or len(material) > MAX_MATERIAL:
+                raise ValueError
+        except (ValueError, TypeError, KeyError, OSError):
+            return self._json(400, {'error': 'Invalid search input'})
+        if not self.server.semantic_lock.acquire(blocking=False):
+            return self._json(409, {'error': 'Search already running'})
+        try:
+            results = search(query, material, self.server.semantic_embedder)
+        except Exception:
+            return self._json(503, {'error': 'Local semantic inference failed'})
+        finally:
+            self.server.semantic_lock.release()
+        return self._json(200, {'results': results})
+
     def do_POST(self):
+        if urlsplit(self.path).path == '/api/semantic-search':
+            return self._semantic_search()
         if urlsplit(self.path).path != '/api/transcribe' or not self._authorized():
             return self._json(403, {'error': '來源或授權不符'})
         job_id = self.headers.get('X-Job-ID', '')
@@ -513,7 +559,15 @@ def main():
     parser.add_argument('--model', default='small')
     parser.add_argument('--batched', action='store_true', help='啟用 CPU 批次轉錄')
     parser.add_argument('--legacy-export', action='store_true', help='Temporarily allow localhost static resources for legacy backup export')
+    parser.add_argument('--semantic-model-dir', type=Path)
     options = parser.parse_args()
+    semantic_embedder = None
+    if options.semantic_model_dir is not None:
+        from semantic_search import LocalEmbedder
+        try:
+            semantic_embedder = LocalEmbedder(options.semantic_model_dir)
+        except Exception:
+            print('Local semantic model could not be loaded; semantic search disabled.', file=sys.stderr)
     storage = None
     if sys.platform == 'win32':
         from boot_cleanup import boot_id, prepare_storage
@@ -540,7 +594,8 @@ def main():
             sync_directory(directory.parent)
         storage = prepare_storage(state / 'adaptive-learning-os-transcription', boot_id())
     with LocalServer(('127.0.0.1', options.port), Handler, options.model,
-                     batched=options.batched, storage=storage, legacy_export=options.legacy_export) as server:
+                     batched=options.batched, storage=storage, legacy_export=options.legacy_export,
+                     semantic_embedder=semantic_embedder) as server:
         print(f'本機自修網站：http://127.0.0.1:{server.server_port}', flush=True)
         try:
             server.serve_forever()

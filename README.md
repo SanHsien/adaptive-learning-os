@@ -40,6 +40,10 @@ npm test
 npm run serve
 ```
 
+### 本機教材語意搜尋（開發中）
+
+選配本機 ONNX 模型：安裝 `onnxruntime`、`tokenizers`、`numpy`，準備相容的 multilingual E5 模型目錄（`tokenizer.json`、`model.onnx`），以 `python tools/local_server.py --semantic-model-dir <模型目錄>` 啟動。模型須由使用者事先取得，服務不會下載模型或將教材送往外部。搜尋僅使用目前科目已儲存的教材（最多 100,000 字元）；中文模型版本與門檻仍待實測校準。
+
 Windows 可直接執行 `python tools/local_server.py` 啟動同一服務。可選用的本機 Whisper 依賴、CLI、平台限制及合成資料驗收指令集中於 [本機影音轉錄與診斷](docs/TRANSCRIPTION.md)。瀏覽器功能測試使用 `python tools/browser_smoke.py`（需 Playwright、Pillow 與 Chrome）。
 
 ## 部署

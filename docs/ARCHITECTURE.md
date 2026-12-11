@@ -38,6 +38,17 @@ Linux 本機轉錄在 cgroup v2 已委派且 `cpu`、`memory`、`pids` 控制器
   選擇目的地 → 預覽完整提示詞 → 逐次同意 → 手動複製至 ChatGPT／Gemini／Claude     匯出單科或完整 JSON 備份
 ```
 
+### Local semantic retrieval (P3)
+
+```text
+Browser (current learner/subject, saved material only)
+  -> explicit search -> same-origin session token
+  -> POST /api/semantic-search -> local ONNX CPU model
+  -> ranked passages -> current scope/version display
+```
+
+The optional model is loaded from an explicitly supplied local directory. Requests are limited to 500 query characters, 100000 material characters, 1000 passages and a 15-second body-read deadline; only one inference runs at a time. Model loading failures disable retrieval while the rest of the local server remains available. No third-party request or persistent search index is created. The browser aborts and clears results on scope changes. Actual Traditional Chinese relevance and threshold calibration remain pending.
+
 ## 模組職責
 
 可選用的本機轉錄資料流（未經人工儲存不進 IndexedDB）：
