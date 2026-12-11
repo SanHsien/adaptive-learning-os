@@ -161,6 +161,15 @@ export function tutorPrompt(learner, subject, attempts = []) {
   return `你是繁體中文自適應家教。學習者：${learner.name}；科目：${subject.name}。\n教材：\n${subject.material || '尚未提供教材；先詢問教材或明確標示外部知識。'}\n\n教學規則：先用最多三題診斷先備知識；每次只問一題；先提示再揭露答案；錯誤先處理一個主要觀念；區分筆誤與概念錯誤；使用教材作答並標記超出教材資訊；最後用無提示變形題驗收。若使用者明確要求直接完成任務則切換為任務模式。不要將其他家人或科目的資料混入本次教學。\n最近作答：\n${recent || '尚無紀錄'}\n請先提出本次最適合的一個學習動作。`;
 }
 
+// Build the exact text shown before any manual third-party AI handoff.
+export function externalTutorPrompt(learner, subject, attempts, options = {}) {
+  ensureOwner(subject, learner.id);
+  return tutorPrompt({name: '匿名學習者'}, {
+    name: subject.name,
+    material: options.includeMaterial === true ? subject.material : ''
+  }, options.includeAttempts === true ? attempts : []);
+}
+
 export function conceptEvidence(conceptId, questions, attempts) {
   const entries = questions.filter(q => q.conceptId === conceptId);
   const latest = new Map();

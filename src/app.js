@@ -1,4 +1,4 @@
-import { normalizeName, nextReviewDue, reviewQueue, evidenceLevel, tutorPrompt, conceptEvidence, diagnoseConcepts } from './core.js';
+import { normalizeName, nextReviewDue, reviewQueue, evidenceLevel, externalTutorPrompt, conceptEvidence, diagnoseConcepts } from './core.js';
 import { listLearners, listSubjects, getLearner, getSubject, addLearner, addSubject, saveMaterial, listMaterialVersions, listAttempts, addAttempt, exportScope, importIsolated, exportFullBackup, importFullBackup, FULL_BACKUP_MAX_BYTES, addConcept, addQuestion } from './storage.js';
 import { parseMaterialFile, parseSubtitle, validateImageFile, validateMediaFile } from './material-import.js';
 import { recognizeImage } from './ocr.js';
@@ -95,6 +95,7 @@ async function refreshSubjects(selectId = subjectId) {
 }
 
 async function refreshWorkspace() {
+  resetTutorPreview();
   importGeneration++;
   cancelImport();
   clearImagePreview();
@@ -105,6 +106,8 @@ async function refreshWorkspace() {
   $('workspace').hidden = true;
   const scope = JSON.stringify([requestedLearner, requestedSubject]);
   if (scope !== renderedScope) {
+    $('tutorMaterial').checked = false;
+    $('tutorAttempts').checked = false;
     resetAttempt();
     $('conceptForm').reset();
     $('questionForm').reset();
@@ -281,6 +284,7 @@ $('addLearner').addEventListener('submit', event => { event.preventDefault(); sa
 }); });
 
 $('learner').addEventListener('change', () => safe(async () => {
+  resetTutorPreview();
   learnerId = $('learner').value;
   subjectId = '';
   await refreshSubjects('');
@@ -495,12 +499,55 @@ $('attemptForm').addEventListener('submit', event => { event.preventDefault(); s
   }
 }); });
 
-$('copyPrompt').addEventListener('click', () => safe(async () => {
+let tutorPreviewGeneration = 0;
+let tutorPreviewScope = null;
+
+function resetTutorPreview() {
+  tutorPreviewGeneration++;
+  tutorPreviewScope = null;
+  $('tutorPreview').value = '';
+  $('tutorConsent').checked = false;
+  $('tutorConsent').disabled = true;
+  $('copyPrompt').disabled = true;
+}
+
+for (const id of ['tutorProvider', 'tutorMaterial', 'tutorAttempts']) {
+  $(id).addEventListener('change', resetTutorPreview);
+}
+
+$('tutorConsent').addEventListener('change', () => {
+  $('copyPrompt').disabled = !tutorPreviewScope || !$('tutorConsent').checked;
+});
+
+$('previewPrompt').addEventListener('click', () => safe(async () => {
+  resetTutorPreview();
+  const generation = tutorPreviewGeneration;
   const owner = learnerId, course = subjectId;
-  const [learner, subject, attempts] = await Promise.all([getLearner(owner),getSubject(course),listAttempts(owner,course)]);
-  if (owner !== learnerId || course !== subjectId) throw new Error('學習空間已切換，請重試');
-  await navigator.clipboard.writeText(tutorPrompt(learner, subject, attempts));
-  notify('已複製此學習者與科目的專屬教學指令。');
+  const provider = $('tutorProvider').value;
+  if (!['ChatGPT', 'Gemini', 'Claude'].includes(provider)) throw new Error('請先選擇 AI 目的地');
+  const includeMaterial = $('tutorMaterial').checked;
+  const includeAttempts = $('tutorAttempts').checked;
+  const [learner, subject, attempts] = await Promise.all([
+    getLearner(owner), getSubject(course), includeAttempts ? listAttempts(owner, course) : []
+  ]);
+  if (generation !== tutorPreviewGeneration || owner !== learnerId || course !== subjectId) return;
+  if (!learner || !subject || subject.learnerId !== learner.id) throw new Error('學習空間驗證失敗');
+  const prompt = externalTutorPrompt(learner, subject, attempts, {includeMaterial, includeAttempts});
+  tutorPreviewScope = {owner, course, provider, prompt};
+  $('tutorPreview').value = prompt;
+  $('tutorConsent').disabled = false;
+}));
+
+$('copyPrompt').addEventListener('click', () => safe(async () => {
+  const preview = tutorPreviewScope;
+  if (!preview || !$('tutorConsent').checked || preview.owner !== learnerId ||
+      preview.course !== subjectId || preview.provider !== $('tutorProvider').value) {
+    throw new Error('請重新預覽並同意本次資料使用');
+  }
+  const generation = tutorPreviewGeneration;
+  resetTutorPreview();
+  await navigator.clipboard.writeText(preview.prompt);
+  if (generation + 1 === tutorPreviewGeneration) notify('已複製指令，請自行貼到 ' + preview.provider + '。');
 }));
 
 $('export').addEventListener('click', () => safe(async () => {

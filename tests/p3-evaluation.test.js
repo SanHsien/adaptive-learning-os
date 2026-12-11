@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { validateCatalog, validateAttempt, conceptEvidence, diagnoseConcepts } from '../src/core.js';
+import { validateCatalog, validateAttempt, conceptEvidence, diagnoseConcepts, externalTutorPrompt } from '../src/core.js';
 
 const subjects = [
   {
@@ -80,3 +80,18 @@ for (const subject of subjects) {
     assert.equal(diagnoseConcepts(other.concepts, other.questions, [recall, transfer])[0].state, 'unknown');
   });
 }
+
+test('external tutor preview requires scoped ownership and explicit data selection', () => {
+  const learner = {id: 'synthetic-a', name: 'Synthetic Learner A'};
+  const subject = {id: 'course-a', learnerId: learner.id, name: 'Math', material: 'Synthetic material marker'};
+  const attempts = [{question: 'Synthetic question marker', answer: 'Private answer marker', result: 'correct', hints: 0}];
+  const minimal = externalTutorPrompt(learner, subject, attempts);
+  assert.doesNotMatch(minimal, /Synthetic Learner A|Synthetic material marker|Synthetic question marker|Private answer marker/);
+  const material = externalTutorPrompt(learner, subject, attempts, {includeMaterial: true});
+  assert.match(material, /Synthetic material marker/);
+  assert.doesNotMatch(material, /Synthetic question marker/);
+  const summary = externalTutorPrompt(learner, subject, attempts, {includeAttempts: true});
+  assert.match(summary, /Synthetic question marker/);
+  assert.doesNotMatch(summary, /Synthetic material marker|Private answer marker|Synthetic Learner A/);
+  assert.throws(() => externalTutorPrompt({id: 'synthetic-b'}, subject, attempts, {includeMaterial: true, includeAttempts: true}));
+});
