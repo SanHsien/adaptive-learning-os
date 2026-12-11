@@ -1,14 +1,14 @@
 # LearnForge 路線圖
 
 > 本 repo 後續工作的單一真相源。做完一項，就在同一個 commit 刪掉那一列；新工作只加在這裡。已完成的歷史在 [驗收清冊](docs/ACCEPTANCE.md)、[REVIEW](REVIEW.md) 與 git log，不在路線圖。
-> 現況段是 2026-12-11 的快照（基準 `6a24f29` 與本次 P2 題庫功能），開工前先重查 GitHub。
+> 現況段是 2026-12-11 的快照（P2 基準 `b27e149`），開工前先重查 GitHub。
 
 ## 現況
 
 單機、local-first 的自適應自修原型（每位學習者、每個科目各自隔離教材、作答、掌握證據與複習日期）。2026-12-06 起 P0 單機原型驗收與 P1 安全補驗收都已**限定範圍**結案，結案範圍、證據與排除項目見 [驗收清冊](docs/ACCEPTANCE.md)，不再列為待辦：
 
 - P0 交付 commit `24aeab0`（CI 47616976221、CodeQL 47616976109 均成功）；P1 代表性補驗收（程序隔離與 OCR、暫存復原、PDF／DOCX 不可信輸入、舊 origin 資料遷移）收在 `3ba2cee`。
-- 最近一次 `main`（`2ea0d85`，只改 `REVIEW.md`）：CI 與 CodeQL 成功。怎麼查：`gh run list --repo SanHsien/learnforge --limit 5`。
+- P2 `b27e149`：CI 48803470334 與 CodeQL 48803470348 成功。怎麼查：`gh run list --repo SanHsien/learnforge --limit 5`。
 - 已知限制仍成立：macOS 4 GiB 整組硬記憶體限制、通用後代逃逸、永久 OS 終止拒絕、實際斷電、Safari／Windows WebKit 原生媒體、長期 OCR 記憶體成長；寫在 [驗收清冊](docs/ACCEPTANCE.md)「排除項目及已知限制」與 [SECURITY](SECURITY.md)，**不等同通過**。
 - 名稱：2026-12-06 查核已有同名教育軟體與近似商標線索，官方個案結果沒取得（USPTO TSDR 回 401／403／404，TIPO 無個案頁），詳見 [REVIEW](REVIEW.md)「LearnForge 名稱查核」。目前只是原型代稱。
 - repo 於 2026-11-22 建立，晚於艦隊的一次性歷史壓縮，所以不壓縮；`multi-commit` 已用 `fleet-waiver` 豁免（理由寫在 `.github/dependabot.yml`）。
@@ -19,7 +19,7 @@
 
 | 項目 | 為什麼 | 驗收方式 | 建議執行者 | 證據 |
 | --- | --- | --- | --- | --- |
-| 專案維護 | 精簡 README、同步 REVIEW 與 CHANGELOG、統一安裝和 Windows 啟動入口、完整備份及工作流程成本檢視 | 文件與實際指令一致，合成資料還原測試 | 開發代理 | [AGENTS](AGENTS.md) |
+| 專案維護 | 完整備份及工作流程成本檢視 | 文件與實際指令一致，合成資料還原測試 | 開發代理 | [AGENTS](AGENTS.md) |
 
 ## 中期：等條件成立再做
 

@@ -1,5 +1,10 @@
 # LearnForge repository review
 
+## 2026-12-11｜P2 與維護文件
+
+P2 `b27e149` 已交付：知識點、題庫、逐題複習、錯題本與掌握證據。既有紀錄為 Node 42/42、Chrome 合成資料驗收、CI 48803470334 與 CodeQL 48803470348 成功。README 精簡啟動入口，轉錄細節移至 [TRANSCRIPTION](docs/TRANSCRIPTION.md)，新增 [CHANGELOG](CHANGELOG.md)。後續完整備份與工作流程成本檢視列於 ROADMAP。
+
+
 ## 2026-12-06｜目前審查（基準 24aeab0）
 
 | 優先級 | 發現與處置 |

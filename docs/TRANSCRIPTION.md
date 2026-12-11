@@ -1,0 +1,60 @@
+# 本機影音轉錄與診斷
+
+[返回 README](../README.md) · [驗收清冊](ACCEPTANCE.md) · [安全界線](../SECURITY.md)
+
+## 平台與限制
+
+影音轉錄遇到解碼器標記損毀的音訊封包或影格，或 RIFF/WAVE、MP4/M4A、WebM 容器（含未知長度 Segment 的子區塊）或 MP3 Xing/Info、ID3 宣告長度超過實際檔案時會拒絕，未產生逐字稿；其他未被解碼器標記的截斷仍可能無法辨識。
+
+本機轉錄逾時後若無法確認程序終止，服務會拒絕後續轉錄；請檢查殘留程序及暫存資料，再重新啟動服務。
+
+
+Linux 本機轉錄在 cgroup v2 已委派且 `cpu`、`memory`、`pids` 控制器及 `cgroup.kill` 可用時，會以 cgroup 管理整個 worker 程序樹，設定 `memory.max`、`pids.max`，並由獨立 watchdog 累計 `cpu.stat`、逾時後清理整組程序。缺少必要委派或控制器時會拒絕啟動。此路徑已在 delegated Ubuntu CI 驗證記憶體、程序數、累計 CPU、`setsid` 後代及宿主退出清理；macOS 正式轉錄入口以 Sandbox 禁止衍生程序、限制 CPU 時間 14400 秒，並由監督程序直接清理 worker；4 GiB 記憶體硬限制仍未驗收。其餘 POSIX 平台使用獨立程序群組，整組資源硬上限及逃逸防護仍待驗收。
+
+多音軌影音目前只轉錄第一條音軌，請先確認所需語言位於第一音軌。
+
+本機 Whisper 以最多 120 秒音訊分段推論並保留全域字幕時間軸；固定分段可能切斷語句，須人工校對。轉錄限制為每次最多 60 分鐘實際解碼音訊（16 kHz mono PCM 樣本累計）、SRT 最多 100000 字元及 400000 bytes；超限停止處理，網頁回傳 HTTP 413 並提示分段轉錄。
+
+Windows 一鍵轉錄工作使用 Job Object 回收根程序與衍生程序，已以合成 Python 父子程序驗證根程序提前退出後的清理。真 Whisper 受控異常退出已驗收；Windows Job 限制整組 committed memory 4 GiB 、8 個同時存活程序與累計 14400 秒 user-mode CPU 時間，另有獨立 1800 秒 wall-clock 逾時；長期運作與跨硬體驗收仍列於 ROADMAP。
+
+## 轉錄使用與測試
+
+### 網頁內一鍵轉錄（本機測試版）
+
+Windows 轉錄工作以暫停狀態建立子程序，將其加入 Job Object 後才恢復執行，以確保從開始執行起即受程序生命週期管理。真模型取消驗收可用 `--duration-seconds 20`（20–90 秒）縮短合成音訊，並用 `--first-segment-timeout 100`（30–300 秒）設定首次解碼等待上限。該啟動流程採用 Windows `NtResumeProcess`，跨版本相容性與長期壓力仍待驗證。
+
+在專案根目錄的獨立 Python 環境安裝 `faster-whisper==1.2.1` 及 `av==16.1.0`，執行 `python tools/local_server.py`，再開啟 `http://127.0.0.1:4173`（**不要**使用 `localhost` 或另開 `npx http-server`）。選擇家人及科目、匯入 100 MB 以內的 MP3/WAV/M4A/MP4/WebM，點「本機一鍵轉錄」。產生文字預覽後請人工校對，再明確按「儲存教材」。切換人、科目或檔案會取消舊任務；原始影音只寫入工作專屬暫存目錄，工作結束會清理。Linux 使用 XDG 狀態目錄，macOS 使用家目錄下的 Library/Application Support，並於下次啟動時復原清理已登記的舊開機工作；macOS ARM64 已有一小時合成音訊真模型推論及模擬跨開機清理的實測證據；實際重新開機、斷電耐久性與自然人聲品質仍待確認。此流程需要本機 Python 程序保持執行，不會自動安裝模型；第一次載入模型可能連線下載權重。請不要用真實敏感教材測試。
+
+這是單機測試功能，不提供公開服務或帳號安全隔離。CLI 仍可獨立使用；既有靜態網站模式只能人工輸入或匯入字幕。可執行 `python -m unittest discover -s tools -p 'test_*.py'` 檢查本機 HTTP 介面，或 `python tools/browser_transcription_smoke.py` 使用 Playwright 與合成影音驗證按鈕流程；兩者均不需要載入模型。
+
+本機服務會在上傳連線閒置 15 秒或總上傳時間達 300 秒後結束該請求，服務關閉時嘗試中止當前轉錄。Windows 已以合成語音通過真正 Whisper Small 的網頁轉錄、人工校對儲存、跨學習者隔離 E2E（`python tools/browser_real_transcription_smoke.py`，需獨立 `.venv` 和 Windows SAPI）。另可選用 `python -u tools/real_whisper_inference_cancel_smoke.py --cycles 3` 連續三輪驗證真模型首次解碼後取消、暫存清理及任務槽恢復；預設 `--cycles 1`。工具自 Whisper 子程序啟動後開始每 0.1 秒取樣，輸出取消前及全窗程序樹 Working Set 取樣峰值、累積 CPU、程序數、啟動至首次解碼及解碼至清理的耗時。取樣值可能遺漏瞬間峰值，孤兒程序及長期運行穩定性仍待驗收。
+
+Windows 可額外執行 `.venv/Scripts/python.exe -u tools/real_whisper_resource_smoke.py --duration-seconds 90`，以指定長度的本機合成中文語音量測實際 Whisper CPU 時間及整個 Python 程序樹的記憶體峰值。可選擇 30 至 3600 秒，預設為 45 秒，轉錄 wall-clock 上限為 1800 秒。CPU 完整一小時真模型測試曾因記憶體配置失敗，分段後仍逾 1800 秒；RTX 3060 的 30 秒 GPU 工作程序測試已通過，首次完整一小時 GPU 推論產出 SRT，但時間軸驗證失敗；時間碼修正後一小時 GPU 複測通過（535.77 秒、979 段字幕）。可使用 `--device cuda` 選擇測試裝置，需自行在專案虛擬環境準備 CUDA 12 cuBLAS 與 cuDNN 9；HTTP 服務仍預設 CPU。需有專案 `.venv` 的 faster-whisper small 模型與 Windows SAPI；輸出是單次測試數據，其中 Working Set 取樣值與 Job 的 committed memory 硬上限不同。原始合成音訊及字幕於測試結束後刪除。
+
+### 本機影音自動轉錄（選用）
+
+已有 **SRT／WebVTT 逐字稿匯入**。想把 MP3、WAV、M4A、MP4、WebM 轉成逐字稿，可在個人電腦（不是網頁伺服器）以獨立 Python 環境安裝 `python -m pip install "faster-whisper==1.2.1" "av==16.1.0"`，然後執行：
+
+```powershell
+python tools/transcribe_local.py "C:\path\lesson.mp3" --model small --language zh
+```
+
+此指令在影音旁建立 `lesson.srt`，已存在則拒絕覆寫。回到網站，先選擇**正確學習者與科目**，再把 SRT 當教材匯入、校對文字並按「儲存教材」。原始影音不會儲存進網站；每科保留逐字稿來源和版本。可選 `--device cuda` 使用受支援的 NVIDIA CUDA 環境；CPU 使用預設 `int8`。首次安裝／使用指定模型可能從網路**下載模型權重**，不會上傳音訊；如需完全離線，先在可信環境下載模型，再以 `--model` 指向本機模型資料夾。轉錄中文不保證都是繁體字，需人工校對。這是可選用的 **CLI 工具**；網站的一鍵轉錄則須另外啟動本機 Python 服務。
+
+測試轉錄工具自身：`python -m unittest discover -s tools -p 'test_*.py'`（使用合成時間碼、不下載模型）。
+
+`npm test`：檢查跨人跨科隔離鍵、歸屬拒絕、學習證據、匯入驗證及教學提示詞。`python tools/browser_smoke.py`：使用 Playwright、Chrome、Python Pillow 在本機以合成圖片與掃描 PDF 驗收 OCR；不含家人真實資料。
+
+如果系統 Chrome 的 Playwright 關閉流程阻塞，可設定 `PLAYWRIGHT_CHROMIUM_EXECUTABLE` 為已安裝且可信任的 Chromium 執行檔絕對路徑再執行相同測試。測試的完整成功條件是 Python 退出碼 0；輸出 `PASS` 但程序未結束不算通過。
+
+## 其他診斷
+
+OCR 資源診斷：`python -u tools/browser_ocr_resource_smoke.py --cycles 100`，沿用上述 Playwright 瀏覽器設定；驗證 Worker 建立與銷毀、取消結果及本機請求，Windows 另取樣 CDP 回報程序的記憶體。此為合成圖片診斷，不代表長期記憶體驗收。
+
+短視訊真模型驗收可執行 `.venv/Scripts/python.exe -u tools/real_whisper_video_smoke.py`（Windows SAPI、專案 Whisper small 與本機 FFmpeg，需支援 MPEG4/AAC、VP8/Opus 編碼）。以合成中文語音和畫面測試 MP4/WebM，檢查解碼樣本與字幕時間軸。
+
+CPU 批次轉錄目前為選用功能：啟動服務時加上 `--batched`（`python tools/local_server.py --batched`）。短合成語音已通過真實瀏覽器流程驗收；M4A、MP4、WebM 的 60 分鐘合成語音 HTTP 測試已通過；多樣教材辨識品質與未測長影音瀏覽器流程列為已知限制，不納入 P0。一般推論維持預設。
+長影音 HTTP 驗收可執行 `.venv/Scripts/python.exe -u tools/real_whisper_http_smoke.py --duration-seconds 3600`（Windows 合成語音；加 `--format mp4` 或 `--format webm` 需本機 FFmpeg）；檢查正式服務回傳的字幕時間軸及工作槽釋放。
+
+
+Windows 宿主強制終止時，獨立清理程序會嘗試移除該工作專屬暫存目錄，並在有限時間內重試。部分上傳及活動合成轉錄程序的 HTTP 測試已有清理證據；此機制無法保證斷電、清理程序自身被終止或 OS 拒絕刪除時清除資料。
