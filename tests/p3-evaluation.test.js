@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { validateCatalog, validateAttempt, conceptEvidence } from '../src/core.js';
+import { validateCatalog, validateAttempt, conceptEvidence, diagnoseConcepts } from '../src/core.js';
 
 const subjects = [
   {
@@ -47,5 +47,36 @@ for (const subject of subjects) {
       { total: 2, attempted: 2, independent: 1, transfer: 0, needsPractice: 1 });
     const otherSubject = subjects.find(item => item !== subject);
     assert.equal(conceptEvidence(otherSubject.concepts[0].id, otherSubject.questions, [recall, transfer]).attempted, 0);
+  });
+}
+
+for (const subject of subjects) {
+  test('P3 adaptive diagnosis and next question: ' + subject.name, () => {
+    const { concepts, questions } = subject;
+    const attempt = (index, result, hints) => {
+      const q = questions[index];
+      return { questionId: q.id, question: q.question, kind: q.kind,
+        answer: subject.answers[index], result, hints };
+    };
+    const diagnose = attempts => diagnoseConcepts(concepts, questions, attempts)[0];
+    const recall = attempt(0, 'correct', 0);
+    const hinted = attempt(1, 'correct', 1);
+    const transfer = attempt(1, 'correct', 0);
+    const error = attempt(1, 'incorrect', 0);
+    assert.equal(diagnose([]).state, 'unknown');
+    assert.equal(diagnose([]).nextQuestion.id, questions[0].id);
+    assert.equal(diagnose([recall]).state, 'recall');
+    assert.equal(diagnose([recall]).nextQuestion.id, questions[1].id);
+    assert.equal(diagnose([recall, hinted]).state, 'hinted');
+    assert.equal(diagnose([recall, error]).state, 'incorrect');
+    assert.equal(diagnose([recall, transfer]).state, 'transfer');
+    assert.equal(diagnose([recall, transfer]).nextQuestion, null);
+    assert.equal(diagnose([recall, transfer, error]).state, 'regression');
+    assert.equal(diagnose([recall, transfer, error]).nextQuestion.id, questions[1].id);
+    assert.equal(diagnose([recall, transfer, error, transfer]).state, 'transfer');
+    assert.equal(diagnose([{...recall, question: 'unrelated'}]).state, 'unknown');
+    assert.equal(diagnose([{...recall, kind: 'transfer'}]).state, 'unknown');
+    const other = subjects.find(item => item !== subject);
+    assert.equal(diagnoseConcepts(other.concepts, other.questions, [recall, transfer])[0].state, 'unknown');
   });
 }

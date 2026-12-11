@@ -173,3 +173,37 @@ export function conceptEvidence(conceptId, questions, attempts) {
     needsPractice: evidence.length - independent.length
   };
 }
+
+// Input is the verified current learner/subject snapshot.
+export function diagnoseConcepts(concepts, questions, attempts) {
+  const latest = new Map();
+  const previouslyIndependent = new Set();
+  const catalog = new Map(questions.map(q => [q.id, q]));
+  for (const attempt of attempts) {
+    const question = catalog.get(attempt.questionId);
+    if (!question || question.kind !== attempt.kind || question.question !== attempt.question) continue;
+    if (latest.get(question.id)?.result === 'correct' && latest.get(question.id)?.hints === 0) {
+      previouslyIndependent.add(question.id);
+    }
+    latest.set(question.id, attempt);
+  }
+  return concepts.map(concept => {
+    const entries = questions.filter(q => q.conceptId === concept.id);
+    const regression = entries.find(q => {
+      const attempt = latest.get(q.id);
+      return previouslyIndependent.has(q.id) && attempt &&
+        (attempt.result !== 'correct' || attempt.hints !== 0);
+    });
+    const incorrect = entries.find(q => latest.get(q.id)?.result === 'incorrect');
+    const hinted = entries.find(q => latest.get(q.id)?.result === 'correct' && latest.get(q.id).hints > 0);
+    const unseenRecall = entries.find(q => q.kind === 'recall' && !latest.has(q.id));
+    const unseenTransfer = entries.find(q => q.kind === 'transfer' && !latest.has(q.id));
+    const transfer = entries.some(q => q.kind === 'transfer' && latest.get(q.id)?.result === 'correct' && latest.get(q.id).hints === 0);
+    const independent = entries.some(q => latest.get(q.id)?.result === 'correct' && latest.get(q.id).hints === 0);
+    const state = regression ? 'regression' : incorrect ? 'incorrect' : hinted ? 'hinted' :
+      transfer ? 'transfer' : independent ? 'recall' : 'unknown';
+    const nextQuestion = regression || incorrect || hinted || unseenRecall || unseenTransfer || null;
+    return { conceptId: concept.id, state, nextQuestion,
+      attempted: entries.filter(q => latest.has(q.id)).length, total: entries.length };
+  });
+}

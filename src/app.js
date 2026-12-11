@@ -1,4 +1,4 @@
-import { normalizeName, nextReviewDue, reviewQueue, evidenceLevel, tutorPrompt, conceptEvidence } from './core.js';
+import { normalizeName, nextReviewDue, reviewQueue, evidenceLevel, tutorPrompt, conceptEvidence, diagnoseConcepts } from './core.js';
 import { listLearners, listSubjects, getLearner, getSubject, addLearner, addSubject, saveMaterial, listMaterialVersions, listAttempts, addAttempt, exportScope, importIsolated, exportFullBackup, importFullBackup, FULL_BACKUP_MAX_BYTES, addConcept, addQuestion } from './storage.js';
 import { parseMaterialFile, parseSubtitle, validateImageFile, validateMediaFile } from './material-import.js';
 import { recognizeImage } from './ocr.js';
@@ -203,6 +203,31 @@ function renderCatalog(subject, attempts) {
     li.textContent = concept.name + '：題數 ' + evidence.total + '，已練 ' + evidence.attempted +
       '，無提示答對 ' + evidence.independent + '，變形應用 ' + evidence.transfer + '，待補強 ' + evidence.needsPractice;
     $('conceptEvidence').append(li);
+  }
+  const dashboard = $('diagnosis');
+  dashboard.replaceChildren();
+  const labels = { unknown: '待驗證', incorrect: '答錯待補強', hinted: '提示後答對',
+    regression: '近期退步', recall: '獨立回憶', transfer: '遷移應用' };
+  if (!concepts.length) dashboard.textContent = '新增知識點及題目後，即可取得學習診斷。';
+  for (const diagnosis of diagnoseConcepts(concepts, questions, attempts)) {
+    const li = document.createElement('li');
+    const label = document.createElement('strong');
+    const concept = concepts.find(c => c.id === diagnosis.conceptId);
+    label.textContent = concept.name + '：' + labels[diagnosis.state] +
+      '（已練 ' + diagnosis.attempted + '/' + diagnosis.total + '）';
+    li.append(label);
+    if (diagnosis.nextQuestion) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = '建議練習：' + diagnosis.nextQuestion.question;
+      button.addEventListener('click', () => selectQuestion(diagnosis.nextQuestion));
+      li.append(button);
+    } else if (!diagnosis.total) {
+      li.append(document.createTextNode(' · 請先新增題目'));
+    } else {
+      li.append(document.createTextNode(' · 依複習日期練習'));
+    }
+    dashboard.append(li);
   }
   for (const question of questions) {
     const li = document.createElement('li');

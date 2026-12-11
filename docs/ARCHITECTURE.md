@@ -56,7 +56,7 @@ Browser (learnerId + subjectId) -> 127.0.0.1:4173 (session token)
 
 | 模組 | 職責 | 不做的事 |
 |---|---|---|
-| `src/core.js` | 純函式：名稱正規化、ID、`scopedKey`、`ensureOwner` 歸屬檢查、教材／作答／備份驗證、掌握證據等級、複習日期（1/3/7/14 天）、家教提示詞組裝 | 不碰 DOM、不碰 IndexedDB，方便在 Node 直接測 |
+| `src/core.js` | 純函式：名稱正規化、ID、`scopedKey`、`ensureOwner` 歸屬檢查、教材／作答／備份驗證、掌握證據等級、知識點自適應診斷與下一題推薦、複習日期（1/3/7/14 天）、家教提示詞組裝 | 不碰 DOM、不碰 IndexedDB，方便在 Node 直接測 |
 | `src/storage.js` | IndexedDB（`DB_VERSION = 2`）四個 store；每個寫入／讀取 scope 資料前先 `ensureOwner`；教材版本化（全文＋來源＋SHA-256）；單 scope 匯出、匯入時建立新 learner/subject ID | 不信任 UI 傳來的選取值；匯入不覆寫既有資料 |
 | `src/material-import.js` | 依副檔名與檔頭驗證檔案與大小上限；TXT/MD/CSV 直接讀、PDF 動態載入 PDF.js（無文字層的頁交給 `ocr.js`）、DOCX 用 `index.html` 以 `<script>` 載入的 Mammoth（`globalThis.mammoth`）；圖片與影音只驗證不保存 | 不把「已選檔案」當成「已理解教材」；失敗不留部分資料 |
 | `src/ocr.js` | 像素上限檢查（2000 萬、最長邊縮到 2200 px）；用本機 `vendor/ocr/` 的 worker、wasm core、`chi_tra` 模型辨識 | 不連第三方 OCR 服務 |
