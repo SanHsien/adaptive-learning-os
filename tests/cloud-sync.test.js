@@ -55,8 +55,9 @@ test('epoch rejection preserves proposal and requires a fresh snapshot', async (
 });
 
 test('scope mismatch and access loss prevent subsequent upload', async () => {
+  let revoked = false;
   const client = createCloudSync(scope, async (path, options) => {
-    if (path === '/auth/csrf') return response(401);
+    if (path === '/auth/csrf') return revoked ? response(401) : response(200, {csrfToken: 'a'.repeat(43)});
     assert.equal(options.method, undefined);
     return response(200, {epoch, revision: 0, payload: null});
   });
@@ -65,6 +66,41 @@ test('scope mismatch and access loss prevent subsequent upload', async () => {
   foreign.subject.learnerId = householdId;
   await assert.rejects(client.prepare(foreign));
   await client.prepare(await payload());
+  revoked = true;
   assert.deepEqual(await client.submit(), {status: 'access_lost'});
   await assert.rejects(client.submit(), /No approved/);
+});
+
+
+test('session rotation after approval prevents retry under a different session', async () => {
+  let csrfToken = 'a'.repeat(43);
+  let posts = 0;
+  const client = createCloudSync(scope, async (path, options) => {
+    if (path === '/auth/csrf') return response(200, {csrfToken});
+    if (!options.method) return response(200, {epoch, revision: 0, payload: null});
+    posts++;
+    throw new Error('network interrupted');
+  });
+  await client.snapshot();
+  await client.prepare(await payload());
+  await assert.rejects(client.submit(), /network interrupted/);
+  csrfToken = 'b'.repeat(43);
+  assert.deepEqual(await client.submit(), {status: 'access_lost'});
+  assert.equal(posts, 1);
+  await assert.rejects(client.submit(), /No approved/);
+});
+
+test('snapshot rejects a session switch during read and invalidates stale base after failed refresh', async () => {
+  let reads = 0;
+  let switchSession = false;
+  const client = createCloudSync(scope, async (path) => {
+    if (path === '/auth/csrf') return response(200, {csrfToken: (switchSession && reads ? 'b' : 'a').repeat(43)});
+    reads++;
+    return response(200, {epoch, revision: 0, payload: null});
+  });
+  await client.snapshot();
+  reads = 0;
+  switchSession = true;
+  assert.deepEqual(await client.snapshot(), {status: 'access_lost'});
+  await assert.rejects(client.prepare(await payload()), /Snapshot required/);
 });
