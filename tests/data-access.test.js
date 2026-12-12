@@ -18,6 +18,10 @@ function fixture({ active = true, fail = false, rollbackFail = false } = {}) {
                 if (fail) throw new Error('query failed');
                 return { rows: [{ result: sql.includes('read_account') ? (active ? { households: [], members: [], invitations: [] } : null) : 'cancelled' }] };
             }
+            if (sql.includes('set_guardian_assignment')) {
+                if (fail) throw new Error('query failed');
+                return { rows: [{ result: params[3] ? 'created' : 'revoked' }] };
+            }
             if (sql.includes('revoke_membership')) {
                 if (fail) throw new Error('query failed');
                 return { rows: [{ result: 'revoked' }] };
@@ -125,4 +129,14 @@ test('account discovery and invitation cancellation use scoped transactions', as
         await assert.rejects(failure.data[method](token, ...args), /query failed/);
         assert.equal(failure.queries.at(-1)[0], 'ROLLBACK');
     }
+});
+
+test('guardian assignment uses scoped transaction and parameterized selectors', async () => {
+    const { data, queries } = fixture();
+    const ids = ['20000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000002', '30000000-0000-0000-0000-000000000001'];
+    assert.equal(await data.setGuardianAssignment(token, ...ids, true), 'created');
+    assert.equal(await data.setGuardianAssignment(token, ...ids, false), 'revoked');
+    assert.deepEqual(queries.filter(([sql]) => sql.includes('set_guardian_assignment')).map(([, args]) => args),
+        [[...ids, true], [...ids, false]]);
+    await assert.rejects(fixture({ fail: true }).data.setGuardianAssignment(token, ...ids, true), /query failed/);
 });

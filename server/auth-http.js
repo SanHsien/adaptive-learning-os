@@ -89,14 +89,15 @@ export function createAuthHandler({ identity, data, origin, csrfSecret, maxPendi
             const invitePath = /^\/api\/households\/([^/]+)\/invitations$/.exec(url.pathname);
             const acceptPath = /^\/api\/invitations\/([^/]+)\/accept$/.exec(url.pathname);
             const cancelPath = /^\/api\/invitations\/([^/]+)\/cancel$/.exec(url.pathname);
-            if (req.method === 'POST' && (url.pathname === '/api/households' || learnerPath || subjectPath || invitePath || acceptPath || cancelPath)) {
+            const assignmentPath = /^\/api\/households\/([^/]+)\/members\/([^/]+)\/learners\/([^/]+)\/(assign|unassign)$/.exec(url.pathname);
+            if (req.method === 'POST' && (url.pathname === '/api/households' || learnerPath || subjectPath || invitePath || acceptPath || cancelPath || assignmentPath)) {
                 if (!session) return send(res, 401);
                 const supplied = req.headers['x-csrf-token'];
                 if (req.headers.origin !== origin || typeof supplied !== 'string' ||
                     !/^[A-Za-z0-9_-]{43}$/.test(supplied) ||
                     !timingSafeEqual(Buffer.from(supplied), Buffer.from(csrf(session)))) return send(res, 403);
-                const selector = learnerPath || subjectPath || invitePath || acceptPath || cancelPath;
-                if (url.search || (selector && !uuid.test(selector[1])) || (subjectPath && !uuid.test(subjectPath[2]))) return send(res, 400);
+                const selector = learnerPath || subjectPath || invitePath || acceptPath || cancelPath || assignmentPath;
+                if (url.search || (selector && !uuid.test(selector[1])) || (subjectPath && !uuid.test(subjectPath[2])) || (assignmentPath && (!uuid.test(assignmentPath[2]) || !uuid.test(assignmentPath[3])))) return send(res, 400);
                 let body;
                 if (invitePath) {
                     if (req.headers['content-type']?.split(';')[0].trim() !== 'application/json') return send(res, 415);
@@ -121,12 +122,15 @@ export function createAuthHandler({ identity, data, origin, csrfSecret, maxPendi
                     else if (subjectPath) result = await data.createSubject(session, subjectPath[1], subjectPath[2]);
                     else if (invitePath) result = await data.inviteMember(session, invitePath[1], body.accountId, body.role, body.learnerId);
                     else if (acceptPath) result = await data.acceptInvitation(session, acceptPath[1]);
+                    else if (assignmentPath) result = await data.setGuardianAssignment(session, assignmentPath[1],
+                        assignmentPath[2], assignmentPath[3], assignmentPath[4] === 'assign');
                     else if (cancelPath) result = await data.cancelInvitation(session, cancelPath[1]);
                     else result = await data.createHousehold(session);
                 } catch { return send(res, 503); }
                 if (result === 'unauthenticated') return send(res, 401);
                 if (!result || result === 'forbidden') return send(res, 403);
                 if (acceptPath) return result === 'created' ? send(res, 204) : send(res, 503);
+                if (assignmentPath) return result === (assignmentPath[4] === 'assign' ? 'created' : 'revoked') ? send(res, 204) : send(res, 503);
                 if (cancelPath) return result === 'cancelled' ? send(res, 204) : send(res, 503);
                 if (typeof result !== 'string' || !uuid.test(result)) return send(res, 503);
                 res.setHeader('Content-Type', 'application/json');

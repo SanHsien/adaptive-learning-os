@@ -112,10 +112,12 @@ test('household provisioning enforces session, CSRF, target IDs and invitation b
     const calls = [];
     let allowSubject = true;
     let cancellation = 'cancelled';
+    let assignmentResult = 'created';
     const accountView = { accountId: account, households: [], members: [], invitations: [] };
     const data = {
         async read(value) { return value === session ? {} : null; },
         async readAccount(value) { return value === session ? accountView : null; },
+        async setGuardianAssignment(...args) { calls.push(['assignment', ...args]); return assignmentResult; },
         async cancelInvitation(...args) { calls.push(['cancel', ...args]); return cancellation; },
         async createHousehold(...args) { calls.push(['household', ...args]); return home; },
         async createLearner(...args) { calls.push(['learner', ...args]); return learner; },
@@ -178,6 +180,18 @@ test('household provisioning enforces session, CSRF, target IDs and invitation b
         cancellation = result;
         assert.equal((await request(cancel, headers)).statusCode, status);
     }
+    const assign = '/api/households/' + home + '/members/' + account + '/learners/' + learner + '/assign';
+    assert.equal((await request(assign, {})).statusCode, 401);
+    assert.equal((await request(assign, { cookie: sessionCookie, origin })).statusCode, 403);
+    assert.equal((await request(assign.replace(account, 'bad'), headers)).statusCode, 400);
+    assert.equal((await request(assign.replace(learner, 'bad'), headers)).statusCode, 400);
+    assert.equal((await request(assign, headers)).statusCode, 204);
+    assert.deepEqual(calls.at(-1), ['assignment', session, home, account, learner, true]);
+    assignmentResult = 'revoked';
+    assert.equal((await request(assign.replace('/assign', '/unassign'), headers)).statusCode, 204);
+    assert.deepEqual(calls.at(-1), ['assignment', session, home, account, learner, false]);
+    assignmentResult = 'forbidden';
+    assert.equal((await request(assign, headers)).statusCode, 403);
     allowSubject = false;
     assert.equal((await request(subjectPath, headers)).statusCode, 403);
 });

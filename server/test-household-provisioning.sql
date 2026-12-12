@@ -16,6 +16,7 @@ DECLARE
     learner uuid;
     other_home uuid;
     other_learner uuid;
+    second_learner uuid;
     invitation uuid;
     guardian uuid := '10000000-0000-0000-0000-000000000012';
 BEGIN
@@ -28,6 +29,7 @@ BEGIN
     PERFORM set_config('learnforge.session_digest',repeat('11',32),true);
     home := learnforge.create_household();
     learner := learnforge.create_learner(home);
+    second_learner := learnforge.create_learner(home);
     IF home IS NULL OR learner IS NULL OR other_home IS NULL OR other_learner IS NULL
     THEN RAISE EXCEPTION 'Provisioning failed'; END IF;
     IF learnforge.create_learner(other_home) IS NOT NULL
@@ -77,6 +79,24 @@ BEGIN
        OR learnforge.create_learner(home) IS NOT NULL
        OR EXISTS (SELECT 1 FROM learnforge.learners WHERE id=other_learner)
     THEN RAISE EXCEPTION 'Replay, role or cross-household isolation failed'; END IF;
+    PERFORM set_config('learnforge.session_digest',repeat('11',32),true);
+    IF learnforge.set_guardian_assignment(home,guardian,other_learner,true) IS DISTINCT FROM 'forbidden'
+       OR learnforge.set_guardian_assignment(home,guardian,second_learner,true) IS DISTINCT FROM 'created'
+       OR learnforge.set_guardian_assignment(home,guardian,second_learner,true) IS DISTINCT FROM 'forbidden'
+       OR jsonb_array_length(learnforge.read_account()->'assignments') <> 2
+    THEN RAISE EXCEPTION 'Assignment creation or isolation failed'; END IF;
+    PERFORM set_config('learnforge.session_digest',repeat('12',32),true);
+    IF NOT EXISTS (SELECT 1 FROM learnforge.learners WHERE id=second_learner)
+       OR learnforge.set_guardian_assignment(home,guardian,learner,false) IS DISTINCT FROM 'forbidden'
+    THEN RAISE EXCEPTION 'Guardian assignment visibility or owner restriction failed'; END IF;
+    PERFORM set_config('learnforge.session_digest',repeat('11',32),true);
+    IF learnforge.set_guardian_assignment(home,guardian,second_learner,false) IS DISTINCT FROM 'revoked'
+       OR learnforge.set_guardian_assignment(home,guardian,second_learner,false) IS DISTINCT FROM 'forbidden'
+       OR jsonb_array_length(learnforge.read_account()->'assignments') <> 1
+    THEN RAISE EXCEPTION 'Assignment removal failed'; END IF;
+    PERFORM set_config('learnforge.session_digest',repeat('12',32),true);
+    IF learnforge.read_account() IS NOT NULL OR EXISTS (SELECT 1 FROM learnforge.learners WHERE id=second_learner)
+    THEN RAISE EXCEPTION 'Assignment removal did not invalidate session'; END IF;
     PERFORM set_config('learnforge.session_digest',repeat('11',32),true);
     IF learnforge.revoke_membership(home,guardian) IS DISTINCT FROM 'revoked'
     THEN RAISE EXCEPTION 'Revocation failed'; END IF;

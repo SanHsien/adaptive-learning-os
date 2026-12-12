@@ -32,6 +32,10 @@ export function createDataAccess(pool) {
                 return row.result;
             });
         },
+        async setGuardianAssignment(session, householdId, accountId, learnerId, grantAccess) {
+            return write(session, 'SELECT learnforge.set_guardian_assignment($1::uuid, $2::uuid, $3::uuid, $4::boolean) AS result',
+                [householdId, accountId, learnerId, grantAccess]);
+        },
         async cancelInvitation(session, invitationId) {
             return write(session, 'SELECT learnforge.cancel_invitation($1::uuid) AS result', [invitationId]);
         },
