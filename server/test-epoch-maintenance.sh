@@ -13,7 +13,7 @@ SELECT id, CASE WHEN row_number() OVER (ORDER BY id) <= 3 THEN now()-interval '1
 FROM learnforge.households;
 "
 run_cleanup() {
-    sudo -u postgres env PGDATABASE="$db" LEARNFORGE_CLEANUP_BATCH_SIZE=2 LEARNFORGE_CLEANUP_MAX_BATCHES="$1" bash server/purge-expired-epochs.sh
+    sudo -u postgres env PGDATABASE="$db" PGOPTIONS="-c role=learnforge_epoch_maintenance" LEARNFORGE_CLEANUP_BATCH_SIZE=2 LEARNFORGE_CLEANUP_MAX_BATCHES="$1" bash server/purge-expired-epochs.sh
 }
 [[ "$(run_cleanup 1)" == 'Expired synchronization epochs removed: 2' ]]
 [[ "$(query 'SELECT count(*) FROM learnforge.sync_epochs WHERE expires_at <= now()')" == 1 ]]

@@ -71,8 +71,8 @@
 
 還原至隔離資料庫並完成 migrations 後，在服務仍停止且禁止其他連線寫入的情況下，以維護者身分設定 PGDATABASE 與外部 libpq 連線設定，再執行 LEARNFORGE_RESTORE_ISOLATED=yes bash server/prepare-restored-database.sh < trusted-checkpoint.txt。入口從標準輸入讀取獨立檢查點，限制格式與 SQL 執行時間；隔離確認是操作人員聲明，仍須由部署環境確保。僅在交易成功提交後才可開放流量。缺失或不符時保持服務隔離；不得從還原資料庫重新計算檢查點以繞過拒絕。成功時撤銷全部舊 Session、使未接受邀請失效、清除重送紀錄並輪替同步 Epoch。舊裝置須重新登入並取得新快照。
 
-此為開發版資料庫防護程序；外部檢查點的可靠儲存與更新、部署流程強制執行仍待完成。PR #13（de19437）已通過隔離合成資料庫 pg_dump/pg_restore 演練（CI 48988385380、CodeQL 48988385389），涵蓋舊備份拒絕、拒絕後 Session 未變更、現行備份成功還原及 Session 撤銷與 Epoch 輪替。若無法取得權威現行檢查點，不得開放還原資料庫服務。定期但可能落後的檢查點不足以證明刪除後不復活。
+此為開發版資料庫防護程序；外部檢查點的可靠儲存與更新、部署流程強制執行仍待完成。PR #13（de19437）已通過隔離合成資料庫 pg_dump/pg_restore 演練（CI 48988385380、CodeQL 48988385389），涵蓋舊備份拒絕、拒絕後 Session 未變更、現行備份成功還原及 Session 撤銷與 Epoch 輪替。PR #15（79cce1d）已通過操作入口整合演練（CI 48989506977、CodeQL 48989506980），涵蓋無效輸入拒絕及原有還原案例。若無法取得權威現行檢查點，不得開放還原資料庫服務。定期但可能落後的檢查點不足以證明刪除後不復活。
 
 ## 同步 Epoch 維護入口
 
-部署維護排程可透過 bash server/purge-expired-epochs.sh 執行。以獨立維護身分及 libpq 外部連線設定執行，明確指定 PGDATABASE；預設每批 100、最多 10 批，每批獨立交易，連線與 SQL 執行具逾時，失敗回傳非零狀態。排程應限制併發並監控失敗。正式排程及正式資料庫權限仍待部署驗證。
+部署維護排程可透過 bash server/purge-expired-epochs.sh 執行。以獨立維護身分及 libpq 外部連線設定執行，明確指定 PGDATABASE；預設每批 100、最多 10 批，每批獨立交易，連線與 SQL 執行具逾時，失敗回傳非零狀態。排程應限制併發並監控失敗。024 migration 建立 NOLOGIN 的 learnforge_epoch_maintenance 角色，只授予 schema USAGE 與清理函式 EXECUTE；部署時另建受限登入身分並授予該角色，不與應用或身分服務共用。正式排程及登入身分配置仍待部署驗證。
