@@ -20,7 +20,8 @@ DECLARE
     guardian uuid := '10000000-0000-0000-0000-000000000012';
 BEGIN
     PERFORM set_config('learnforge.session_digest',repeat('ff',32),true);
-    IF learnforge.create_household() IS NOT NULL THEN RAISE EXCEPTION 'Anonymous creation allowed'; END IF;
+    IF learnforge.create_household() IS NOT NULL OR learnforge.read_account() IS NOT NULL
+    THEN RAISE EXCEPTION 'Anonymous creation or discovery allowed'; END IF;
     PERFORM set_config('learnforge.session_digest',repeat('13',32),true);
     other_home := learnforge.create_household();
     other_learner := learnforge.create_learner(other_home);
@@ -35,6 +36,27 @@ BEGIN
     THEN RAISE EXCEPTION 'Invalid scope or role accepted'; END IF;
     invitation := learnforge.invite_member(home,guardian,'guardian',learner);
     IF invitation IS NULL THEN RAISE EXCEPTION 'Invitation failed'; END IF;
+    IF jsonb_array_length(learnforge.read_account()->'invitations') <> 1
+    THEN RAISE EXCEPTION 'Owner cannot discover invitation'; END IF;
+    PERFORM set_config('learnforge.session_digest',repeat('13',32),true);
+    IF jsonb_array_length(learnforge.read_account()->'invitations') <> 0
+       OR learnforge.cancel_invitation(invitation) IS DISTINCT FROM 'forbidden'
+    THEN RAISE EXCEPTION 'Unrelated account can see or cancel invitation'; END IF;
+    PERFORM set_config('learnforge.session_digest',repeat('12',32),true);
+    IF jsonb_array_length(learnforge.read_account()->'invitations') <> 1
+       OR jsonb_array_length(learnforge.read_account()->'members') <> 0
+    THEN RAISE EXCEPTION 'Recipient discovery scope failed'; END IF;
+    IF learnforge.cancel_invitation(invitation) IS DISTINCT FROM 'cancelled'
+    THEN RAISE EXCEPTION 'Recipient cancellation failed'; END IF;
+    IF learnforge.accept_invitation(invitation) IS DISTINCT FROM 'forbidden'
+       OR jsonb_array_length(learnforge.read_account()->'invitations') <> 0
+    THEN RAISE EXCEPTION 'Cancelled invitation remains active'; END IF;
+    PERFORM set_config('learnforge.session_digest',repeat('11',32),true);
+    invitation := learnforge.invite_member(home,guardian,'guardian',learner);
+    IF invitation IS NULL OR learnforge.cancel_invitation(invitation) IS DISTINCT FROM 'cancelled'
+    THEN RAISE EXCEPTION 'Owner cancellation failed'; END IF;
+    invitation := learnforge.invite_member(home,guardian,'guardian',learner);
+    IF invitation IS NULL THEN RAISE EXCEPTION 'Re-invitation failed'; END IF;
     IF learnforge.invite_member(home,guardian,'guardian',learner) IS NOT NULL
     THEN RAISE EXCEPTION 'Duplicate pending invitation accepted'; END IF;
     PERFORM set_config('learnforge.session_digest',repeat('13',32),true);

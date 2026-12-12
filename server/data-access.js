@@ -26,6 +26,15 @@ export function createDataAccess(pool) {
         });
     }
     return {
+        async readAccount(session) {
+            return transaction(session, 'BEGIN READ ONLY', async client => {
+                const { rows: [row] } = await client.query('SELECT learnforge.read_account() AS result');
+                return row.result;
+            });
+        },
+        async cancelInvitation(session, invitationId) {
+            return write(session, 'SELECT learnforge.cancel_invitation($1::uuid) AS result', [invitationId]);
+        },
         async createHousehold(session) {
             return write(session, 'SELECT learnforge.create_household() AS result', []);
         },

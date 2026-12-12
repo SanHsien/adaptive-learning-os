@@ -111,8 +111,12 @@ test('household provisioning enforces session, CSRF, target IDs and invitation b
     const subject = '50000000-0000-0000-0000-000000000001';
     const calls = [];
     let allowSubject = true;
+    let cancellation = 'cancelled';
+    const accountView = { accountId: account, households: [], members: [], invitations: [] };
     const data = {
         async read(value) { return value === session ? {} : null; },
+        async readAccount(value) { return value === session ? accountView : null; },
+        async cancelInvitation(...args) { calls.push(['cancel', ...args]); return cancellation; },
         async createHousehold(...args) { calls.push(['household', ...args]); return home; },
         async createLearner(...args) { calls.push(['learner', ...args]); return learner; },
         async createSubject(...args) { calls.push(['subject', ...args]); return allowSubject ? subject : null; },
@@ -155,6 +159,25 @@ test('household provisioning enforces session, CSRF, target IDs and invitation b
         ['subject', session, home, learner],
         ['invite', session, home, account, 'guardian', learner], ['accept', session, invitation],
     ]);
+    const view = await request('/api/account', headers, 'GET');
+    assert.equal(view.statusCode, 200);
+    assert.equal(view.headers['Cache-Control'], 'no-store');
+    assert.deepEqual(JSON.parse(view.body), accountView);
+    assert.equal((await request('/api/account', {}, 'GET')).statusCode, 401);
+    assert.equal((await request('/api/account?accountId=other', headers, 'GET')).statusCode, 400);
+    assert.equal((await request('/api/account', { cookie: '__Host-learnforge-session=' + fresh }, 'GET')).statusCode, 401);
+    const cancel = '/api/invitations/' + invitation + '/cancel';
+    assert.equal((await request(cancel, {})).statusCode, 401);
+    assert.equal((await request(cancel, { ...headers, origin: 'https://evil.example' })).statusCode, 403);
+    assert.equal((await request(cancel, { cookie: sessionCookie, origin })).statusCode, 403);
+    assert.equal((await request(cancel + '?actor=other', headers)).statusCode, 400);
+    assert.equal((await request(cancel.replace(invitation, 'bad'), headers)).statusCode, 400);
+    assert.equal((await request(cancel, headers)).statusCode, 204);
+    assert.deepEqual(calls.at(-1), ['cancel', session, invitation]);
+    for (const [result, status] of [['forbidden', 403], ['unauthenticated', 401], ['unexpected', 503]]) {
+        cancellation = result;
+        assert.equal((await request(cancel, headers)).statusCode, status);
+    }
     allowSubject = false;
     assert.equal((await request(subjectPath, headers)).statusCode, 403);
 });

@@ -14,6 +14,10 @@ function fixture({ active = true, fail = false, rollbackFail = false } = {}) {
                 if (fail) throw new Error('query failed');
                 return { rows: [{ result: 'created' }] };
             }
+            if (sql.includes('read_account') || sql.includes('cancel_invitation')) {
+                if (fail) throw new Error('query failed');
+                return { rows: [{ result: sql.includes('read_account') ? (active ? { households: [], members: [], invitations: [] } : null) : 'cancelled' }] };
+            }
             if (sql.includes('revoke_membership')) {
                 if (fail) throw new Error('query failed');
                 return { rows: [{ result: 'revoked' }] };
@@ -96,6 +100,27 @@ test('household provisioning binds parameters and commits or rolls back with the
         assert.deepEqual(queries[3][1], args);
         assert.equal(queries[4][0], 'COMMIT');
         assert.deepEqual(released, [undefined]);
+        const failure = fixture({ fail: true });
+        await assert.rejects(failure.data[method](token, ...args), /query failed/);
+        assert.equal(failure.queries.at(-1)[0], 'ROLLBACK');
+    }
+});
+test('account discovery and invitation cancellation use scoped transactions', async () => {
+    const { data, queries } = fixture();
+    const invitation = '40000000-0000-0000-0000-000000000004';
+    assert.deepEqual(await data.readAccount(token), { households: [], members: [], invitations: [] });
+    assert.equal(queries[0][0], 'BEGIN READ ONLY');
+    assert.equal(queries[1][0], 'SET LOCAL ROLE learnforge_app');
+    assert.deepEqual(queries[2][1], [sessionDigest(token).toString('hex')]);
+    assert.match(queries[3][0], /read_account/);
+    assert.equal(queries[4][0], 'COMMIT');
+    assert.equal(await data.cancelInvitation(token, invitation), 'cancelled');
+    assert.equal(queries[5][0], 'BEGIN');
+    assert.match(queries[8][0], /cancel_invitation/);
+    assert.deepEqual(queries[8][1], [invitation]);
+    assert.equal(queries[9][0], 'COMMIT');
+    assert.equal(await fixture({ active: false }).data.readAccount(token), null);
+    for (const [method, args] of [['readAccount', []], ['cancelInvitation', [invitation]]]) {
         const failure = fixture({ fail: true });
         await assert.rejects(failure.data[method](token, ...args), /query failed/);
         assert.equal(failure.queries.at(-1)[0], 'ROLLBACK');
