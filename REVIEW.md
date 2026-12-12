@@ -2,7 +2,9 @@
 
 ## 2026-12-12｜P4 科目建立
 
-新增 009 migration、科目建立 API 與 HTTP／SQL 授權回歸；PostgreSQL CI 待執行。
+新增 009 migration、科目建立 API 與 HTTP／SQL 授權回歸（5c6aaeb）；CI 48955424377、CodeQL 48955424339、freshness 48955424379 通過。
+
+撤權交易在 010 migration 統一帳號鎖順序並於鎖定後重新檢查 actor session；新增雙連線 stale-owner 回歸，待 PostgreSQL CI。
 
 ## 2026-12-12｜P4 家庭成員邀請
 

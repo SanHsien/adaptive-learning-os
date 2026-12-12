@@ -51,4 +51,6 @@
 
 2026-12-12：008 migration 新增家庭、學習者與目標帳號限定邀請；接受時原子建立 membership 及 learner assignment，拒絕過期、重複、跨家庭及越權邀請。帳號依 UUID 順序鎖定，應用角色無邀請表直接存取權。Node HTTP 回歸已加入；PostgreSQL CI 48954673390、CodeQL 48954673406 及 dependency freshness 48954673356 已通過（141424a）。邀請查詢與完整同步仍待開發。
 
-009 migration 新增 session-bound 科目建立：家庭 owner、受指派監護人與學習者可於其授權學習者範圍建立科目；直接資料表寫入禁止，跨家庭、跨學習者及撤權後寫入均納入 SQL 回歸。PostgreSQL CI 待執行。
+009 migration 新增 session-bound 科目建立：家庭 owner、受指派監護人與學習者可於其授權學習者範圍建立科目；直接資料表寫入禁止，跨家庭、跨學習者及撤權後寫入均納入 SQL 回歸。PostgreSQL CI 48955424377 通過。
+
+010 migration 將撤權操作統一為家庭鎖、依 UUID 排序的帳號鎖及 actor session 鎖；取得鎖後重新驗證，雙連線測試涵蓋 owner session 輪替中舊憑證撤權，確認原成員及其 session 未被異動。CI 待執行。
