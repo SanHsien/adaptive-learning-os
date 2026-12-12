@@ -34,16 +34,24 @@ query "$source_db" "UPDATE learnforge.memberships SET revoked_at=now() WHERE hou
 checkpoint="$(query "$source_db" 'SELECT learnforge.restore_security_fingerprint()')"
 [[ "$checkpoint" =~ ^[0-9a-f]{64}$ ]]
 sudo -u postgres pg_restore --exit-on-error -d "$restore_db" < "$tmp/old.dump"
-if query "$restore_db" "SELECT learnforge.prepare_restored_database('$checkpoint')" > "$tmp/rejected.log" 2>&1; then
+prepare() { printf '%s\n' "$1" | sudo -u postgres env PGDATABASE="$restore_db" LEARNFORGE_RESTORE_ISOLATED=yes bash "$(dirname "$0")/prepare-restored-database.sh"; }
+if prepare "$checkpoint" > "$tmp/rejected.log" 2>&1; then
     echo 'Stale backup unexpectedly accepted' >&2
     exit 1
 fi
-grep -q 'restore security checkpoint mismatch' "$tmp/rejected.log"
+grep -q 'Restore preparation failed' "$tmp/rejected.log"
 [[ "$(query "$restore_db" "SELECT count(*) FROM learnforge.sessions WHERE account_id='11111111-1111-4111-8111-111111111111' AND revoked_at IS NULL")" == 1 ]]
 sudo -u postgres pg_dump -Fc "$source_db" > "$tmp/current.dump"
 sudo -u postgres pg_restore --exit-on-error --clean --if-exists -d "$restore_db" < "$tmp/current.dump"
 old_epoch="$(query "$restore_db" "SELECT epoch FROM learnforge.sync_epochs WHERE household_id='22222222-2222-4222-8222-222222222222'")"
-query "$restore_db" "SELECT learnforge.prepare_restored_database('$checkpoint')"
+for invalid in '' 'not-a-checkpoint' "$checkpoint"$'\n\n'; do
+    if prepare "$invalid" > "$tmp/invalid.log" 2>&1; then
+        echo 'Invalid checkpoint unexpectedly accepted' >&2
+        exit 1
+    fi
+    grep -q 'Invalid restore checkpoint' "$tmp/invalid.log"
+done
+prepare "$checkpoint"
 [[ "$(query "$restore_db" "SELECT count(*) FROM learnforge.sessions WHERE account_id='11111111-1111-4111-8111-111111111111' AND revoked_at IS NULL")" == 0 ]]
 [[ "$(query "$restore_db" "SELECT count(*) FROM learnforge.memberships WHERE household_id='22222222-2222-4222-8222-222222222222' AND revoked_at IS NOT NULL")" == 1 ]]
 [[ "$(query "$restore_db" "SELECT epoch FROM learnforge.sync_epochs WHERE household_id='22222222-2222-4222-8222-222222222222'")" != "$old_epoch" ]]
