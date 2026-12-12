@@ -31,7 +31,14 @@ INSERT INTO learnforge.sync_epochs(household_id) VALUES ('22222222-2222-4222-822
 "
 sudo -u postgres pg_dump -Fc "$source_db" > "$tmp/old.dump"
 query "$source_db" "UPDATE learnforge.memberships SET revoked_at=now() WHERE household_id='22222222-2222-4222-8222-222222222222';"
-checkpoint="$(query "$source_db" 'SELECT learnforge.restore_security_fingerprint()')"
+export_checkpoint() { sudo -u postgres env PGDATABASE="$source_db" LEARNFORGE_SOURCE_QUIESCED=yes bash "$(dirname "$0")/export-restore-checkpoint.sh"; }
+if sudo -u postgres env -u LEARNFORGE_SOURCE_QUIESCED PGDATABASE="$source_db" bash "$(dirname "$0")/export-restore-checkpoint.sh" > "$tmp/unconfirmed.out" 2>/dev/null; then
+    echo 'Unconfirmed source unexpectedly exported a checkpoint' >&2
+    exit 1
+fi
+[[ ! -s "$tmp/unconfirmed.out" ]]
+checkpoint="$(export_checkpoint)"
+[[ "$checkpoint" == "$(query "$source_db" 'SELECT learnforge.restore_security_fingerprint()')" ]]
 [[ "$checkpoint" =~ ^[0-9a-f]{64}$ ]]
 sudo -u postgres pg_restore --exit-on-error -d "$restore_db" < "$tmp/old.dump"
 prepare() { printf '%s\n' "$1" | sudo -u postgres env PGDATABASE="$restore_db" LEARNFORGE_RESTORE_ISOLATED=yes bash "$(dirname "$0")/prepare-restored-database.sh"; }

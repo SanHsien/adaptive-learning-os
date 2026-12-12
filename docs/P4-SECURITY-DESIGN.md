@@ -67,7 +67,7 @@
 
 ## 服務端備份還原安全檢查
 
-023 migration 提供僅資料庫維護者可執行的 restore_security_fingerprint() 與 prepare_restored_database(text)。維護者應停止來源資料庫的所有寫入，從權威現行資料庫取得檢查點，並將其存入獨立、受存取控制且具防回滾能力的儲存空間。不可使用備份內附的檢查點證明備份新鮮度。
+023 migration 提供僅資料庫維護者可執行的 restore_security_fingerprint() 與 prepare_restored_database(text)。維護者應停止來源資料庫的所有寫入，從權威現行資料庫取得檢查點，並將其存入獨立、受存取控制且具防回滾能力的儲存空間。不可使用備份內附的檢查點證明備份新鮮度。 可用 `LEARNFORGE_SOURCE_QUIESCED=yes bash server/export-restore-checkpoint.sh` 從指定 PGDATABASE 擷取檢查點，將 stdout 直接交給獨立受控儲存；此入口僅接受操作人員停寫聲明、驗證輸出格式並限制查詢時間，無法自行證明停寫或儲存防回滾。
 
 還原至隔離資料庫並完成 migrations 後，在服務仍停止且禁止其他連線寫入的情況下，以維護者身分設定 PGDATABASE 與外部 libpq 連線設定，再執行 LEARNFORGE_RESTORE_ISOLATED=yes bash server/prepare-restored-database.sh < trusted-checkpoint.txt。入口從標準輸入讀取獨立檢查點，限制格式與 SQL 執行時間；隔離確認是操作人員聲明，仍須由部署環境確保。僅在交易成功提交後才可開放流量。缺失或不符時保持服務隔離；不得從還原資料庫重新計算檢查點以繞過拒絕。成功時撤銷全部舊 Session、使未接受邀請失效、清除重送紀錄並輪替同步 Epoch。舊裝置須重新登入並取得新快照。
 
