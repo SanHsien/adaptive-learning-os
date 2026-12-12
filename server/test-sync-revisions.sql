@@ -125,8 +125,10 @@ BEGIN
     IF (SELECT epoch FROM learnforge.sync_epochs WHERE household_id=home) IS DISTINCT FROM old_epoch THEN
         RAISE EXCEPTION 'Unauthorized access rotated epoch';
     END IF;
-    IF learnforge.purge_expired_sync_epochs(1) <> 1
-        OR EXISTS (SELECT 1 FROM learnforge.sync_epochs WHERE household_id=home)
+    IF learnforge.purge_expired_sync_epochs(1) IS DISTINCT FROM 1 THEN
+        RAISE EXCEPTION 'Expected one expired household to be purged';
+    END IF;
+    IF EXISTS (SELECT 1 FROM learnforge.sync_epochs WHERE household_id=home)
         OR EXISTS (SELECT 1 FROM learnforge.sync_operations WHERE household_id=home)
         OR (SELECT revision FROM learnforge.learning_scopes WHERE subject_id=subject) IS DISTINCT FROM 4::bigint THEN
         RAISE EXCEPTION 'Expired maintenance cleanup failed';
