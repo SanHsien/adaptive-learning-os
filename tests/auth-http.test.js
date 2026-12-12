@@ -102,3 +102,48 @@ test('membership revocation requires a session, Origin and CSRF and maps databas
         assert.deepEqual(membershipCalls, [[session, household, account]]);
     }
 });
+
+test('household provisioning enforces session, CSRF, target IDs and invitation body', async () => {
+    const home = '20000000-0000-0000-0000-000000000001';
+    const account = '10000000-0000-0000-0000-000000000002';
+    const learner = '30000000-0000-0000-0000-000000000001';
+    const invitation = '40000000-0000-0000-0000-000000000001';
+    const calls = [];
+    const data = {
+        async read(value) { return value === session ? {} : null; },
+        async createHousehold(...args) { calls.push(['household', ...args]); return home; },
+        async createLearner(...args) { calls.push(['learner', ...args]); return learner; },
+        async inviteMember(...args) { calls.push(['invite', ...args]); return invitation; },
+        async acceptInvitation(...args) { calls.push(['accept', ...args]); return 'created'; },
+    };
+    const handler = createAuthHandler({ identity: {}, data, origin, csrfSecret: Buffer.alloc(32, 1) });
+    async function request(url, headers, method = 'POST', body = '') {
+        const response = { headers: {}, setHeader(name, value) { this.headers[name] = value; }, end(value) { this.body = value; } };
+        await handler({ url, headers, method, async *[Symbol.asyncIterator]() { yield Buffer.from(body); } }, response);
+        return response;
+    }
+    const csrf = JSON.parse((await request('/auth/csrf', { cookie: sessionCookie }, 'GET')).body).csrfToken;
+    const headers = { cookie: sessionCookie, origin, 'x-csrf-token': csrf, 'content-type': 'application/json' };
+    const invite = '/api/households/' + home + '/invitations';
+    const payload = JSON.stringify({ accountId: account, learnerId: learner, role: 'guardian' });
+    assert.equal((await request('/api/households', {})).statusCode, 401);
+    assert.equal((await request('/api/households', { ...headers, origin: 'https://evil.example' })).statusCode, 403);
+    assert.equal((await request('/api/households/bad/learners', headers)).statusCode, 400);
+    assert.equal((await request(invite, headers, 'POST', JSON.stringify({ accountId: account, learnerId: learner, role: 'owner' }))).statusCode, 400);
+    assert.equal((await request(invite, headers, 'POST', 'x'.repeat(4097))).statusCode, 413);
+    assert.deepEqual(calls, []);
+    for (const [path, id, body] of [
+        ['/api/households', home, ''],
+        ['/api/households/' + home + '/learners', learner, ''],
+        [invite, invitation, payload],
+    ]) {
+        const response = await request(path, headers, 'POST', body);
+        assert.equal(response.statusCode, 201);
+        assert.deepEqual(JSON.parse(response.body), { id });
+    }
+    assert.equal((await request('/api/invitations/' + invitation + '/accept', headers)).statusCode, 204);
+    assert.deepEqual(calls, [
+        ['household', session], ['learner', session, home],
+        ['invite', session, home, account, 'guardian', learner], ['accept', session, invitation],
+    ]);
+});

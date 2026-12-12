@@ -47,4 +47,6 @@
 
 2026-12-12：006 migration 以單一資料庫交易撤銷舊 session 並核發新 session，核發失敗回滾舊 session 的撤銷，拒絕已撤銷 token 的重放。OIDC callback 呼叫 rotate_session；身分角色僅可透過輪替函式核發。JavaScript 全套 62/62 通過，PostgreSQL 回滾、重放及角色測試CI 48942267244 通過；雙連線競爭實測 CI 48943791314 成功；完整撤權仍待驗證。失效 cookie 登入復原：登入開始查核現有 session，callback 綁定原始 cookie，活躍 predecessor 仍須原子輪替；資料庫錯誤時回傳 503。
 
-2026-12-12：007 migration 新增 owner 限定撤權及最小稽核，原子撤銷目標帳號現有 session、移除該家庭指派並標記 membership。POST /api/households/:household/members/:account/revoke 要求有效 cookie、Origin 及 CSRF，應用角色僅能執行指定函式。輪替與撤權採帳號優先鎖定；Node 65/65 通過，PostgreSQL 撤權與並行回歸待 CI。
+2026-12-12：007 migration 新增 owner 限定撤權及最小稽核，原子撤銷目標帳號現有 session、移除該家庭指派並標記 membership。POST /api/households/:household/members/:account/revoke 要求有效 cookie、Origin 及 CSRF，應用角色僅能執行指定函式。輪替與撤權採帳號優先鎖定；Node 65/65 通過，PostgreSQL 撤權與並行回歸 CI 48953091014 通過（2846bd7）。
+
+2026-12-12：008 migration 新增家庭、學習者與目標帳號限定邀請；接受時原子建立 membership 及 learner assignment，拒絕過期、重複、跨家庭及越權邀請。帳號依 UUID 順序鎖定，應用角色無邀請表直接存取權。Node HTTP 回歸已加入；PostgreSQL CI 待驗收。邀請查詢與完整同步仍待開發。

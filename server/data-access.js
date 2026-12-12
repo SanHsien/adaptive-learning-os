@@ -19,7 +19,26 @@ export function createDataAccess(pool) {
             client.release(discard);
         }
     }
+    async function write(session, sql, args) {
+        return transaction(session, 'BEGIN', async client => {
+            const { rows: [row] } = await client.query(sql, args);
+            return row.result;
+        });
+    }
     return {
+        async createHousehold(session) {
+            return write(session, 'SELECT learnforge.create_household() AS result', []);
+        },
+        async createLearner(session, householdId) {
+            return write(session, 'SELECT learnforge.create_learner($1::uuid) AS result', [householdId]);
+        },
+        async inviteMember(session, householdId, accountId, role, learnerId) {
+            return write(session, 'SELECT learnforge.invite_member($1::uuid, $2::uuid, $3::text, $4::uuid) AS result',
+                [householdId, accountId, role, learnerId]);
+        },
+        async acceptInvitation(session, invitationId) {
+            return write(session, 'SELECT learnforge.accept_invitation($1::uuid) AS result', [invitationId]);
+        },
         async revokeMembership(session, householdId, accountId) {
             return transaction(session, 'BEGIN', async client => {
                 const { rows: [row] } = await client.query(

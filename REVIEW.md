@@ -1,4 +1,9 @@
 # LearnForge repository review
+
+## 2026-12-12｜P4 家庭成員邀請
+
+撤權修復 2846bd7：PostgreSQL CI 48953091014、CodeQL 48953091028、dependency freshness 48953091053 通過。008 migration 修正邀請帳號鎖順序、阻擋重複有效邀請，新增跨家庭及目標帳號接受測試。Node 66/66 通過；PostgreSQL CI 待驗收。
+
 ## 2026-12-12｜P4 Session 原子輪替
 
 修復 OIDC callback 分開核發及撤銷 session 的交易一致性問題（`f571927`，2026-12-12）。PostgreSQL 單一交易輪替，失敗回滾、已撤銷 token 重放拒絕及最小權限回歸；Node 62/62、CI 48942267244、CodeQL 48942267188、dependency freshness 48942267259 通過。雙連線競爭測試（`e573270`，2026-12-12）CI 48943791314、CodeQL 48943791343、dependency freshness 48943791395 均成功；完整撤權待驗收。失效 cookie 登入復原修復（`58894ca`，2026-12-12），callback 綁定登入開始的 cookie，保留活躍 session 的原子輪替。
