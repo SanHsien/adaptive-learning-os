@@ -1,4 +1,4 @@
-import { prepareFullBackup, FULL_BACKUP_MAX_BYTES } from '../src/backup-validation.js';
+import { prepareFullBackup, FULL_BACKUP_MAX_BYTES, validateSyncScope } from '../src/backup-validation.js';
 import { randomBytes, createHmac, timingSafeEqual } from 'node:crypto';
 import { sessionDigest } from './identity.js';
 
@@ -97,6 +97,48 @@ export function createAuthHandler({ identity, data, origin, csrfSecret, maxPendi
                 if (result?.status !== 'ok') return send(res, 503);
                 res.setHeader('Content-Type', 'application/json');
                 return send(res, 200, JSON.stringify({ payload: result.payload, revision: result.revision }));
+            }
+            if (req.method === 'POST' && scopePath) {
+                if (!session) return send(res, 401);
+                const supplied = req.headers['x-csrf-token'];
+                if (req.headers.origin !== origin || typeof supplied !== 'string' ||
+                    !/^[A-Za-z0-9_-]{43}$/.test(supplied) ||
+                    !timingSafeEqual(Buffer.from(supplied), Buffer.from(csrf(session)))) return send(res, 403);
+                if (url.search || !scopePath.slice(1).every(id => uuid.test(id))) return send(res, 400);
+                if (req.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json') return send(res, 415);
+                const ids = scopePath.slice(1).map(id => id.toLowerCase());
+                try {
+                    const scope = await data.readScope(session, ...ids);
+                    if (scope?.status === 'unauthenticated') return send(res, 401);
+                    if (scope?.status === 'not_found') return send(res, 404);
+                    if (scope?.status !== 'ok') return send(res, 503);
+                } catch { return send(res, 503); }
+                const chunks = [];
+                let size = 0;
+                for await (const chunk of req) {
+                    size += Buffer.byteLength(chunk);
+                    if (size > FULL_BACKUP_MAX_BYTES) return send(res, 413);
+                    chunks.push(Buffer.from(chunk));
+                }
+                let body, payload;
+                try {
+                    body = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)));
+                    if (!body || typeof body !== 'object' || Array.isArray(body) ||
+                        Object.keys(body).length !== 3 || typeof body.operationId !== 'string' ||
+                        !uuid.test(body.operationId) || !Number.isSafeInteger(body.baseRevision) || body.baseRevision < 0) return send(res, 400);
+                    payload = await validateSyncScope(body.payload, ids[1], ids[2]);
+                } catch { return send(res, 400); }
+                let result;
+                try { result = await data.syncScope(session, ...ids, body.operationId.toLowerCase(), body.baseRevision, payload); }
+                catch { return send(res, 503); }
+                if (result?.status === 'unauthenticated') return send(res, 401);
+                if (result?.status === 'not_found') return send(res, 404);
+                if (result?.status === 'invalid') return send(res, 400);
+                const status = result?.status === 'ok' ? 200 :
+                    ['conflict', 'immutable_history', 'operation_mismatch'].includes(result?.status) ? 409 : 503;
+                if (status === 503) return send(res, status);
+                res.setHeader('Content-Type', 'application/json');
+                return send(res, status, JSON.stringify(result));
             }
             const learnerPath = /^\/api\/households\/([^/]+)\/learners$/.exec(url.pathname);
             const subjectPath = /^\/api\/households\/([^/]+)\/learners\/([^/]+)\/subjects$/.exec(url.pathname);

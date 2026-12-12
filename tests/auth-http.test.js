@@ -274,3 +274,47 @@ test('scope data endpoint binds session and all selectors, rejects unauthorized 
     result = new Error('database unavailable');
     assert.equal((await request(path)).statusCode, 503);
 });
+
+
+test('scope synchronization requires CSRF, visibility and validated scoped payload', async () => {
+    const ids = ['10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000002', '30000000-0000-0000-0000-000000000003'];
+    const path = `/api/households/${ids[0]}/learners/${ids[1]}/subjects/${ids[2]}/data`;
+    const operationId = '40000000-0000-0000-0000-000000000004';
+    const payload = { subject: { id: ids[2], learnerId: ids[1], name: 'Math', material: '', materialVersion: 0,
+        createdAt: '2026-01-01T00:00:00.000Z', concepts: [], questions: [] }, versions: [], attempts: [] };
+    const body = { operationId, baseRevision: 0, payload };
+    const calls = [];
+    let visibility = 'ok', result = { status: 'ok', revision: 1 };
+    const handler = createAuthHandler({ identity: {}, data: {
+        async read() { return {}; },
+        async readScope(...args) { calls.push(['read', ...args]); return { status: visibility }; },
+        async syncScope(...args) { calls.push(['sync', ...args]); if (result instanceof Error) throw result; return result; }
+    }, origin, csrfSecret: Buffer.alloc(32, 1) });
+    async function request(url, headers, value, method = 'POST') {
+        const response = { headers: {}, setHeader(name, value) { this.headers[name] = value; }, end(body) { this.body = body; } };
+        await handler({ url, headers, method, async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify(value)); } }, response);
+        return response;
+    }
+    const csrfToken = JSON.parse((await request('/auth/csrf', { cookie: sessionCookie }, null, 'GET')).body).csrfToken;
+    const headers = { cookie: sessionCookie, origin, 'x-csrf-token': csrfToken, 'content-type': 'application/json' };
+    assert.equal((await request(path, {}, body)).statusCode, 401);
+    assert.equal((await request(path, {...headers, origin: 'https://evil.example'}, body)).statusCode, 403);
+    assert.equal((await request(path + '?extra=1', headers, body)).statusCode, 400);
+    assert.equal(calls.length, 0);
+    visibility = 'not_found';
+    assert.equal((await request(path, headers, body)).statusCode, 404);
+    visibility = 'ok';
+    assert.equal((await request(path, headers, {...body, baseRevision: -1})).statusCode, 400);
+    assert.equal((await request(path, headers, {...body, payload: {...payload, subject: {...payload.subject, learnerId: ids[0]}}})).statusCode, 400);
+    assert.equal(calls.filter(call => call[0] === 'sync').length, 0);
+    const valid = await request(path, headers, body);
+    assert.equal(valid.statusCode, 200);
+    assert.equal(valid.headers['Cache-Control'], 'no-store');
+    assert.deepEqual(calls.at(-1).slice(0, -1), ['sync', session, ...ids, operationId, 0]);
+    for (const [outcome, status] of [['conflict', 409], ['immutable_history', 409], ['operation_mismatch', 409], ['unauthenticated', 401], ['not_found', 404], ['invalid', 400]]) {
+        result = { status: outcome };
+        assert.equal((await request(path, headers, body)).statusCode, status);
+    }
+    result = new Error('database unavailable');
+    assert.equal((await request(path, headers, body)).statusCode, 503);
+});
