@@ -2,7 +2,7 @@ import { encryptBackup, decryptBackup } from '../src/encrypted-backup.js';
 import 'fake-indexeddb/auto';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { addLearner, addSubject, saveMaterial, getSubject, listMaterialVersions, addAttempt, listAttempts, exportScope, importIsolated, listSubjects, addConcept, addQuestion, listLearners, exportFullBackup, importFullBackup, FULL_BACKUP_SCHEMA } from '../src/storage.js';
+import { exportSyncScope, addLearner, addSubject, saveMaterial, getSubject, listMaterialVersions, addAttempt, listAttempts, exportScope, importIsolated, listSubjects, addConcept, addQuestion, listLearners, exportFullBackup, importFullBackup, FULL_BACKUP_SCHEMA } from '../src/storage.js';
 
 test('不同家人與科目完全分開查詢、修改與匯出', async () => {
   const parent = await addLearner('甲');
@@ -286,4 +286,21 @@ test('encrypted full backup restores isolated data and rejects wrong password wi
   assert.notEqual(restored.subjects[0].id, subject.id);
   assert.deepEqual((await listMaterialVersions(restored.learner.id, restored.subjects[0].id)).map(v => v.content), ['Synthetic first version', 'Synthetic second version']);
   assert.equal((await listMaterialVersions(learner.id, subject.id)).length, 2);
+});
+
+test('synchronization export preserves scoped identities and excludes other subjects', async () => {
+  const learner = await addLearner('同步測試');
+  const other = await addLearner('其他學習者');
+  const subject = await addSubject(learner.id, '數學', '教材一');
+  const foreign = await addSubject(other.id, '數學', '其他教材');
+  const attempt = await addAttempt(learner.id, subject.id, {question:'一加一',answer:'二',kind:'recall',hints:0,result:'correct'});
+  await addAttempt(other.id, foreign.id, {question:'其他題目',answer:'其他答案',kind:'recall',hints:0,result:'correct'});
+  await saveMaterial(learner.id, subject.id, '教材二');
+  const result = await exportSyncScope(learner.id, subject.id);
+  assert.equal(result.subject.id, subject.id);
+  assert.equal(result.subject.learnerId, learner.id);
+  assert.deepEqual(result.versions.map(entry => entry.version), [1, 2]);
+  assert.deepEqual(result.attempts.map(entry => entry.id), [attempt.id]);
+  assert.equal(JSON.stringify(result).includes('其他答案'), false);
+  await assert.rejects(exportSyncScope(other.id, subject.id));
 });
