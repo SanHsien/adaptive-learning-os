@@ -20,6 +20,20 @@
       <div class="field"><label for="subject">科目</label><select id="subject" disabled><option value="">請先選擇學習者</option></select></div>
       <form id="addSubject" class="inline"><label for="subjectName">新增科目</label><div><input id="subjectName" maxlength="70" placeholder="例如：數學" required disabled><button type="submit" class="button secondary" disabled>新增</button></div></form>
     </section>
+    <section class="panel" aria-labelledby="bootstrapTitle">
+      <h3 id="bootstrapTitle">從雲端還原至新裝置</h3>
+      <p class="muted">登入後選擇授權科目，核對完整快照，再建立本機學習空間。</p>
+      <button id="bootstrapLoad" type="button" class="button secondary">讀取授權科目</button>
+      <label for="bootstrapScope">來源家庭／學習者／科目</label><select id="bootstrapScope" disabled></select>
+      <label for="bootstrapName">本機學習者名稱</label><input id="bootstrapName" maxlength="70" disabled>
+      <button id="bootstrapPreview" type="button" class="button secondary" disabled>預覽快照</button>
+      <label for="bootstrapRemote">完整還原資料</label><textarea id="bootstrapRemote" rows="6" readonly></textarea>
+      <label><input id="bootstrapConsent" type="checkbox" disabled> 我已核對來源、名稱與完整資料，同意建立本機學習空間。</label>
+      <button id="bootstrapApply" type="button" class="button" disabled>還原至本機</button>
+      <button id="bootstrapDiscard" type="button" class="button secondary">清除預覽</button>
+      <p id="bootstrapStatus" role="status" aria-live="polite"></p>
+    </section>
+
     <section id="workspace" hidden>
       <div class="context"><div><p class="eyebrow">目前學習空間</p><h2 id="contextTitle"></h2></div><span class="pill">資料隔離中</span></div>
       <div class="stats"><div><span>作答次數</span><strong id="total">0</strong></div><div><span>歷史最高學習證據</span><strong id="mastery">待驗證</strong></div><div><span>待複習</span><strong id="due">0</strong></div></div>

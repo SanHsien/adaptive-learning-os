@@ -323,3 +323,26 @@ test('remote snapshot restore preserves history and rejects concurrent local edi
   await assert.rejects(restoreSyncScope(learner.id, subject.id, destructive, current), /discard or rewrite/);
   assert.deepEqual(await exportSyncScope(learner.id, subject.id), current);
 });
+
+test('device bootstrap preserves stable IDs, rejects foreign household and rolls back duplicate subject', async () => {
+  const {bootstrapSyncScope} = await import('../src/storage.js');
+  const household = '10000000-0000-4000-8000-000000000001';
+  const foreign = '10000000-0000-4000-8000-000000000002';
+  const owner = '10000000-0000-4000-8000-000000000003';
+  const course = '10000000-0000-4000-8000-000000000004';
+  const second = '10000000-0000-4000-8000-000000000005';
+  const seed = await addLearner('bootstrap fixture');
+  const source = await addSubject(seed.id, 'bootstrap course', 'material');
+  const payload = await exportSyncScope(seed.id, source.id);
+  payload.subject.id = course;
+  payload.subject.learnerId = owner;
+  await bootstrapSyncScope(household, owner, 'Cloud learner', course, payload);
+  assert.deepEqual(await exportSyncScope(owner, course), payload);
+  await assert.rejects(bootstrapSyncScope(household, owner, 'Cloud learner', course, payload));
+  const other = structuredClone(payload);
+  other.subject.id = second;
+  await assert.rejects(bootstrapSyncScope(foreign, owner, 'Foreign learner', second, other));
+  assert.equal(await getSubject(second), undefined);
+  await bootstrapSyncScope(household, owner, 'Cloud learner', second, other);
+  assert.deepEqual(await exportSyncScope(owner, second), other);
+});
