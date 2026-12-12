@@ -57,7 +57,7 @@ export function createAuthHandler({ identity, data, origin, csrfSecret, maxPendi
                 const fresh = await identity.finish(url.href, entry.transaction, entry.predecessor);
                 sessionDigest(fresh);
                 res.setHeader('Set-Cookie', [cookie(LOGIN, '', 0), cookie(SESSION, fresh, 28800)]);
-                res.setHeader('Location', '/');
+                res.setHeader('Location', '/?mode=cloud');
                 return send(res, 303);
             }
             if (req.method === 'GET' && url.pathname === '/api/learning-scope') {

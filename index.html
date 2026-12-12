@@ -12,7 +12,14 @@
 </head>
 <body>
   <header class="mast"><div class="brand">LearnForge <span>· 學習工坊</span></div><div class="tag">本機儲存 · 每人每科獨立</div></header>
-  <main>
+  <section class="account-bar" aria-label="帳戶狀態">
+  <p id="accountStatus" role="status">正在開啟工作區…</p>
+  <a id="accountCloud" href="?mode=cloud" hidden>帳戶工作區</a>
+  <a id="accountLogin" href="/auth/login" hidden>登入帳戶</a>
+  <button id="accountLogout" type="button" class="button secondary" hidden>登出</button>
+  <a href="/">本機離線工作區</a>
+</section>
+<main hidden inert>
     <section class="hero"><p class="eyebrow">PERSONAL LEARNING STUDIO</p><h1>每個人的學習，<br><em>都有自己的進度。</em></h1><p>教材、練習與複習分開管理。先選家人，再選科目，開始今天的學習。</p></section>
     <section class="panel choices" aria-label="學習空間">
       <div class="field"><label for="learner">學習者</label><select id="learner"><option value="">請選擇學習者</option></select></div>
@@ -20,7 +27,7 @@
       <div class="field"><label for="subject">科目</label><select id="subject" disabled><option value="">請先選擇學習者</option></select></div>
       <form id="addSubject" class="inline"><label for="subjectName">新增科目</label><div><input id="subjectName" maxlength="70" placeholder="例如：數學" required disabled><button type="submit" class="button secondary" disabled>新增</button></div></form>
     </section>
-    <section class="panel" aria-labelledby="bootstrapTitle">
+    <section class="panel" aria-labelledby="bootstrapTitle" data-cloud-only>
       <h3 id="bootstrapTitle">從雲端還原至新裝置</h3>
       <p class="muted">登入後選擇授權科目，核對完整快照，再建立本機學習空間。</p>
       <button id="bootstrapLoad" type="button" class="button secondary">讀取授權科目</button>
@@ -48,7 +55,7 @@
           <div><span>尚未作答</span><strong id="dashboard-unseen">0</strong></div>
         </div>
       </section>
-      <section class="panel" aria-labelledby="cloudTitle">
+      <section class="panel" aria-labelledby="cloudTitle" data-cloud-only>
         <h3 id="cloudTitle">科目雲端同步</h3>
         <p class="muted">手動同步目前科目。僅可選取與本機學習者及科目識別碼相符的授權家庭。</p>
         <button id="cloudLoad" class="button secondary" type="button">讀取授權家庭</button>

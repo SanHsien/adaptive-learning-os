@@ -3,6 +3,18 @@ export { FULL_BACKUP_MAX_BYTES, FULL_BACKUP_SCHEMA } from './backup-validation.j
 import { ensureOwner, newId, scopedKey, validateBackup, validateAttempt, validateMaterial, normalizeName, validateCatalog } from './core.js';
 
 const DB_NAME = 'adaptive-learning-os-v1';
+let selectedDb;
+
+// Bind this module instance to one identity before opening its database.
+// Changing accounts requires a fresh page so outstanding operations cannot cross databases.
+export function bindStorageAccount(accountId = null) {
+  if (accountId !== null && (typeof accountId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(accountId))) {
+    throw new Error('Invalid account identifier');
+  }
+  const name = accountId === null ? DB_NAME : `${DB_NAME}-account-${accountId.toLowerCase()}`;
+  if (selectedDb !== undefined && selectedDb !== name) throw new Error('Storage account already bound');
+  selectedDb = name;
+}
 const DB_VERSION = 2;
 
 function versionRecord(subject, version, material, source, timestamp, hash) {
@@ -15,7 +27,8 @@ function versionRecord(subject, version, material, source, timestamp, hash) {
 
 function openDb() {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, DB_VERSION);
+    if (selectedDb === undefined) bindStorageAccount();
+    const request = indexedDB.open(selectedDb, DB_VERSION);
     request.onupgradeneeded = event => {
       const db = request.result;
       if (event.oldVersion < 1) {
