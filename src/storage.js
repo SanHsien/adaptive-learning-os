@@ -1,4 +1,4 @@
-import { contentHash, prepareScope, prepareFullBackup, validateFullShape, FULL_BACKUP_SCHEMA } from './backup-validation.js';
+import { contentHash, prepareScope, prepareFullBackup, validateFullShape, FULL_BACKUP_SCHEMA, validateSyncScope } from './backup-validation.js';
 export { FULL_BACKUP_MAX_BYTES, FULL_BACKUP_SCHEMA } from './backup-validation.js';
 import { ensureOwner, newId, scopedKey, validateBackup, validateAttempt, validateMaterial, normalizeName, validateCatalog } from './core.js';
 
@@ -260,4 +260,36 @@ export async function importFullBackup(backup) {
   const groups = await prepareFullBackup(backup, importedLearner);
   await transaction(BACKUP_STORES, 'readwrite', tx => writeScopes(tx, groups));
   return groups.map(({learner, scopes}) => ({learner, subjects: scopes.map(scope => scope.subject)}));
+}
+
+// Read one coherent local subject snapshot and preserve stable identifiers for synchronization.
+export async function exportSyncScope(learnerId, subjectId) {
+  const db = await openDb();
+  let subject, versions, attempts;
+  try {
+    const tx = db.transaction(['learners', 'subjects', 'materials', 'attempts'], 'readonly');
+    const scope = scopedKey(learnerId, subjectId);
+    const [learner, current, history, records] = await Promise.all([
+      requestResult(tx.objectStore('learners').get(learnerId)),
+      requestResult(tx.objectStore('subjects').get(subjectId)),
+      requestResult(tx.objectStore('materials').index('scope').getAll(scope)),
+      requestResult(tx.objectStore('attempts').index('scope').getAll(scope))
+    ]);
+    if (!learner) throw new Error('學習者不存在');
+    ensureOwner(current, learnerId);
+    subject = current;
+    versions = history;
+    attempts = records;
+  } finally {
+    db.close();
+  }
+  if (subject.materialVersion && !versions.some(entry => entry.version === subject.materialVersion)) {
+    versions.push(versionRecord(subject, subject.materialVersion, subject.material || '', subject.materialSource || null,
+      subject.materialUpdatedAt || subject.createdAt, null));
+  }
+  return validateSyncScope({
+    subject,
+    versions: versions.sort((a, b) => a.version - b.version),
+    attempts: attempts.sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+  }, learnerId, subjectId);
 }
