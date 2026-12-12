@@ -98,6 +98,41 @@ export function createAuthHandler({ identity, data, origin, csrfSecret, maxPendi
                 res.setHeader('Content-Type', 'application/json');
                 return send(res, 200, JSON.stringify({ payload: result.payload, revision: result.revision }));
             }
+            if (req.method === 'DELETE' && scopePath) {
+                if (!session) return send(res, 401);
+                const supplied = req.headers['x-csrf-token'];
+                if (req.headers.origin !== origin || typeof supplied !== 'string' ||
+                    !/^[A-Za-z0-9_-]{43}$/.test(supplied) ||
+                    !timingSafeEqual(Buffer.from(supplied), Buffer.from(csrf(session)))) return send(res, 403);
+                if (url.search || !scopePath.slice(1).every(id => uuid.test(id))) return send(res, 400);
+                if (req.headers['content-type']?.split(';')[0].trim().toLowerCase() !== 'application/json') return send(res, 415);
+                const chunks = [];
+                let size = 0;
+                for await (const chunk of req) {
+                    size += Buffer.byteLength(chunk);
+                    if (size > 1024) return send(res, 413);
+                    chunks.push(Buffer.from(chunk));
+                }
+                let body;
+                try {
+                    body = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)));
+                    if (!body || typeof body !== 'object' || Array.isArray(body) ||
+                        Object.keys(body).length !== 1 || !Number.isSafeInteger(body.expectedRevision) ||
+                        body.expectedRevision < 0) return send(res, 400);
+                } catch { return send(res, 400); }
+                let result;
+                try {
+                    result = await data.deleteSubject(session, ...scopePath.slice(1).map(id => id.toLowerCase()), body.expectedRevision);
+                } catch { return send(res, 503); }
+                if (result?.status === 'unauthenticated') return send(res, 401);
+                if (result?.status === 'not_found') return send(res, 404);
+                if (result?.status === 'invalid') return send(res, 400);
+                if (result?.status === 'deleted') return send(res, 204);
+                if (result?.status !== 'conflict' || !Number.isSafeInteger(result.revision) || result.revision < 0)
+                    return send(res, 503);
+                res.setHeader('Content-Type', 'application/json');
+                return send(res, 409, JSON.stringify({ status: 'conflict', revision: result.revision }));
+            }
             if (req.method === 'POST' && scopePath) {
                 if (!session) return send(res, 401);
                 const supplied = req.headers['x-csrf-token'];

@@ -4,7 +4,7 @@ import { createDataAccess } from '../server/data-access.js';
 import { sessionDigest } from '../server/identity.js';
 
 const token = 'a'.repeat(43);
-function fixture({ active = true, fail = false, rollbackFail = false, visible = true, payload = null, revision = payload === null ? '0' : '1', syncResult = { status: 'ok', revision: 1 } } = {}) {
+function fixture({ active = true, fail = false, rollbackFail = false, visible = true, payload = null, revision = payload === null ? '0' : '1', syncResult = { status: 'ok', revision: 1 }, deleteResult = { status: 'deleted' } } = {}) {
     const queries = [];
     const released = [];
     const client = {
@@ -13,6 +13,10 @@ function fixture({ active = true, fail = false, rollbackFail = false, visible = 
             if (/learnforge\.(create_household|create_learner|create_subject|invite_member|accept_invitation)\(/.test(sql)) {
                 if (fail) throw new Error('query failed');
                 return { rows: [{ result: 'created' }] };
+            }
+            if (sql.includes('delete_subject')) {
+                if (fail) throw new Error('query failed');
+                return { rows: [{ result: deleteResult }] };
             }
             if (sql.includes('sync_scope')) {
                 if (fail) throw new Error('query failed');
@@ -210,4 +214,25 @@ test('scope synchronization binds identity, revision and JSON in a scoped write 
     }
     const conflict = fixture({ syncResult: { status: 'conflict', revision: 2, payload } });
     assert.deepEqual(await conflict.data.syncScope(token, ...ids, 0, payload), { status: 'conflict', revision: 2, payload });
+});
+
+
+test('subject deletion uses scoped transaction and rejects invalid outcomes', async () => {
+    const ids = Array.from({ length: 3 }, (_, i) => '10000000-0000-0000-0000-00000000000' + (i + 1));
+    const { data, queries } = fixture();
+    assert.deepEqual(await data.deleteSubject(token, ...ids, 0), { status: 'deleted' });
+    assert.equal(queries[0][0], 'BEGIN');
+    assert.equal(queries[1][0], 'SET LOCAL ROLE learnforge_app');
+    assert.deepEqual(queries[2][1], [sessionDigest(token).toString('hex')]);
+    assert.match(queries[3][0], /delete_subject/);
+    assert.deepEqual(queries[3][1], [...ids, 0]);
+    assert.equal(queries[4][0], 'COMMIT');
+    const invalid = fixture();
+    await assert.rejects(invalid.data.deleteSubject(token, ...ids, -1));
+    assert.equal(invalid.queries.length, 0);
+    for (const options of [{fail: true}, {deleteResult: {status: 'unknown'}}, {deleteResult: {status: 'conflict', revision: -1}}]) {
+        const failure = fixture(options);
+        await assert.rejects(failure.data.deleteSubject(token, ...ids, 0));
+        assert.equal(failure.queries.at(-1)[0], 'ROLLBACK');
+    }
 });

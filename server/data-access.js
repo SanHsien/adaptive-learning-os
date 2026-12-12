@@ -68,6 +68,21 @@ export function createDataAccess(pool) {
                 return row.result;
             });
         },
+        async deleteSubject(session, householdId, learnerId, subjectId, revision) {
+            if (!Number.isSafeInteger(revision) || revision < 0) throw new Error('Invalid deletion revision');
+            return transaction(session, 'BEGIN', async client => {
+                const { rows: [row] } = await client.query(
+                    'SELECT learnforge.delete_subject($1::uuid, $2::uuid, $3::uuid, $4::bigint) AS result',
+                    [householdId, learnerId, subjectId, revision]
+                );
+                const result = row.result;
+                if (!['deleted', 'not_found', 'unauthenticated', 'invalid', 'conflict'].includes(result?.status))
+                    throw new Error('Invalid deletion result');
+                if (result.status === 'conflict' && (!Number.isSafeInteger(result.revision) || result.revision < 0))
+                    throw new Error('Invalid deletion revision');
+                return result;
+            });
+        },
         async syncScope(session, householdId, learnerId, subjectId, operationId, baseRevision, payload) {
             if (!Number.isSafeInteger(baseRevision) || baseRevision < 0) throw new Error('Invalid base revision');
             return transaction(session, 'BEGIN', async client => {

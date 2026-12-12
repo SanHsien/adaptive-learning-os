@@ -318,3 +318,40 @@ test('scope synchronization requires CSRF, visibility and validated scoped paylo
     result = new Error('database unavailable');
     assert.equal((await request(path, headers, body)).statusCode, 503);
 });
+
+
+test('subject deletion requires CSRF and a bounded revision, supports retries and conflicts', async () => {
+    const ids = ['10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000002', '30000000-0000-0000-0000-000000000003'];
+    const path = '/api/households/' + ids[0] + '/learners/' + ids[1] + '/subjects/' + ids[2] + '/data';
+    const calls = [];
+    let result = { status: 'deleted' };
+    const handler = createAuthHandler({ identity: {}, data: {
+        async read() { return {}; },
+        async deleteSubject(...args) { calls.push(args); if (result instanceof Error) throw result; return result; }
+    }, origin, csrfSecret: Buffer.alloc(32, 1) });
+    async function request(url, headers, body, method = 'DELETE') {
+        const response = { headers: {}, setHeader(name, value) { this.headers[name] = value; }, end(body) { this.body = body; } };
+        await handler({ url, headers, method, async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify(body)); } }, response);
+        return response;
+    }
+    const csrfToken = JSON.parse((await request('/auth/csrf', {cookie: sessionCookie}, null, 'GET')).body).csrfToken;
+    const headers = {cookie: sessionCookie, origin, 'x-csrf-token': csrfToken, 'content-type': 'application/json'};
+    const body = {expectedRevision: 0};
+    assert.equal((await request(path, {}, body)).statusCode, 401);
+    assert.equal((await request(path, {...headers, origin: 'https://evil.example'}, body)).statusCode, 403);
+    assert.equal((await request(path, headers, {expectedRevision: -1})).statusCode, 400);
+    assert.equal((await request(path, headers, {expectedRevision: 0, extra: true})).statusCode, 400);
+    assert.equal((await request(path, headers, {extra: 'x'.repeat(1024)})).statusCode, 413);
+    assert.equal(calls.length, 0);
+    const deleted = await request(path, headers, body);
+    assert.equal(deleted.statusCode, 204);
+    assert.equal(deleted.headers['Cache-Control'], 'no-store');
+    assert.equal((await request(path, headers, body)).statusCode, 204);
+    assert.deepEqual(calls.at(-1), [session, ...ids, 0]);
+    for (const [outcome, status] of [['conflict', 409], ['unauthenticated', 401], ['not_found', 404], ['invalid', 400], ['unknown', 503]]) {
+        result = {status: outcome, revision: 3};
+        assert.equal((await request(path, headers, body)).statusCode, status);
+    }
+    result = new Error('database unavailable');
+    assert.equal((await request(path, headers, body)).statusCode, 503);
+});
