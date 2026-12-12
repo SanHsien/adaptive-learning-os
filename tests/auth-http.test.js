@@ -244,8 +244,9 @@ test('household backup import requires owner authorization and remaps empty lear
 test('scope data endpoint binds session and all selectors, rejects unauthorized or malformed requests', async () => {
     const ids = ['10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000002', '30000000-0000-0000-0000-000000000003'];
     const path = '/api/households/' + ids[0] + '/learners/' + ids[1] + '/subjects/' + ids[2] + '/data';
+    const epoch = '50000000-0000-0000-0000-000000000005';
     const calls = [];
-    let result = { status: 'ok', payload: { attempts: [] }, revision: 7 };
+    let result = { status: 'ok', payload: { attempts: [] }, revision: 7, epoch };
     const handler = createAuthHandler({ identity: {}, data: { async readScope(...args) {
         calls.push(args);
         if (result instanceof Error) throw result;
@@ -263,10 +264,10 @@ test('scope data endpoint binds session and all selectors, rejects unauthorized 
     const valid = await request(path);
     assert.equal(valid.statusCode, 200);
     assert.equal(valid.headers['Cache-Control'], 'no-store');
-    assert.deepEqual(JSON.parse(valid.body), { payload: { attempts: [] }, revision: 7 });
+    assert.deepEqual(JSON.parse(valid.body), { payload: { attempts: [] }, revision: 7, epoch });
     assert.deepEqual(calls[0], [session, ...ids]);
-    result = { status: 'ok', payload: null, revision: 0 };
-    assert.deepEqual(JSON.parse((await request(path)).body), { payload: null, revision: 0 });
+    result = { status: 'ok', payload: null, revision: 0, epoch };
+    assert.deepEqual(JSON.parse((await request(path)).body), { payload: null, revision: 0, epoch });
     result = { status: 'not_found' };
     assert.equal((await request(path)).statusCode, 404);
     result = { status: 'unauthenticated' };
@@ -282,7 +283,8 @@ test('scope synchronization requires CSRF, visibility and validated scoped paylo
     const operationId = '40000000-0000-0000-0000-000000000004';
     const payload = { subject: { id: ids[2], learnerId: ids[1], name: 'Math', material: '', materialVersion: 0,
         createdAt: '2026-01-01T00:00:00.000Z', concepts: [], questions: [] }, versions: [], attempts: [] };
-    const body = { operationId, baseRevision: 0, payload };
+    const epoch = '50000000-0000-0000-0000-000000000005';
+    const body = { epoch, operationId, baseRevision: 0, payload };
     const calls = [];
     let visibility = 'ok', result = { status: 'ok', revision: 1 };
     const handler = createAuthHandler({ identity: {}, data: {
@@ -304,14 +306,15 @@ test('scope synchronization requires CSRF, visibility and validated scoped paylo
     visibility = 'not_found';
     assert.equal((await request(path, headers, body)).statusCode, 404);
     visibility = 'ok';
+    assert.equal((await request(path, headers, {...body, epoch: 'bad'})).statusCode, 400);
     assert.equal((await request(path, headers, {...body, baseRevision: -1})).statusCode, 400);
     assert.equal((await request(path, headers, {...body, payload: {...payload, subject: {...payload.subject, learnerId: ids[0]}}})).statusCode, 400);
     assert.equal(calls.filter(call => call[0] === 'sync').length, 0);
     const valid = await request(path, headers, body);
     assert.equal(valid.statusCode, 200);
     assert.equal(valid.headers['Cache-Control'], 'no-store');
-    assert.deepEqual(calls.at(-1).slice(0, -1), ['sync', session, ...ids, operationId, 0]);
-    for (const [outcome, status] of [['conflict', 409], ['immutable_history', 409], ['operation_mismatch', 409], ['unauthenticated', 401], ['not_found', 404], ['invalid', 400]]) {
+    assert.deepEqual(calls.at(-1).slice(0, -1), ['sync', session, ...ids, epoch, operationId, 0]);
+    for (const [outcome, status] of [['conflict', 409], ['immutable_history', 409], ['operation_mismatch', 409], ['resnapshot_required', 409], ['unauthenticated', 401], ['not_found', 404], ['invalid', 400]]) {
         result = { status: outcome };
         assert.equal((await request(path, headers, body)).statusCode, status);
     }

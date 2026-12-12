@@ -96,7 +96,7 @@ export function createAuthHandler({ identity, data, origin, csrfSecret, maxPendi
                 if (result?.status === 'not_found') return send(res, 404);
                 if (result?.status !== 'ok') return send(res, 503);
                 res.setHeader('Content-Type', 'application/json');
-                return send(res, 200, JSON.stringify({ payload: result.payload, revision: result.revision }));
+                return send(res, 200, JSON.stringify({ payload: result.payload, revision: result.revision, epoch: result.epoch }));
             }
             if (req.method === 'DELETE' && scopePath) {
                 if (!session) return send(res, 401);
@@ -159,18 +159,19 @@ export function createAuthHandler({ identity, data, origin, csrfSecret, maxPendi
                 try {
                     body = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Buffer.concat(chunks)));
                     if (!body || typeof body !== 'object' || Array.isArray(body) ||
-                        Object.keys(body).length !== 3 || typeof body.operationId !== 'string' ||
+                        Object.keys(body).length !== 4 || typeof body.epoch !== 'string' || !uuid.test(body.epoch) ||
+                        typeof body.operationId !== 'string' ||
                         !uuid.test(body.operationId) || !Number.isSafeInteger(body.baseRevision) || body.baseRevision < 0) return send(res, 400);
                     payload = await validateSyncScope(body.payload, ids[1], ids[2]);
                 } catch { return send(res, 400); }
                 let result;
-                try { result = await data.syncScope(session, ...ids, body.operationId.toLowerCase(), body.baseRevision, payload); }
+                try { result = await data.syncScope(session, ...ids, body.epoch.toLowerCase(), body.operationId.toLowerCase(), body.baseRevision, payload); }
                 catch { return send(res, 503); }
                 if (result?.status === 'unauthenticated') return send(res, 401);
                 if (result?.status === 'not_found') return send(res, 404);
                 if (result?.status === 'invalid') return send(res, 400);
                 const status = result?.status === 'ok' ? 200 :
-                    ['conflict', 'immutable_history', 'operation_mismatch'].includes(result?.status) ? 409 : 503;
+                    ['conflict', 'immutable_history', 'operation_mismatch', 'resnapshot_required'].includes(result?.status) ? 409 : 503;
                 if (status === 503) return send(res, status);
                 res.setHeader('Content-Type', 'application/json');
                 return send(res, status, JSON.stringify(result));
