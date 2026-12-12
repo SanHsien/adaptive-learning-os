@@ -1,5 +1,5 @@
 import { normalizeName, nextReviewDue, reviewQueue, evidenceLevel, externalTutorPrompt, conceptEvidence, diagnoseConcepts, dashboardEvidence } from './core.js';
-import { listLearners, listSubjects, getLearner, getSubject, addLearner, addSubject, saveMaterial, listMaterialVersions, listAttempts, addAttempt, exportScope, importIsolated, exportFullBackup, importFullBackup, FULL_BACKUP_MAX_BYTES, addConcept, addQuestion } from './storage.js';
+import { bindStorageAccount, listLearners, listSubjects, getLearner, getSubject, addLearner, addSubject, saveMaterial, listMaterialVersions, listAttempts, addAttempt, exportScope, importIsolated, exportFullBackup, importFullBackup, FULL_BACKUP_MAX_BYTES, addConcept, addQuestion } from './storage.js';
 import { parseMaterialFile, parseSubtitle, validateImageFile, validateMediaFile } from './material-import.js';
 import { recognizeImage } from './ocr.js';
 import { encryptBackup, decryptBackup, ENCRYPTED_BACKUP_SCHEMA, ENCRYPTED_BACKUP_MAX_BYTES } from './encrypted-backup.js';
@@ -874,14 +874,16 @@ function updateCloudControls() {
 }
 
 async function cloudAction(action) {
+  if (!cloudMode || accountLocked || !boundAccount) return;
   if (cloudBusy) return;
   const generation = cloudGeneration;
-  const current = () => generation === cloudGeneration;
+  const current = () => !accountLocked && generation === cloudGeneration;
   cloudBusy = true;
   updateCloudControls();
   try {
-    await action(current);
+    if (await checkAccount() && current()) await action(current);
   } catch {
+    if (!await checkAccount()) return;
     if (current()) $('cloudStatus').textContent = cloudReady
       ? '送出結果未確認。可重送原操作，或清除並重新取得快照。'
       : '無法取得同步資料。請確認登入及服務狀態。';
@@ -898,6 +900,10 @@ async function readCloudScopeSession() {
   if (!response.ok) throw new Error('Session unavailable');
   const {csrfToken} = await response.json();
   if (typeof csrfToken !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(csrfToken)) throw new Error('Invalid session');
+  if (boundSession && (accountLocked || csrfToken !== boundSession)) {
+    lockAccount('登入狀態已變更，請重新登入。');
+    throw new Error('Session changed');
+  }
   return csrfToken;
 }
 
@@ -1025,17 +1031,19 @@ function clearBootstrapPreview() {
 }
 
 async function bootstrapAction(action) {
+  if (!cloudMode || accountLocked || !boundAccount) return;
   if (bootstrapBusy) return;
   bootstrapBusy = true;
   updateBootstrapControls();
   try {
-    await action();
+    if (await checkAccount()) await action();
   } catch {
+    if (!await checkAccount()) return;
     clearBootstrapPreview();
     $('bootstrapStatus').textContent = '操作未完成。請重新讀取授權科目，確認快照與本機識別碼。';
   } finally {
     bootstrapBusy = false;
-    updateBootstrapControls();
+    if (!accountLocked) updateBootstrapControls();
   }
 }
 
@@ -1101,4 +1109,106 @@ $('bootstrapApply').addEventListener('click', () => bootstrapAction(async () => 
 updateBootstrapControls();
 
 
-safe(() => refreshLearners(''));
+// Cloud sessions use a separate, immutable storage partition. The legacy local
+// workspace is available only through the offline entry point.
+const cloudMode = new URL(location.href).searchParams.get('mode') === 'cloud';
+const workspace = document.querySelector('main');
+let boundAccount = null;
+let boundSession = null;
+let accountLocked = false;
+let identityCheck = null;
+
+function lockAccount(message) {
+  accountLocked = true;
+  workspace.hidden = true;
+  workspace.inert = true;
+  workspace.replaceChildren();
+  $('accountStatus').textContent = message;
+  $('accountLogout').hidden = true;
+  $('accountLogin').hidden = false;
+}
+
+async function readAccountIdentity() {
+  const response = await fetch('/api/account', {credentials: 'same-origin', redirect: 'error', cache: 'no-store'});
+  if (!response.ok) throw new Error('Account unavailable');
+  const {accountId} = await response.json();
+  if (typeof accountId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(accountId)) throw new Error('Invalid account');
+  return accountId.toLowerCase();
+}
+
+async function readBoundIdentity() {
+  const before = await readCloudScopeSession();
+  const account = await readAccountIdentity();
+  if (await readCloudScopeSession() !== before) throw new Error('Session changed');
+  return {account, session: before};
+}
+
+function checkAccount() {
+  if (accountLocked || !boundAccount) return Promise.resolve(false);
+  if (identityCheck) return identityCheck;
+  identityCheck = (async () => {
+    try {
+      const {account, session} = await readBoundIdentity();
+      if (account !== boundAccount || session !== boundSession) throw new Error('Session changed');
+      return !accountLocked;
+    } catch {
+      lockAccount('登入狀態已變更或無法驗證，請重新登入。');
+      return false;
+    }
+  })().finally(() => { identityCheck = null; });
+  return identityCheck;
+}
+
+async function initializeWorkspace() {
+  if (!cloudMode) {
+    bindStorageAccount();
+    for (const panel of document.querySelectorAll('[data-cloud-only]')) {
+      panel.hidden = true;
+      panel.inert = true;
+    }
+    $('accountStatus').textContent = '本機離線工作區';
+    $('accountCloud').hidden = false;
+    workspace.hidden = false;
+    workspace.inert = false;
+    await refreshLearners('');
+    return;
+  }
+  try {
+    const {account, session} = await readBoundIdentity();
+    if (accountLocked) return;
+    bindStorageAccount(account);
+    boundAccount = account;
+    boundSession = session;
+    await refreshLearners('');
+    if (!await checkAccount()) return;
+    $('accountStatus').textContent = '已登入：帳戶專屬工作區';
+    $('accountLogout').hidden = false;
+    workspace.hidden = false;
+    workspace.inert = false;
+  } catch {
+    lockAccount('無法驗證登入狀態，請重新登入。');
+  }
+}
+
+if (cloudMode) {
+  const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel('learnforge-account-session') : null;
+  channel?.addEventListener('message', () => lockAccount('登入狀態已變更，請重新登入。'));
+  window.addEventListener('focus', () => { void checkAccount(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) void checkAccount(); });
+  window.addEventListener('pageshow', event => { if (event.persisted) lockAccount('請重新登入以開啟工作區。'); });
+  setInterval(() => { if (!document.hidden) void checkAccount(); }, 15000);
+  $('accountLogin').addEventListener('click', () => channel?.postMessage('session-changing'));
+  $('accountLogout').addEventListener('click', async () => {
+    const session = boundSession;
+    lockAccount('正在登出…');
+    channel?.postMessage('session-changing');
+    try {
+      const response = await fetch('/auth/logout', {method: 'POST', credentials: 'same-origin', redirect: 'error', cache: 'no-store', headers: {'X-CSRF-Token': session}});
+      if (response.status !== 204 && response.status !== 401) throw new Error('Logout failed');
+      $('accountStatus').textContent = '已登出。';
+    } catch {
+      $('accountStatus').textContent = '工作區已鎖定，登出未確認，請關閉頁面或重新登入。';
+    }
+  });
+}
+void initializeWorkspace().catch(() => lockAccount('工作區無法開啟。'));

@@ -9,11 +9,18 @@ def main():
     household = str(uuid.uuid4())
     epoch = str(uuid.uuid4())
     token = ['A' * 43]
+    account = str(uuid.uuid4())
+    def identity(page, session):
+        page.route('**/api/account', lambda route: route.fulfill(json={'accountId': account}))
+        page.route('**/auth/csrf', lambda route: route.fulfill(json={'csrfToken': session[0]}))
     with local_server() as url, sync_playwright() as playwright:
         browser = playwright.chromium.launch(headless=True)
         first = browser.new_context()
         source = first.new_page()
-        source.goto(url)
+        source_token = ['A' * 43]
+        identity(source, source_token)
+        source.goto(url + '?mode=cloud')
+        expect(source.locator('main')).to_be_visible()
         payload = source.evaluate('''async () => {
             const db = await import('/src/storage.js');
             const learner = await db.addLearner('Synthetic source');
@@ -31,7 +38,7 @@ def main():
         def data_response(route):
             if route.request.method == 'POST':
                 operation = route.request.post_data_json
-                assert route.request.headers['x-csrf-token'] == token[0]
+                assert route.request.headers['x-csrf-token'] == source_token[0]
                 assert operation['epoch'] == epoch
                 assert operation['baseRevision'] == snapshot['revision']
                 posts.append(operation)
@@ -41,7 +48,7 @@ def main():
                 route.fulfill(json=snapshot)
 
         def routes(page):
-            page.route('**/auth/csrf', lambda route: route.fulfill(json={'csrfToken': token[0]}))
+
             page.route('**/api/learning-scope', lambda route: route.fulfill(json=scope))
             page.route(f'**/api/households/{household}/learners/{learner}/subjects/{subject}/data', data_response)
 
@@ -66,7 +73,9 @@ def main():
         second = browser.new_context()
         target = second.new_page()
         routes(target)
-        target.goto(url)
+        identity(target, token)
+        target.goto(url + '?mode=cloud')
+        expect(target.locator('main')).to_be_visible()
 
         def preview():
             target.locator('#bootstrapLoad').click()
@@ -85,8 +94,10 @@ def main():
         preview()
         token[0] = 'B' * 43
         target.locator('#bootstrapApply').click()
-        expect(target.locator('#bootstrapStatus')).to_contain_text('操作未完成')
+        expect(target.locator('main')).to_be_hidden()
         assert learners() == []
+        target.reload()
+        expect(target.locator('main')).to_be_visible()
         preview()
         snapshot['revision'] = 2
         target.locator('#bootstrapApply').click()
