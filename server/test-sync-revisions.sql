@@ -25,7 +25,8 @@ DECLARE
 BEGIN
     PERFORM set_config('learnforge.session_digest',repeat('41',32),true);
     original := jsonb_build_object('subject',jsonb_build_object('id',subject,'learnerId',learner,'name','Math'),
-        'versions','[]'::jsonb,'attempts','[]'::jsonb);
+        'versions',jsonb_build_array(jsonb_build_object('version',1,'content','original')),
+        'attempts',jsonb_build_array(jsonb_build_object('id',gen_random_uuid(),'answer','original')));
     changed := jsonb_set(original,'{subject,name}','"Revised"');
     outcome := learnforge.sync_scope(home,learner,subject,op,0,original);
     IF outcome IS DISTINCT FROM jsonb_build_object('status','ok','revision',1) THEN
@@ -51,6 +52,17 @@ BEGIN
     IF (SELECT revision FROM learnforge.learning_scopes WHERE subject_id=subject) IS DISTINCT FROM 2::bigint
         OR (SELECT payload FROM learnforge.learning_scopes WHERE subject_id=subject) IS DISTINCT FROM changed THEN
         RAISE EXCEPTION 'Scope persistence mismatch';
+    END IF;
+    IF learnforge.sync_scope(home,learner,subject,gen_random_uuid(),2,
+        jsonb_set(changed,'{attempts}','[]'))->>'status' IS DISTINCT FROM 'immutable_history' THEN
+        RAISE EXCEPTION 'Attempt deletion accepted';
+    END IF;
+    IF learnforge.sync_scope(home,learner,subject,gen_random_uuid(),2,
+        jsonb_set(changed,'{versions,0,content}','"tampered"'))->>'status' IS DISTINCT FROM 'immutable_history' THEN
+        RAISE EXCEPTION 'Material history rewrite accepted';
+    END IF;
+    IF (SELECT revision FROM learnforge.learning_scopes WHERE subject_id=subject) IS DISTINCT FROM 2::bigint THEN
+        RAISE EXCEPTION 'Rejected mutation advanced revision';
     END IF;
     PERFORM set_config('learnforge.session_digest',repeat('42',32),true);
     IF learnforge.sync_scope(home,learner,subject,op,0,original)->>'status' IS DISTINCT FROM 'not_found' THEN
