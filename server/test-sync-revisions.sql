@@ -1,0 +1,69 @@
+-- Synthetic revision, replay, scope isolation and revocation regression.
+\set ON_ERROR_STOP on
+BEGIN;
+INSERT INTO learnforge.accounts VALUES
+ ('10000000-0000-0000-0000-000000000041','synthetic','sync-owner'),
+ ('10000000-0000-0000-0000-000000000042','synthetic','sync-other');
+INSERT INTO learnforge.sessions(token_digest,account_id,expires_at) VALUES
+ (decode(repeat('41',32),'hex'),'10000000-0000-0000-0000-000000000041',now()+interval '1 hour'),
+ (decode(repeat('42',32),'hex'),'10000000-0000-0000-0000-000000000042',now()+interval '1 hour');
+INSERT INTO learnforge.households VALUES ('40000000-0000-0000-0000-000000000041');
+INSERT INTO learnforge.memberships(household_id,account_id,role) VALUES
+ ('40000000-0000-0000-0000-000000000041','10000000-0000-0000-0000-000000000041','owner');
+INSERT INTO learnforge.learners(household_id,id) VALUES
+ ('40000000-0000-0000-0000-000000000041','20000000-0000-0000-0000-000000000041');
+INSERT INTO learnforge.subjects(household_id,learner_id,id) VALUES
+ ('40000000-0000-0000-0000-000000000041','20000000-0000-0000-0000-000000000041','30000000-0000-0000-0000-000000000041');
+DO $$
+DECLARE
+    home uuid := '40000000-0000-0000-0000-000000000041';
+    learner uuid := '20000000-0000-0000-0000-000000000041';
+    subject uuid := '30000000-0000-0000-0000-000000000041';
+    op uuid := gen_random_uuid();
+    stale_op uuid := gen_random_uuid();
+    original jsonb; changed jsonb; outcome jsonb; conflict jsonb;
+BEGIN
+    PERFORM set_config('learnforge.session_digest',repeat('41',32),true);
+    original := jsonb_build_object('subject',jsonb_build_object('id',subject,'learnerId',learner,'name','Math'),
+        'versions','[]'::jsonb,'attempts','[]'::jsonb);
+    changed := jsonb_set(original,'{subject,name}','"Revised"');
+    outcome := learnforge.sync_scope(home,learner,subject,op,0,original);
+    IF outcome IS DISTINCT FROM jsonb_build_object('status','ok','revision',1) THEN
+        RAISE EXCEPTION 'Initial revision mismatch: %',outcome;
+    END IF;
+    IF learnforge.sync_scope(home,learner,subject,op,0,original) IS DISTINCT FROM outcome THEN
+        RAISE EXCEPTION 'Replay changed outcome';
+    END IF;
+    IF learnforge.sync_scope(home,learner,subject,op,0,changed)->>'status' IS DISTINCT FROM 'operation_mismatch' THEN
+        RAISE EXCEPTION 'Operation reuse accepted';
+    END IF;
+    conflict := learnforge.sync_scope(home,learner,subject,stale_op,0,changed);
+    IF conflict IS DISTINCT FROM jsonb_build_object('status','conflict','revision',1,'payload',original) THEN
+        RAISE EXCEPTION 'Conflict mismatch: %',conflict;
+    END IF;
+    outcome := learnforge.sync_scope(home,learner,subject,gen_random_uuid(),1,changed);
+    IF outcome IS DISTINCT FROM jsonb_build_object('status','ok','revision',2) THEN
+        RAISE EXCEPTION 'Update revision mismatch';
+    END IF;
+    IF learnforge.sync_scope(home,learner,subject,stale_op,0,changed) IS DISTINCT FROM conflict THEN
+        RAISE EXCEPTION 'Conflict replay changed outcome';
+    END IF;
+    IF (SELECT revision FROM learnforge.learning_scopes WHERE subject_id=subject) IS DISTINCT FROM 2::bigint
+        OR (SELECT payload FROM learnforge.learning_scopes WHERE subject_id=subject) IS DISTINCT FROM changed THEN
+        RAISE EXCEPTION 'Scope persistence mismatch';
+    END IF;
+    PERFORM set_config('learnforge.session_digest',repeat('42',32),true);
+    IF learnforge.sync_scope(home,learner,subject,op,0,original)->>'status' IS DISTINCT FROM 'not_found' THEN
+        RAISE EXCEPTION 'Unauthorized replay accepted';
+    END IF;
+    UPDATE learnforge.sessions SET revoked_at=now() WHERE token_digest=decode(repeat('41',32),'hex');
+    PERFORM set_config('learnforge.session_digest',repeat('41',32),true);
+    IF learnforge.sync_scope(home,learner,subject,op,0,original)->>'status' IS DISTINCT FROM 'unauthenticated' THEN
+        RAISE EXCEPTION 'Revoked replay accepted';
+    END IF;
+    IF has_table_privilege('learnforge_app','learnforge.sync_operations','SELECT,INSERT,UPDATE,DELETE') THEN
+        RAISE EXCEPTION 'Direct ledger privilege';
+    END IF;
+END
+$$;
+ROLLBACK;
