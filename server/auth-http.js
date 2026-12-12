@@ -1,3 +1,4 @@
+import { prepareFullBackup, FULL_BACKUP_MAX_BYTES } from '../src/backup-validation.js';
 import { randomBytes, createHmac, timingSafeEqual } from 'node:crypto';
 import { sessionDigest } from './identity.js';
 
@@ -86,18 +87,45 @@ export function createAuthHandler({ identity, data, origin, csrfSecret, maxPendi
             const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
             const learnerPath = /^\/api\/households\/([^/]+)\/learners$/.exec(url.pathname);
             const subjectPath = /^\/api\/households\/([^/]+)\/learners\/([^/]+)\/subjects$/.exec(url.pathname);
+            const importPath = /^\/api\/households\/([^/]+)\/import$/.exec(url.pathname);
             const invitePath = /^\/api\/households\/([^/]+)\/invitations$/.exec(url.pathname);
             const acceptPath = /^\/api\/invitations\/([^/]+)\/accept$/.exec(url.pathname);
             const cancelPath = /^\/api\/invitations\/([^/]+)\/cancel$/.exec(url.pathname);
             const assignmentPath = /^\/api\/households\/([^/]+)\/members\/([^/]+)\/learners\/([^/]+)\/(assign|unassign)$/.exec(url.pathname);
-            if (req.method === 'POST' && (url.pathname === '/api/households' || learnerPath || subjectPath || invitePath || acceptPath || cancelPath || assignmentPath)) {
+            if (req.method === 'POST' && (url.pathname === '/api/households' || learnerPath || subjectPath || invitePath || acceptPath || cancelPath || assignmentPath || importPath)) {
                 if (!session) return send(res, 401);
                 const supplied = req.headers['x-csrf-token'];
                 if (req.headers.origin !== origin || typeof supplied !== 'string' ||
                     !/^[A-Za-z0-9_-]{43}$/.test(supplied) ||
                     !timingSafeEqual(Buffer.from(supplied), Buffer.from(csrf(session)))) return send(res, 403);
-                const selector = learnerPath || subjectPath || invitePath || acceptPath || cancelPath || assignmentPath;
+                const selector = learnerPath || subjectPath || invitePath || acceptPath || cancelPath || assignmentPath || importPath;
                 if (url.search || (selector && !uuid.test(selector[1])) || (subjectPath && !uuid.test(subjectPath[2])) || (assignmentPath && (!uuid.test(assignmentPath[2]) || !uuid.test(assignmentPath[3])))) return send(res, 400);
+                if (importPath) {
+                    if (req.headers['content-type']?.split(';')[0].trim() !== 'application/json') return send(res, 415);
+                    try {
+                        const account = await data.readAccount(session);
+                        if (!account) return send(res, 401);
+                        if (!account.households.some(home => home.id === importPath[1].toLowerCase() && home.role === 'owner')) return send(res, 403);
+                    } catch { return send(res, 503); }
+                    const chunks = [];
+                    let size = 0;
+                    for await (const chunk of req) {
+                        size += Buffer.byteLength(chunk);
+                        if (size > FULL_BACKUP_MAX_BYTES) return send(res, 413);
+                        chunks.push(Buffer.from(chunk));
+                    }
+                    let groups;
+                    try { groups = await prepareFullBackup(JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(Buffer.concat(chunks)))); }
+                    catch { return send(res, 400); }
+                    let result;
+                    try { result = await data.importHousehold(session, importPath[1], groups); }
+                    catch { return send(res, 503); }
+                    if (result?.status === 'unauthenticated') return send(res, 401);
+                    if (result?.status === 'forbidden') return send(res, 403);
+                    if (result?.status !== 'created' || !Array.isArray(result.groups)) return send(res, 503);
+                    res.setHeader('Content-Type', 'application/json');
+                    return send(res, 201, JSON.stringify({groups: result.groups}));
+                }
                 let body;
                 if (invitePath) {
                     if (req.headers['content-type']?.split(';')[0].trim() !== 'application/json') return send(res, 415);

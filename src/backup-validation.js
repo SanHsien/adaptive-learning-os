@@ -77,3 +77,17 @@ export function validateFullShape(backup) {
     }
   }
 }
+
+export async function prepareFullBackup(backup, makeLearner = name => ({ id: newId(), name: normalizeName(name), createdAt: new Date().toISOString() })) {
+  validateFullShape(backup);
+  const groups = [];
+  for (const group of backup.learners) {
+    const learner = makeLearner(group.name);
+    const scopes = [];
+    for (const scope of group.subjects) {
+      scopes.push(await prepareScope({...scope, schema: 'adaptive-learning-os/v1', learner: {name: group.name}}, learner));
+    }
+    groups.push({learner, scopes});
+  }
+  return groups;
+}

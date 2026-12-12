@@ -14,6 +14,10 @@ function fixture({ active = true, fail = false, rollbackFail = false } = {}) {
                 if (fail) throw new Error('query failed');
                 return { rows: [{ result: 'created' }] };
             }
+            if (sql.includes('import_household')) {
+                if (fail) throw new Error('query failed');
+                return {rows: [{result: {status: 'created', groups: []}}]};
+            }
             if (sql.includes('read_account') || sql.includes('cancel_invitation')) {
                 if (fail) throw new Error('query failed');
                 return { rows: [{ result: sql.includes('read_account') ? (active ? { households: [], members: [], invitations: [] } : null) : 'cancelled' }] };
@@ -139,4 +143,19 @@ test('guardian assignment uses scoped transaction and parameterized selectors', 
     assert.deepEqual(queries.filter(([sql]) => sql.includes('set_guardian_assignment')).map(([, args]) => args),
         [[...ids, true], [...ids, false]]);
     await assert.rejects(fixture({ fail: true }).data.setGuardianAssignment(token, ...ids, true), /query failed/);
+});
+
+
+test('household import binds JSON and rolls back failures', async () => {
+    const home = '20000000-0000-0000-0000-000000000001';
+    const groups = [{learner: {name: 'Synthetic'}, scopes: []}];
+    const {data, queries} = fixture();
+    assert.deepEqual(await data.importHousehold(token, home, groups), {status: 'created', groups: []});
+    assert.equal(queries[0][0], 'BEGIN');
+    assert.equal(queries[1][0], 'SET LOCAL ROLE learnforge_app');
+    assert.deepEqual(queries[3][1], [home, JSON.stringify(groups)]);
+    assert.equal(queries[4][0], 'COMMIT');
+    const failure = fixture({fail: true});
+    await assert.rejects(failure.data.importHousehold(token, home, groups), /query failed/);
+    assert.equal(failure.queries.at(-1)[0], 'ROLLBACK');
 });

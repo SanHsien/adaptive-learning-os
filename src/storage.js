@@ -1,4 +1,4 @@
-import { contentHash, prepareScope, validateFullShape, FULL_BACKUP_SCHEMA } from './backup-validation.js';
+import { contentHash, prepareScope, prepareFullBackup, validateFullShape, FULL_BACKUP_SCHEMA } from './backup-validation.js';
 export { FULL_BACKUP_MAX_BYTES, FULL_BACKUP_SCHEMA } from './backup-validation.js';
 import { ensureOwner, newId, scopedKey, validateBackup, validateAttempt, validateMaterial, normalizeName, validateCatalog } from './core.js';
 
@@ -257,16 +257,7 @@ export async function exportFullBackup() {
 }
 
 export async function importFullBackup(backup) {
-  validateFullShape(backup);
-  const groups = [];
-  for (const group of backup.learners) {
-    const learner = importedLearner(group.name);
-    const scopes = [];
-    for (const scope of group.subjects) {
-      scopes.push(await prepareScope({...scope, schema: 'adaptive-learning-os/v1', learner: {name: group.name}}, learner));
-    }
-    groups.push({learner, scopes});
-  }
+  const groups = await prepareFullBackup(backup, importedLearner);
   await transaction(BACKUP_STORES, 'readwrite', tx => writeScopes(tx, groups));
   return groups.map(({learner, scopes}) => ({learner, subjects: scopes.map(scope => scope.subject)}));
 }

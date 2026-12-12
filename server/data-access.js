@@ -26,6 +26,10 @@ export function createDataAccess(pool) {
         });
     }
     return {
+        async importHousehold(session, householdId, groups) {
+            return write(session, 'SELECT learnforge.import_household($1::uuid, $2::jsonb) AS result',
+                [householdId, JSON.stringify(groups)]);
+        },
         async readAccount(session) {
             return transaction(session, 'BEGIN READ ONLY', async client => {
                 const { rows: [row] } = await client.query('SELECT learnforge.read_account() AS result');

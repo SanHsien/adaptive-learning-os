@@ -195,3 +195,48 @@ test('household provisioning enforces session, CSRF, target IDs and invitation b
     allowSubject = false;
     assert.equal((await request(subjectPath, headers)).statusCode, 403);
 });
+
+
+test('household backup import requires owner authorization and remaps empty learner groups', async () => {
+    const home = '20000000-0000-0000-0000-000000000001';
+    const calls = [];
+    let role = 'owner';
+    let outcome = 'created';
+    const data = {
+        async read(value) { return value === session ? {} : null; },
+        async readAccount(value) { return value === session ? {households: [{id: home, role}]} : null; },
+        async importHousehold(value, target, groups) {
+            calls.push([value, target, groups]);
+            return {status: outcome, groups: groups.map(g => ({learnerId: g.learner.id, subjectIds: []}))};
+        }
+    };
+    const handler = createAuthHandler({identity: {}, data, origin, csrfSecret: Buffer.alloc(32, 1)});
+    async function request(url, headers, method = 'POST', body = '') {
+        const response = {headers: {}, setHeader(k,v) { this.headers[k] = v; }, end(value) { this.body = value; }};
+        await handler({url, headers, method, async *[Symbol.asyncIterator]() { yield Buffer.from(body); }}, response);
+        return response;
+    }
+    const csrfToken = JSON.parse((await request('/auth/csrf', {cookie: sessionCookie}, 'GET')).body).csrfToken;
+    const headers = {cookie: sessionCookie, origin, 'x-csrf-token': csrfToken, 'content-type': 'application/json'};
+    const path = '/api/households/' + home + '/import';
+    const body = JSON.stringify({schema: 'adaptive-learning-os/full-v1', learners: [{name: ' Same ', subjects: []}, {name: 'Same', subjects: []}]});
+    assert.equal((await request(path, {}, 'POST', body)).statusCode, 401);
+    assert.equal((await request(path, {...headers, origin: 'https://evil.example'}, 'POST', body)).statusCode, 403);
+    assert.equal((await request(path, {...headers, 'content-type': 'text/plain'}, 'POST', body)).statusCode, 415);
+    role = 'guardian';
+    assert.equal((await request(path, headers, 'POST', body)).statusCode, 403);
+    role = 'owner';
+    assert.equal((await request(path, headers, 'POST', '{}')).statusCode, 400);
+    assert.equal((await request(path, headers, 'POST', 'x'.repeat(32 * 1024 * 1024 + 1))).statusCode, 413);
+    assert.equal(calls.length, 0);
+    const result = await request(path, headers, 'POST', body);
+    assert.equal(result.statusCode, 201);
+    const groups = calls[0][2];
+    assert.deepEqual(groups.map(g => g.learner.name), ['Same', 'Same']);
+    assert.notEqual(groups[0].learner.id, groups[1].learner.id);
+    assert.deepEqual(JSON.parse(result.body).groups, groups.map(g => ({learnerId: g.learner.id, subjectIds: []})));
+    outcome = 'forbidden';
+    assert.equal((await request(path, headers, 'POST', body)).statusCode, 403);
+    outcome = 'unauthenticated';
+    assert.equal((await request(path, headers, 'POST', body)).statusCode, 401);
+});
