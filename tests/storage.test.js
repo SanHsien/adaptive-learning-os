@@ -304,3 +304,22 @@ test('synchronization export preserves scoped identities and excludes other subj
   assert.equal(JSON.stringify(result).includes('其他答案'), false);
   await assert.rejects(exportSyncScope(other.id, subject.id));
 });
+
+test('remote snapshot restore preserves history and rejects concurrent local edits', async () => {
+  const {restoreSyncScope} = await import('../src/storage.js');
+  const learner = await addLearner('restore synthetic');
+  const subject = await addSubject(learner.id, 'restore', 'first');
+  const baseline = await exportSyncScope(learner.id, subject.id);
+  const remote = structuredClone(baseline);
+  remote.subject.name = 'updated';
+  await restoreSyncScope(learner.id, subject.id, remote, baseline);
+  assert.equal((await getSubject(subject.id)).name, 'updated');
+  await assert.rejects(restoreSyncScope(learner.id, subject.id, remote, baseline), /Local snapshot changed/);
+  const current = await exportSyncScope(learner.id, subject.id);
+  const destructive = structuredClone(current);
+  destructive.subject.material = '';
+  destructive.subject.materialVersion = 0;
+  destructive.versions = [];
+  await assert.rejects(restoreSyncScope(learner.id, subject.id, destructive, current), /discard or rewrite/);
+  assert.deepEqual(await exportSyncScope(learner.id, subject.id), current);
+});

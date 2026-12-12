@@ -44,6 +44,8 @@
         <label for="cloudPreview">完整送出資料</label><textarea id="cloudPreview" rows="6" readonly></textarea>
         <label><input id="cloudConsent" type="checkbox" disabled> 我已核對目的家庭與完整資料，同意本次送出</label>
         <button id="cloudSubmit" class="button" type="button" disabled>同步至雲端</button>
+        <label><input id="cloudRestoreConsent" type="checkbox" disabled> 我已核對來源家庭與雲端、本機資料，同意以雲端快照更新目前科目；既有歷史不得刪除或改寫。</label>
+        <button id="cloudRestore" class="button secondary" type="button" disabled>還原至本機科目</button>
         <button id="cloudDiscard" class="button secondary" type="button">清除預覽</button>
         <p id="cloudStatus" role="status" aria-live="polite"></p>
       </section>
