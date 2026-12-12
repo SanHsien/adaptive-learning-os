@@ -93,7 +93,9 @@ class PosixCgroupIntegrationTests(unittest.TestCase):
             marker = Path(scratch) / "descendant.pid"
             child = (
                 "import os,pathlib,sys,time; os.setsid(); "
-                "pathlib.Path(sys.argv[1]).write_text(str(os.getpid())); time.sleep(30)"
+                "marker=pathlib.Path(sys.argv[1]); pending=marker.with_suffix('.tmp'); "
+                "pending.write_text(str(os.getpid()),encoding='ascii'); "
+                "pending.replace(marker); time.sleep(30)"
             )
             parent = (
                 "import pathlib,subprocess,sys; "
@@ -122,7 +124,9 @@ class PosixCgroupIntegrationTests(unittest.TestCase):
             marker = Path(scratch) / "descendant.pid"
             child = (
                 "import os,pathlib,sys,time; os.setsid(); "
-                "pathlib.Path(sys.argv[1]).write_text(str(os.getpid())); time.sleep(30)"
+                "marker=pathlib.Path(sys.argv[1]); pending=marker.with_suffix('.tmp'); "
+                "pending.write_text(str(os.getpid()),encoding='ascii'); "
+                "pending.replace(marker); time.sleep(30)"
             )
             worker = (
                 "import subprocess,sys,time; "
