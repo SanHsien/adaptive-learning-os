@@ -1,5 +1,9 @@
 # LearnForge repository review
 
+## 2026-12-12｜Linux cgroup 測試競爭
+
+CI 48962325060 的 watchdog 回歸在 PID marker 尚未寫完時讀到空字串；修復 d198113 改為暫存檔寫完後原子替換。Windows 語法檢查通過，Linux delegated cgroup 實測待新 CI。
+
 ## 2026-12-12｜P4 家庭匯入與授權資料讀取
 
 監護人指派回歸修正（8ad09c3），CI 48957544026、CodeQL 48957543970 通過。家庭匯入（95f8211）驗證 owner 授權、同名隔離、RLS、撤權及交易回滾，CI 48958929580、CodeQL 48958929538 通過。新增指定家庭／學習者／科目的唯讀 API，Node 73/73 通過；此版遠端 CI 待驗證。
