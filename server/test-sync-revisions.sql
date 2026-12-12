@@ -76,6 +76,23 @@ BEGIN
     IF (SELECT revision FROM learnforge.learning_scopes WHERE subject_id=subject) IS DISTINCT FROM 2::bigint THEN
         RAISE EXCEPTION 'Rejected mutation advanced revision';
     END IF;
+    -- Simulate a legacy import with unrecognized version/source metadata.
+    UPDATE learnforge.learning_scopes
+    SET payload=jsonb_set(changed,'{versions,0}',(changed->'versions'->0)
+        || '{"legacy":true,"source":{"name":"legacy.txt","type":"text","extra":"ignored"}}'::jsonb)
+    WHERE subject_id=subject;
+    changed := jsonb_set(changed,'{versions,0,source}','{"name":"legacy.txt","type":"text"}');
+    IF learnforge.sync_scope(home,learner,subject,gen_random_uuid(),2,
+        jsonb_set(changed,'{versions,0,source,name}','"tampered.txt"'))->>'status' IS DISTINCT FROM 'immutable_history' THEN
+        RAISE EXCEPTION 'Recognized legacy source mutation accepted';
+    END IF;
+    IF learnforge.sync_scope(home,learner,subject,gen_random_uuid(),2,changed)
+        IS DISTINCT FROM jsonb_build_object('status','ok','revision',3) THEN
+        RAISE EXCEPTION 'Canonical legacy material history rejected';
+    END IF;
+    IF (SELECT payload FROM learnforge.learning_scopes WHERE subject_id=subject) IS DISTINCT FROM changed THEN
+        RAISE EXCEPTION 'Canonical legacy material not persisted';
+    END IF;
     PERFORM set_config('learnforge.session_digest',repeat('42',32),true);
     IF learnforge.sync_scope(home,learner,subject,op,0,original)->>'status' IS DISTINCT FROM 'not_found' THEN
         RAISE EXCEPTION 'Unauthorized replay accepted';
