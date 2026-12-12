@@ -1,6 +1,6 @@
 # P4 帳號、同步與加密備份安全設計
 
-狀態：2026-12-12 設計草案，待獨立審查。現行單機版維持 local-first，不啟用公開部署或自動同步。
+狀態：2026-12-12 實作中，待獨立審查。現行單機版維持 local-first，不啟用公開部署或自動同步。
 
 ## 信任邊界與權限
 
@@ -35,4 +35,4 @@
 
 2026-12-12 本機加密備份階段：Chrome 合成資料實測涵蓋取消、密碼確認不符、加密下載、錯誤密碼無新增資料、正確密碼還原獨立副本。可重現入口 `python tools/encrypted_backup_browser_smoke.py`。此紀錄不涵蓋雲端帳號授權或獨立安全審查。
 
-2026-12-12：PostgreSQL 身分資料模型與 session-bound RLS 讀取政策已加入 server/，包含合成資料的跨家庭、角色、撤權及直接寫入拒絕測試。實際 PostgreSQL 結果待 CI；尚未提供應用服務角色、登入或同步 API。
+2026-12-12：`server/001-identity.sql` 與 `server/002-access.sql` 建立帳號／家庭／成員／學習者／科目／session 資料模型及 session-bound RLS 讀取政策。`server/003-sessions.sql` 加入 32-byte SHA-256 token digest 的 session 核發與撤銷函式，session 有效期暫定 8 小時，函式執行權限預設撤銷，待可信任身分後端角色設定後再授權。`server/test-access.sql` 與 `server/test-sessions.sql` 使用合成資料測試跨家庭、角色、撤權、直接寫入拒絕、issuer 隔離、重複 token digest 回滾及非可信角色不能核發／撤銷；CI 已納入全部 migration 與 SQL 測試。實際 PostgreSQL CI 結果待本次提交後確認；OIDC 登入、應用服務角色、授權寫入與同步 API 尚未完成。
