@@ -293,3 +293,66 @@ export async function exportSyncScope(learnerId, subjectId) {
     attempts: attempts.sort((a, b) => a.createdAt.localeCompare(b.createdAt))
   }, learnerId, subjectId);
 }
+
+// Apply an explicitly reviewed snapshot only if local data still matches the review.
+export async function restoreSyncScope(learnerId, subjectId, remote, expectedLocal) {
+  const incoming = await validateSyncScope(remote, learnerId, subjectId);
+  const expected = await validateSyncScope(expectedLocal, learnerId, subjectId);
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const byVersion = entries => new Map(entries.map(entry => [entry.version, entry]));
+  const byId = entries => new Map(entries.map(entry => [entry.id, entry]));
+  const remoteVersions = byVersion(incoming.versions);
+  const remoteAttempts = byId(incoming.attempts);
+  if (expected.versions.some(entry => !same(remoteVersions.get(entry.version), entry)) ||
+      expected.attempts.some(entry => !same(remoteAttempts.get(entry.id), entry))) {
+    throw new Error('Remote snapshot would discard or rewrite local history');
+  }
+  // Compare raw records inside the write transaction with a coherent reviewed baseline.
+  const db = await openDb();
+  try {
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(BACKUP_STORES, 'readwrite');
+      let failure;
+      tx.oncomplete = resolve;
+      tx.onabort = () => reject(failure || tx.error || new Error('Snapshot restore aborted'));
+      const subjects = tx.objectStore('subjects');
+      const materials = tx.objectStore('materials');
+      const attempts = tx.objectStore('attempts');
+      const scope = scopedKey(learnerId, subjectId);
+      const requests = [tx.objectStore('learners').get(learnerId), subjects.get(subjectId),
+        materials.index('scope').getAll(scope), attempts.index('scope').getAll(scope)];
+      let remaining = requests.length;
+      for (const request of requests) request.onsuccess = () => {
+        if (--remaining) return;
+        try {
+          const [learner, subject, history, records] = requests.map(item => item.result);
+          if (!learner) throw new Error('Local learner missing');
+          ensureOwner(subject, learnerId);
+          const catalog = validateCatalog(subject.concepts, subject.questions);
+          const current = {id: subject.id, learnerId, name: subject.name, material: subject.material,
+            materialVersion: subject.materialVersion || 0, materialSource: subject.materialSource || null,
+            createdAt: subject.createdAt, ...catalog, materialHistoryMigrated: true};
+          const versions = history.map(({version, content, source, contentHash, parserStatus, createdAt}) =>
+            ({version, content, source, contentHash, parserStatus, createdAt}));
+          if (current.materialVersion && !versions.some(entry => entry.version === current.materialVersion)) {
+            versions.push({version: current.materialVersion, content: current.material, source: current.materialSource,
+              contentHash: null, parserStatus: 'confirmed', createdAt: subject.materialUpdatedAt || subject.createdAt});
+          }
+          const currentAttempts = records.map(entry => ({...validateAttempt(entry), id: entry.id,
+            learnerId: entry.learnerId, subjectId: entry.subjectId, scope: entry.scope,
+            createdAt: entry.createdAt, materialVersion: entry.materialVersion}));
+          const equalMap = (a, b) => a.size === b.size && [...a].every(([key, value]) => same(value, b.get(key)));
+          if (!same(current, expected.subject) || !equalMap(byVersion(versions), byVersion(expected.versions)) ||
+              !equalMap(byId(currentAttempts), byId(expected.attempts))) throw new Error('Local snapshot changed; review again');
+          subjects.put(incoming.subject);
+          const existingVersions = byVersion(history);
+          const existingAttempts = byId(records);
+          for (const entry of incoming.versions) if (!existingVersions.has(entry.version)) {
+            materials.add(versionRecord(incoming.subject, entry.version, entry.content, entry.source, entry.createdAt, entry.contentHash));
+          }
+          for (const entry of incoming.attempts) if (!existingAttempts.has(entry.id)) attempts.add(entry);
+        } catch (error) { failure = error; tx.abort(); }
+      };
+    });
+  } finally { db.close(); }
+}

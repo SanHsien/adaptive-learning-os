@@ -5,7 +5,7 @@ import { recognizeImage } from './ocr.js';
 import { encryptBackup, decryptBackup, ENCRYPTED_BACKUP_SCHEMA, ENCRYPTED_BACKUP_MAX_BYTES } from './encrypted-backup.js';
 
 import { createCloudSync } from './cloud-sync.js';
-import { exportSyncScope } from './storage.js';
+import { exportSyncScope, restoreSyncScope } from './storage.js';
 
 const $ = id => document.getElementById(id);
 let learnerId = '';
@@ -841,6 +841,7 @@ let cloudReady = false;
 let cloudScopeSession = null;
 let cloudScopeKey = null;
 let cloudSubmitted = false;
+let cloudRestorePreview = null;
 
 function resetCloudSync() {
   cloudGeneration++;
@@ -850,6 +851,8 @@ function resetCloudSync() {
   cloudScopeSession = null;
   cloudScopeKey = null;
   cloudSubmitted = false;
+  cloudRestorePreview = null;
+  $('cloudRestoreConsent').checked = false;
   $('cloudHousehold').replaceChildren(new Option('請先讀取授權家庭', ''));
   $('cloudHousehold').disabled = true;
   $('cloudRemote').value = '';
@@ -866,6 +869,8 @@ function updateCloudControls() {
   $('cloudConsent').disabled = cloudBusy || !cloudReady;
   $('cloudSubmit').disabled = cloudBusy || !cloudReady || !$('cloudConsent').checked;
   $('cloudDiscard').disabled = cloudBusy;
+  $('cloudRestoreConsent').disabled = cloudBusy || cloudSubmitted || !cloudRestorePreview;
+  $('cloudRestore').disabled = $('cloudRestoreConsent').disabled || !$('cloudRestoreConsent').checked;
 }
 
 async function cloudAction(action) {
@@ -920,6 +925,7 @@ $('cloudLoad').addEventListener('click', () => cloudAction(async current => {
 
 $('cloudHousehold').addEventListener('change', updateCloudControls);
 $('cloudConsent').addEventListener('change', updateCloudControls);
+$('cloudRestoreConsent').addEventListener('change', updateCloudControls);
 $('cloudDiscard').addEventListener('click', resetCloudSync);
 $('cloudPreviewButton').addEventListener('click', () => cloudAction(async current => {
   const owner = learnerId;
@@ -937,14 +943,40 @@ $('cloudPreviewButton').addEventListener('click', () => cloudAction(async curren
   const local = await exportSyncScope(owner, course);
   if (!current()) return;
   const operation = await client.prepare(local);
+  if (await readCloudScopeSession() !== cloudScopeSession) throw new Error('Session changed');
   if (!current()) return;
+  cloudRestorePreview = remote.payload ? {owner, course, householdId, remote, local, session: cloudScopeSession} : null;
   cloudClient = client;
   cloudScopeKey = JSON.stringify([owner, course]);
   cloudReady = true;
-  $('cloudRemote').value = JSON.stringify(remote, null, 2);
+  $('cloudRemote').value = JSON.stringify({source: {householdId, learnerId: owner, subjectId: course}, ...remote}, null, 2);
   $('cloudPreview').value = JSON.stringify({destination: {householdId, learnerId: owner, subjectId: course}, operation}, null, 2);
   $('cloudConsent').checked = false;
   $('cloudStatus').textContent = '請核對遠端快照及完整送出內容。';
+}));
+
+$('cloudRestore').addEventListener('click', () => cloudAction(async current => {
+  const preview = cloudRestorePreview;
+  if (!preview || cloudSubmitted || !$('cloudRestoreConsent').checked) return;
+  try {
+    const {owner, course, householdId, remote, local, session} = preview;
+    const client = createCloudSync({householdId, learnerId: owner, subjectId: course}, globalThis.fetch, session);
+    const fresh = await client.snapshot();
+    if (!current()) return;
+    if (fresh.status !== 'ok' || JSON.stringify(fresh) !== JSON.stringify(remote) ||
+        await readCloudScopeSession() !== session) throw new Error('Remote snapshot changed');
+    if (!current() || owner !== learnerId || course !== subjectId) return;
+    await restoreSyncScope(owner, course, fresh.payload, local);
+    if (!current()) return;
+    resetCloudSync();
+    await refreshSubjects(course);
+    $('cloudStatus').textContent = '已還原雲端快照至目前科目。';
+  } catch {
+    if (current()) {
+      resetCloudSync();
+      $('cloudStatus').textContent = '還原未完成。快照、授權或本機歷史可能已變更，請重新預覽。';
+    }
+  }
 }));
 
 $('cloudSubmit').addEventListener('click', () => cloudAction(async current => {
