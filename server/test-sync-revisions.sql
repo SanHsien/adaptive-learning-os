@@ -58,8 +58,12 @@ BEGIN
     IF outcome IS DISTINCT FROM jsonb_build_object('status','ok','revision',2) THEN
         RAISE EXCEPTION 'Update revision mismatch';
     END IF;
-    IF learnforge.sync_scope(home,learner,subject,stale_op,0,changed) IS DISTINCT FROM conflict THEN
-        RAISE EXCEPTION 'Conflict replay changed outcome';
+    IF learnforge.sync_scope(home,learner,subject,stale_op,0,changed) IS DISTINCT FROM jsonb_build_object('status','conflict','revision',2,'payload',changed) THEN
+        RAISE EXCEPTION 'Conflict replay did not return current snapshot';
+    END IF;
+    IF EXISTS (SELECT 1 FROM learnforge.sync_operations WHERE subject_id=subject
+        AND (octet_length(request_digest) <> 32 OR result ? 'payload')) THEN
+        RAISE EXCEPTION 'Ledger retained excess content';
     END IF;
     IF (SELECT revision FROM learnforge.learning_scopes WHERE subject_id=subject) IS DISTINCT FROM 2::bigint
         OR (SELECT payload FROM learnforge.learning_scopes WHERE subject_id=subject) IS DISTINCT FROM changed THEN
