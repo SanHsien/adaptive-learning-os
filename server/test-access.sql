@@ -44,14 +44,14 @@ BEGIN
     END;
 END
 $$;
-SET LOCAL ROLE learnforge_test_reader;
+SET LOCAL ROLE learnforge_app;
 DO $$
 BEGIN
-    IF (SELECT count(*) FROM learnforge.subjects) <> 0 OR EXISTS (SELECT 1 FROM learnforge.learners) THEN
+    IF learnforge.is_session_active() OR (SELECT count(*) FROM learnforge.subjects) <> 0 OR EXISTS (SELECT 1 FROM learnforge.learners) THEN
         RAISE EXCEPTION 'Anonymous read allowed';
     END IF;
     PERFORM set_config('learnforge.session_digest', repeat('01',32), true);
-    IF (SELECT count(*) FROM learnforge.subjects) <> 2 OR (SELECT count(*) FROM learnforge.learners) <> 2 OR
+    IF NOT learnforge.is_session_active() OR (SELECT count(*) FROM learnforge.subjects) <> 2 OR (SELECT count(*) FROM learnforge.learners) <> 2 OR
        EXISTS (SELECT 1 FROM learnforge.subjects WHERE household_id = '20000000-0000-0000-0000-000000000002') THEN
         RAISE EXCEPTION 'Owner scope incorrect';
     END IF;
@@ -66,11 +66,11 @@ BEGIN
         RAISE EXCEPTION 'Learner assignment scope incorrect';
     END IF;
     PERFORM set_config('learnforge.session_digest', repeat('04',32), true);
-    IF EXISTS (SELECT 1 FROM learnforge.subjects) THEN RAISE EXCEPTION 'Expired session allowed'; END IF;
+    IF learnforge.is_session_active() OR EXISTS (SELECT 1 FROM learnforge.subjects) THEN RAISE EXCEPTION 'Expired session allowed'; END IF;
     PERFORM set_config('learnforge.session_digest', repeat('05',32), true);
-    IF EXISTS (SELECT 1 FROM learnforge.subjects) THEN RAISE EXCEPTION 'Revoked session allowed'; END IF;
+    IF learnforge.is_session_active() OR EXISTS (SELECT 1 FROM learnforge.subjects) THEN RAISE EXCEPTION 'Revoked session allowed'; END IF;
     PERFORM set_config('learnforge.session_digest', repeat('ff',32), true);
-    IF EXISTS (SELECT 1 FROM learnforge.subjects) THEN RAISE EXCEPTION 'Unknown session allowed'; END IF;
+    IF learnforge.is_session_active() OR EXISTS (SELECT 1 FROM learnforge.subjects) THEN RAISE EXCEPTION 'Unknown session allowed'; END IF;
     PERFORM set_config('learnforge.session_digest', repeat('01',32), true);
     BEGIN
         DELETE FROM learnforge.subjects;
@@ -87,7 +87,7 @@ $$;
 RESET ROLE;
 UPDATE learnforge.memberships SET revoked_at = now()
  WHERE account_id = '10000000-0000-0000-0000-000000000002';
-SET LOCAL ROLE learnforge_test_reader;
+SET LOCAL ROLE learnforge_app;
 DO $$
 BEGIN
     PERFORM set_config('learnforge.session_digest', repeat('02',32), true);

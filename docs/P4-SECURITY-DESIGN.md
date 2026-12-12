@@ -39,4 +39,6 @@
 
 ### OIDC HTTP 開發入口
 
-`npm run serve:auth` 啟動獨立的 loopback 服務，需設定 `LEARNFORGE_ORIGIN`（HTTPS origin）、`LEARNFORGE_OIDC_ISSUER`、`LEARNFORGE_OIDC_CLIENT_ID`、`LEARNFORGE_OIDC_CLIENT_SECRET`、`LEARNFORGE_IDENTITY_DATABASE_URL`（只授予身分管理角色）及 `LEARNFORGE_CSRF_SECRET`（32 隨機 bytes 的十六進位）；可用 `LEARNFORGE_AUTH_PORT` 調整預設 8788。HTTPS 同源代理須將 `/auth/*` 導向此服務。一次性 PKCE/state/nonce 交易暫存於單一程序，五分鐘有效，未支援多實例。登出需 Origin 與 Session-bound CSRF token。現有 HTTP 測試使用模擬身分服務；真實 OIDC、TLS 瀏覽器流程、完整資料授權及獨立審查仍待完成。禁止公開部署。
+`npm run serve:auth` 啟動獨立的 loopback 服務，需設定 `LEARNFORGE_ORIGIN`（HTTPS origin）、`LEARNFORGE_OIDC_ISSUER`、`LEARNFORGE_OIDC_CLIENT_ID`、`LEARNFORGE_OIDC_CLIENT_SECRET`、`LEARNFORGE_IDENTITY_DATABASE_URL`（只授予身分管理角色）、`LEARNFORGE_APP_DATABASE_URL`（獨立低權限應用角色）及 `LEARNFORGE_CSRF_SECRET`（32 隨機 bytes 的十六進位）；可用 `LEARNFORGE_AUTH_PORT` 調整預設 8788。HTTPS 同源代理須將 `/auth/*` 與 `/api/learning-scope` 導向此服務。一次性 PKCE/state/nonce 交易暫存於單一程序，五分鐘有效，未支援多實例。登出需 Origin 與 Session-bound CSRF token。現有 HTTP 測試使用模擬身分服務；真實 OIDC、TLS 瀏覽器流程、完整資料授權及獨立審查仍待完成。禁止公開部署。
+
+`server/005-session-access.sql` 加入僅應用角色可執行的 session 有效性檢查。`GET /api/learning-scope` 在唯讀交易中切換至 `learnforge_app`，以 cookie 衍生的 digest 設定交易區域參數，同一查詢取得有效性及 RLS 篩選後的學習者、科目；有效但無授權資料回傳空陣列，無效 session 回傳 401，資料庫異常回傳 503。CSRF token 核發亦須通過有效性檢查。SQL 實機驗證由 CI 執行。

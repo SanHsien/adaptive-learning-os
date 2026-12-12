@@ -1,0 +1,50 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createDataAccess } from '../server/data-access.js';
+import { sessionDigest } from '../server/identity.js';
+
+const token = 'a'.repeat(43);
+function fixture({ active = true, fail = false, rollbackFail = false } = {}) {
+    const queries = [];
+    const released = [];
+    const client = {
+        async query(sql, params) {
+            queries.push([sql, params]);
+            if (sql.includes('is_session_active')) {
+                if (fail) throw new Error('query failed');
+                return { rows: [{ active, learners: [], subjects: [] }] };
+            }
+            if (sql === 'ROLLBACK' && rollbackFail) throw new Error('rollback failed');
+            return { rows: [] };
+        },
+        release(error) { released.push(error); },
+    };
+    return { queries, released, data: createDataAccess({ async connect() { return client; } }) };
+}
+
+test('data access uses read-only transaction, scoped role and parameterized digest', async () => {
+    const { queries, released, data } = fixture();
+    assert.deepEqual(await data.read(token), { learners: [], subjects: [] });
+    assert.equal(queries[0][0], 'BEGIN READ ONLY');
+    assert.equal(queries[1][0], 'SET LOCAL ROLE learnforge_app');
+    assert.deepEqual(queries[2][1], [sessionDigest(token).toString('hex')]);
+    assert.match(queries[3][0], /is_session_active/);
+    assert.equal(queries[4][0], 'COMMIT');
+    assert.deepEqual(released, [undefined]);
+});
+
+test('invalid session returns null; invalid token never connects', async () => {
+    const { queries, data } = fixture({ active: false });
+    await assert.rejects(data.read('bad'));
+    assert.equal(queries.length, 0);
+    assert.equal(await data.read(token), null);
+});
+
+test('query failures roll back and failed rollback discards the connection', async () => {
+    for (const rollbackFail of [false, true]) {
+        const { queries, released, data } = fixture({ fail: true, rollbackFail });
+        await assert.rejects(data.read(token), /query failed/);
+        assert.equal(queries.at(-1)[0], 'ROLLBACK');
+        assert.equal(Boolean(released[0]), rollbackFail);
+    }
+});

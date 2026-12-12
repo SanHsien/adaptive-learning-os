@@ -12,7 +12,7 @@ function readCookie(req, name) {
     return /^[A-Za-z0-9_-]{43}$/.test(value) ? value : null;
 }
 
-export function createAuthHandler({ identity, origin, csrfSecret, maxPending = 1000 }) {
+export function createAuthHandler({ identity, data, origin, csrfSecret, maxPending = 1000 }) {
     if (new URL(origin).origin !== origin || !origin.startsWith('https://') || !Buffer.isBuffer(csrfSecret) || csrfSecret.length < 32) {
         throw new Error('HTTPS origin and a 32-byte CSRF secret are required');
     }
@@ -58,7 +58,17 @@ export function createAuthHandler({ identity, origin, csrfSecret, maxPending = 1
                 res.setHeader('Location', '/');
                 return send(res, 303);
             }
+            if (req.method === 'GET' && url.pathname === '/api/learning-scope') {
+                if (!session) return send(res, 401);
+                let scope;
+                try { scope = await data.read(session); } catch { return send(res, 503); }
+                if (!scope) return send(res, 401);
+                res.setHeader('Content-Type', 'application/json');
+                return send(res, 200, JSON.stringify(scope));
+            }
             if (req.method === 'GET' && url.pathname === '/auth/csrf') {
+                if (!session) return send(res, 401);
+                try { if (!await data.read(session)) return send(res, 401); } catch { return send(res, 503); }
                 if (!session) return send(res, 401);
                 res.setHeader('Content-Type', 'application/json');
                 return send(res, 200, JSON.stringify({ csrfToken: csrf(session) }));
