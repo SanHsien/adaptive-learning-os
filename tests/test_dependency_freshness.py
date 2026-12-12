@@ -181,7 +181,8 @@ def test_a_held_workflow_action_is_held_not_a_failed_check() -> None:
 def test_npm_manifest_collects_every_declared_dependency() -> None:
     manifest = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))
     packages = checker.load_direct_dependencies()
-    assert {p["name"] for p in packages} == set(manifest["devDependencies"])
+    expected = {(name, f"package.json ({section})", specifier) for section in ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies") for name, specifier in manifest.get(section, {}).items()}
+    assert {(p["name"], p["source"], p["requirement"]) for p in packages} == expected
     assert all(p["minimum"] and p["kind"] == "npm" for p in packages)
     assert next(p for p in packages if p["name"] == "fake-indexeddb")["minimum"] == "6.2.9"
 
