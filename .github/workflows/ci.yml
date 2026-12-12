@@ -42,6 +42,7 @@ jobs:
           for file in server/001-identity.sql server/002-access.sql server/003-sessions.sql server/004-roles.sql server/005-session-access.sql server/006-session-rotation.sql server/test-access.sql server/test-sessions.sql server/test-roles.sql; do
             sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d learnforge_ci < "$file"
           done
+          bash server/test-session-concurrency.sh
       - name: Install pinned media decoding dependencies
         run: |
           python3 -m venv "$RUNNER_TEMP/media-venv"
