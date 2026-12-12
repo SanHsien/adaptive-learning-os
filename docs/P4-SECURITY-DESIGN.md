@@ -34,3 +34,5 @@
 審查需涵蓋 XSS、CSRF、session fixation、IDOR、跨租戶資料庫政策、密碼猜測、參數資源耗盡、重放及刪除衝突。第三方服務、司法管轄區及正式保留期限尚未選定；以上不代表已實作、通過審查或可部署。
 
 2026-12-12 本機加密備份階段：Chrome 合成資料實測涵蓋取消、密碼確認不符、加密下載、錯誤密碼無新增資料、正確密碼還原獨立副本。可重現入口 `python tools/encrypted_backup_browser_smoke.py`。此紀錄不涵蓋雲端帳號授權或獨立安全審查。
+
+2026-12-12：PostgreSQL 身分資料模型與 session-bound RLS 讀取政策已加入 server/，包含合成資料的跨家庭、角色、撤權及直接寫入拒絕測試。實際 PostgreSQL 結果待 CI；尚未提供應用服務角色、登入或同步 API。

@@ -35,6 +35,13 @@ jobs:
       - name: JavaScript syntax
         run: |
           for file in src/*.js tests/*.js; do node --check "$file"; done
+      - name: PostgreSQL authorization
+        run: |
+          sudo systemctl start postgresql
+          sudo -u postgres createdb learnforge_ci
+          for file in server/001-identity.sql server/002-access.sql server/test-access.sql; do
+            sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d learnforge_ci < "$file"
+          done
       - name: Install pinned media decoding dependencies
         run: |
           python3 -m venv "$RUNNER_TEMP/media-venv"
