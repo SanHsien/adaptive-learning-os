@@ -50,3 +50,5 @@
 2026-12-12：007 migration 新增 owner 限定撤權及最小稽核，原子撤銷目標帳號現有 session、移除該家庭指派並標記 membership。POST /api/households/:household/members/:account/revoke 要求有效 cookie、Origin 及 CSRF，應用角色僅能執行指定函式。輪替與撤權採帳號優先鎖定；Node 65/65 通過，PostgreSQL 撤權與並行回歸 CI 48953091014 通過（2846bd7）。
 
 2026-12-12：008 migration 新增家庭、學習者與目標帳號限定邀請；接受時原子建立 membership 及 learner assignment，拒絕過期、重複、跨家庭及越權邀請。帳號依 UUID 順序鎖定，應用角色無邀請表直接存取權。Node HTTP 回歸已加入；PostgreSQL CI 48954673390、CodeQL 48954673406 及 dependency freshness 48954673356 已通過（141424a）。邀請查詢與完整同步仍待開發。
+
+009 migration 新增 session-bound 科目建立：家庭 owner、受指派監護人與學習者可於其授權學習者範圍建立科目；直接資料表寫入禁止，跨家庭、跨學習者及撤權後寫入均納入 SQL 回歸。PostgreSQL CI 待執行。

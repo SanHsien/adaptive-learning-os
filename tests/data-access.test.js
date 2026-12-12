@@ -10,7 +10,7 @@ function fixture({ active = true, fail = false, rollbackFail = false } = {}) {
     const client = {
         async query(sql, params) {
             queries.push([sql, params]);
-            if (/learnforge\.(create_household|create_learner|invite_member|accept_invitation)\(/.test(sql)) {
+            if (/learnforge\.(create_household|create_learner|create_subject|invite_member|accept_invitation)\(/.test(sql)) {
                 if (fail) throw new Error('query failed');
                 return { rows: [{ result: 'created' }] };
             }
@@ -82,6 +82,7 @@ test('household provisioning binds parameters and commits or rolls back with the
     const cases = [
         ['createHousehold', 'create_household', []],
         ['createLearner', 'create_learner', [household]],
+        ['createSubject', 'create_subject', [household, learner]],
         ['inviteMember', 'invite_member', [household, account, 'guardian', learner]],
         ['acceptInvitation', 'accept_invitation', [invitation]],
     ];

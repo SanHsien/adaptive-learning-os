@@ -108,11 +108,14 @@ test('household provisioning enforces session, CSRF, target IDs and invitation b
     const account = '10000000-0000-0000-0000-000000000002';
     const learner = '30000000-0000-0000-0000-000000000001';
     const invitation = '40000000-0000-0000-0000-000000000001';
+    const subject = '50000000-0000-0000-0000-000000000001';
     const calls = [];
+    let allowSubject = true;
     const data = {
         async read(value) { return value === session ? {} : null; },
         async createHousehold(...args) { calls.push(['household', ...args]); return home; },
         async createLearner(...args) { calls.push(['learner', ...args]); return learner; },
+        async createSubject(...args) { calls.push(['subject', ...args]); return allowSubject ? subject : null; },
         async inviteMember(...args) { calls.push(['invite', ...args]); return invitation; },
         async acceptInvitation(...args) { calls.push(['accept', ...args]); return 'created'; },
     };
@@ -125,6 +128,10 @@ test('household provisioning enforces session, CSRF, target IDs and invitation b
     const csrf = JSON.parse((await request('/auth/csrf', { cookie: sessionCookie }, 'GET')).body).csrfToken;
     const headers = { cookie: sessionCookie, origin, 'x-csrf-token': csrf, 'content-type': 'application/json' };
     const invite = '/api/households/' + home + '/invitations';
+    const subjectPath = '/api/households/' + home + '/learners/' + learner + '/subjects';
+    assert.equal((await request(subjectPath, {})).statusCode, 401);
+    assert.equal((await request(subjectPath, { cookie: sessionCookie, origin })).statusCode, 403);
+    assert.equal((await request(subjectPath.replace(learner, 'bad'), headers)).statusCode, 400);
     const payload = JSON.stringify({ accountId: account, learnerId: learner, role: 'guardian' });
     assert.equal((await request('/api/households', {})).statusCode, 401);
     assert.equal((await request('/api/households', { ...headers, origin: 'https://evil.example' })).statusCode, 403);
@@ -135,6 +142,7 @@ test('household provisioning enforces session, CSRF, target IDs and invitation b
     for (const [path, id, body] of [
         ['/api/households', home, ''],
         ['/api/households/' + home + '/learners', learner, ''],
+        [subjectPath, subject, ''],
         [invite, invitation, payload],
     ]) {
         const response = await request(path, headers, 'POST', body);
@@ -144,6 +152,9 @@ test('household provisioning enforces session, CSRF, target IDs and invitation b
     assert.equal((await request('/api/invitations/' + invitation + '/accept', headers)).statusCode, 204);
     assert.deepEqual(calls, [
         ['household', session], ['learner', session, home],
+        ['subject', session, home, learner],
         ['invite', session, home, account, 'guardian', learner], ['accept', session, invitation],
     ]);
+    allowSubject = false;
+    assert.equal((await request(subjectPath, headers)).statusCode, 403);
 });

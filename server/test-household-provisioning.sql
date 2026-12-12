@@ -47,10 +47,20 @@ BEGIN
     THEN RAISE EXCEPTION 'Acceptance failed'; END IF;
     IF NOT EXISTS (SELECT 1 FROM learnforge.learners WHERE id=learner)
     THEN RAISE EXCEPTION 'Acceptance failed'; END IF;
+    IF learnforge.create_subject(home,learner) IS NULL
+       OR learnforge.create_subject(other_home,other_learner) IS NOT NULL
+       OR learnforge.create_subject(home,other_learner) IS NOT NULL
+    THEN RAISE EXCEPTION 'Subject write authorization failed'; END IF;
     IF learnforge.accept_invitation(invitation) IS DISTINCT FROM 'forbidden'
        OR learnforge.create_learner(home) IS NOT NULL
        OR EXISTS (SELECT 1 FROM learnforge.learners WHERE id=other_learner)
     THEN RAISE EXCEPTION 'Replay, role or cross-household isolation failed'; END IF;
+    PERFORM set_config('learnforge.session_digest',repeat('11',32),true);
+    IF learnforge.revoke_membership(home,guardian) IS DISTINCT FROM 'revoked'
+    THEN RAISE EXCEPTION 'Revocation failed'; END IF;
+    PERFORM set_config('learnforge.session_digest',repeat('12',32),true);
+    IF learnforge.create_subject(home,learner) IS NOT NULL
+    THEN RAISE EXCEPTION 'Revoked session allowed subject creation'; END IF;
 END
 $$;
 RESET ROLE;
@@ -58,6 +68,7 @@ DO $$
 BEGIN
     IF (SELECT count(*) FROM learnforge.membership_audit WHERE operation='enroll_member') <> 1
        OR has_table_privilege('learnforge_app','learnforge.membership_invitations','SELECT,INSERT,UPDATE,DELETE')
+       OR has_table_privilege('learnforge_app','learnforge.subjects','INSERT,UPDATE,DELETE')
        OR has_function_privilege('learnforge_app','learnforge.lock_current_account(uuid)','EXECUTE')
     THEN RAISE EXCEPTION 'Audit or privilege boundary failed'; END IF;
 END

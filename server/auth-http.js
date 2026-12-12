@@ -76,16 +76,17 @@ export function createAuthHandler({ identity, data, origin, csrfSecret, maxPendi
             }
             const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
             const learnerPath = /^\/api\/households\/([^/]+)\/learners$/.exec(url.pathname);
+            const subjectPath = /^\/api\/households\/([^/]+)\/learners\/([^/]+)\/subjects$/.exec(url.pathname);
             const invitePath = /^\/api\/households\/([^/]+)\/invitations$/.exec(url.pathname);
             const acceptPath = /^\/api\/invitations\/([^/]+)\/accept$/.exec(url.pathname);
-            if (req.method === 'POST' && (url.pathname === '/api/households' || learnerPath || invitePath || acceptPath)) {
+            if (req.method === 'POST' && (url.pathname === '/api/households' || learnerPath || subjectPath || invitePath || acceptPath)) {
                 if (!session) return send(res, 401);
                 const supplied = req.headers['x-csrf-token'];
                 if (req.headers.origin !== origin || typeof supplied !== 'string' ||
                     !/^[A-Za-z0-9_-]{43}$/.test(supplied) ||
                     !timingSafeEqual(Buffer.from(supplied), Buffer.from(csrf(session)))) return send(res, 403);
-                const selector = learnerPath || invitePath || acceptPath;
-                if (url.search || (selector && !uuid.test(selector[1]))) return send(res, 400);
+                const selector = learnerPath || subjectPath || invitePath || acceptPath;
+                if (url.search || (selector && !uuid.test(selector[1])) || (subjectPath && !uuid.test(subjectPath[2]))) return send(res, 400);
                 let body;
                 if (invitePath) {
                     if (req.headers['content-type']?.split(';')[0].trim() !== 'application/json') return send(res, 415);
@@ -107,6 +108,7 @@ export function createAuthHandler({ identity, data, origin, csrfSecret, maxPendi
                 try {
                     if (!await data.read(session)) return send(res, 401);
                     if (learnerPath) result = await data.createLearner(session, learnerPath[1]);
+                    else if (subjectPath) result = await data.createSubject(session, subjectPath[1], subjectPath[2]);
                     else if (invitePath) result = await data.inviteMember(session, invitePath[1], body.accountId, body.role, body.learnerId);
                     else if (acceptPath) result = await data.acceptInvitation(session, acceptPath[1]);
                     else result = await data.createHousehold(session);

@@ -29,6 +29,9 @@ export function createDataAccess(pool) {
         async createHousehold(session) {
             return write(session, 'SELECT learnforge.create_household() AS result', []);
         },
+        async createSubject(session, householdId, learnerId) {
+            return write(session, 'SELECT learnforge.create_subject($1::uuid, $2::uuid) AS result', [householdId, learnerId]);
+        },
         async createLearner(session, householdId) {
             return write(session, 'SELECT learnforge.create_learner($1::uuid) AS result', [householdId]);
         },
