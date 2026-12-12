@@ -83,15 +83,15 @@ export function createDataAccess(pool) {
                 return result;
             });
         },
-        async syncScope(session, householdId, learnerId, subjectId, operationId, baseRevision, payload) {
+        async syncScope(session, householdId, learnerId, subjectId, epoch, operationId, baseRevision, payload) {
             if (!Number.isSafeInteger(baseRevision) || baseRevision < 0) throw new Error('Invalid base revision');
             return transaction(session, 'BEGIN', async client => {
                 const { rows: [row] } = await client.query(
-                    'SELECT learnforge.sync_scope($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::bigint, $6::jsonb) AS result',
-                    [householdId, learnerId, subjectId, operationId, baseRevision, JSON.stringify(payload)]
+                    'SELECT learnforge.sync_scope_epoch($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::uuid, $6::bigint, $7::jsonb) AS result',
+                    [householdId, learnerId, subjectId, epoch, operationId, baseRevision, JSON.stringify(payload)]
                 );
                 const result = row.result;
-                if (!['unauthenticated', 'not_found', 'invalid', 'operation_mismatch', 'conflict', 'immutable_history', 'ok'].includes(result?.status)) {
+                if (!['unauthenticated', 'not_found', 'invalid', 'operation_mismatch', 'conflict', 'immutable_history', 'resnapshot_required', 'ok'].includes(result?.status)) {
                     throw new Error('Invalid sync result');
                 }
                 if (['conflict', 'immutable_history', 'ok'].includes(result.status) &&
@@ -102,21 +102,18 @@ export function createDataAccess(pool) {
             });
         },
         async readScope(session, householdId, learnerId, subjectId) {
-            return transaction(session, 'BEGIN READ ONLY', async client => {
-                const { rows: [result] } = await client.query(`
-                    SELECT learnforge.is_session_active() AS active,
-                        EXISTS (SELECT 1 FROM learnforge.subjects
-                            WHERE household_id=$1::uuid AND learner_id=$2::uuid AND id=$3::uuid) AS visible,
-                        (SELECT payload FROM learnforge.learning_scopes
-                            WHERE household_id=$1::uuid AND learner_id=$2::uuid AND subject_id=$3::uuid) AS payload,
-                        COALESCE((SELECT revision FROM learnforge.learning_scopes
-                            WHERE household_id=$1::uuid AND learner_id=$2::uuid AND subject_id=$3::uuid), 0)::text AS revision
-                `, [householdId, learnerId, subjectId]);
-                if (!result.active) return { status: 'unauthenticated' };
-                if (!result.visible) return { status: 'not_found' };
-                const revision = Number(result.revision);
-                if (!Number.isSafeInteger(revision) || revision < 0) throw new Error('Invalid scope revision');
-                return { status: 'ok', payload: result.payload, revision };
+            return transaction(session, 'BEGIN', async client => {
+                const { rows: [row] } = await client.query(
+                    'SELECT learnforge.sync_snapshot($1::uuid, $2::uuid, $3::uuid) AS result',
+                    [householdId, learnerId, subjectId]
+                );
+                const result = row.result;
+                if (['unauthenticated', 'not_found'].includes(result?.status)) return result;
+                if (result?.status !== 'ok' || typeof result.epoch !== 'string' ||
+                    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(result.epoch))
+                    throw new Error('Invalid scope snapshot');
+                if (!Number.isSafeInteger(result.revision) || result.revision < 0) throw new Error('Invalid scope revision');
+                return result;
             });
         },
         async read(session) {

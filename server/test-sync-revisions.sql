@@ -22,6 +22,7 @@ DECLARE
     op uuid := gen_random_uuid();
     stale_op uuid := gen_random_uuid();
     original jsonb; changed jsonb; outcome jsonb; conflict jsonb;
+    old_epoch uuid; fresh_epoch uuid; future_op uuid := gen_random_uuid(); epoch_op uuid := gen_random_uuid();
 BEGIN
     PERFORM set_config('learnforge.session_digest',repeat('41',32),true);
     original := jsonb_build_object('subject',jsonb_build_object('id',subject,'learnerId',learner,'name','Math'),
@@ -97,22 +98,78 @@ BEGIN
     IF (SELECT payload FROM learnforge.learning_scopes WHERE subject_id=subject) IS DISTINCT FROM changed THEN
         RAISE EXCEPTION 'Canonical legacy material not persisted';
     END IF;
+    SET LOCAL ROLE learnforge_app;
+    IF current_user <> 'learnforge_app' THEN RAISE EXCEPTION 'Application role not active'; END IF;
+    outcome := learnforge.sync_snapshot(home,learner,subject);
+    old_epoch := (outcome->>'epoch')::uuid;
+    IF old_epoch IS NULL OR outcome IS DISTINCT FROM jsonb_build_object('status','ok','epoch',old_epoch,'revision',3,'payload',changed) THEN
+        RAISE EXCEPTION 'Initial epoch snapshot mismatch';
+    END IF;
+    IF learnforge.sync_scope_epoch(home,learner,subject,old_epoch,future_op,4,changed)->>'status' IS DISTINCT FROM 'conflict' THEN
+        RAISE EXCEPTION 'Future-base conflict not recorded';
+    END IF;
+    outcome := learnforge.sync_scope_epoch(home,learner,subject,old_epoch,epoch_op,3,changed);
+    IF outcome IS DISTINCT FROM jsonb_build_object('status','ok','revision',4)
+        OR learnforge.sync_scope_epoch(home,learner,subject,old_epoch,epoch_op,3,changed) IS DISTINCT FROM outcome THEN
+        RAISE EXCEPTION 'Current epoch write or replay failed';
+    END IF;
+    RESET ROLE;
+    UPDATE learnforge.sync_epochs SET expires_at=clock_timestamp()-interval '1 second' WHERE household_id=home;
+    PERFORM set_config('learnforge.session_digest',repeat('42',32),true);
+    SET LOCAL ROLE learnforge_app;
+    IF learnforge.sync_snapshot(home,learner,subject)->>'status' IS DISTINCT FROM 'not_found'
+        OR learnforge.sync_scope_epoch(home,learner,subject,old_epoch,future_op,4,changed)->>'status' IS DISTINCT FROM 'not_found' THEN
+        RAISE EXCEPTION 'Unauthorized epoch access';
+    END IF;
+    RESET ROLE;
+    IF (SELECT epoch FROM learnforge.sync_epochs WHERE household_id=home) IS DISTINCT FROM old_epoch THEN
+        RAISE EXCEPTION 'Unauthorized access rotated epoch';
+    END IF;
+    PERFORM set_config('learnforge.session_digest',repeat('41',32),true);
+    SET LOCAL ROLE learnforge_app;
+    IF learnforge.sync_scope_epoch(home,learner,subject,old_epoch,future_op,4,changed)
+        IS DISTINCT FROM jsonb_build_object('status','resnapshot_required') THEN
+        RAISE EXCEPTION 'Expired future-base replay accepted';
+    END IF;
+    RESET ROLE;
+    IF EXISTS (SELECT 1 FROM learnforge.sync_operations WHERE household_id=home)
+        OR (SELECT revision FROM learnforge.learning_scopes WHERE subject_id=subject) IS DISTINCT FROM 4::bigint THEN
+        RAISE EXCEPTION 'Epoch rotation retained ledger or mutated scope';
+    END IF;
+    SET LOCAL ROLE learnforge_app;
+    outcome := learnforge.sync_snapshot(home,learner,subject);
+    fresh_epoch := (outcome->>'epoch')::uuid;
+    IF fresh_epoch IS NULL OR fresh_epoch=old_epoch OR outcome IS DISTINCT FROM jsonb_build_object('status','ok','epoch',fresh_epoch,'revision',4,'payload',changed) THEN
+        RAISE EXCEPTION 'Rotated snapshot mismatch';
+    END IF;
+    outcome := learnforge.sync_scope_epoch(home,learner,subject,fresh_epoch,epoch_op,4,changed);
+    IF outcome IS DISTINCT FROM jsonb_build_object('status','ok','revision',5)
+        OR learnforge.sync_scope_epoch(home,learner,subject,fresh_epoch,epoch_op,4,changed) IS DISTINCT FROM outcome THEN
+        RAISE EXCEPTION 'Fresh epoch write or replay failed';
+    END IF;
+    RESET ROLE;
+    IF has_table_privilege('learnforge_app','learnforge.sync_epochs','SELECT,INSERT,UPDATE,DELETE')
+        OR has_function_privilege('learnforge_app','learnforge.current_sync_epoch(uuid)','EXECUTE')
+        OR NOT has_function_privilege('learnforge_app','learnforge.sync_snapshot(uuid,uuid,uuid)','EXECUTE')
+        OR NOT has_function_privilege('learnforge_app','learnforge.sync_scope_epoch(uuid,uuid,uuid,uuid,uuid,bigint,jsonb)','EXECUTE') THEN
+        RAISE EXCEPTION 'Unexpected epoch privileges';
+    END IF;
     PERFORM set_config('learnforge.session_digest',repeat('42',32),true);
     IF learnforge.sync_scope(home,learner,subject,op,0,original)->>'status' IS DISTINCT FROM 'not_found' THEN
         RAISE EXCEPTION 'Unauthorized replay accepted';
     END IF;
     SET LOCAL ROLE learnforge_app;
     IF current_user <> 'learnforge_app' THEN RAISE EXCEPTION 'Application role not active'; END IF;
-    IF learnforge.delete_subject(home,learner,subject,3)->>'status' IS DISTINCT FROM 'not_found' THEN
+    IF learnforge.delete_subject(home,learner,subject,5)->>'status' IS DISTINCT FROM 'not_found' THEN
         RAISE EXCEPTION 'Unauthorized deletion accepted';
     END IF;
     PERFORM set_config('learnforge.session_digest',repeat('41',32),true);
-    IF learnforge.delete_subject(home,learner,subject,2)
-        IS DISTINCT FROM jsonb_build_object('status','conflict','revision',3) THEN
+    IF learnforge.delete_subject(home,learner,subject,4)
+        IS DISTINCT FROM jsonb_build_object('status','conflict','revision',5) THEN
         RAISE EXCEPTION 'Stale deletion accepted';
     END IF;
-    IF learnforge.delete_subject(home,learner,subject,3)->>'status' IS DISTINCT FROM 'deleted'
-        OR learnforge.delete_subject(home,learner,subject,3)->>'status' IS DISTINCT FROM 'deleted' THEN
+    IF learnforge.delete_subject(home,learner,subject,5)->>'status' IS DISTINCT FROM 'deleted'
+        OR learnforge.delete_subject(home,learner,subject,5)->>'status' IS DISTINCT FROM 'deleted' THEN
         RAISE EXCEPTION 'Deletion or repeat deletion failed';
     END IF;
     RESET ROLE;
@@ -143,7 +200,11 @@ BEGIN
     END IF;
     SET LOCAL ROLE learnforge_app;
     IF current_user <> 'learnforge_app' THEN RAISE EXCEPTION 'Application role not active'; END IF;
-    IF learnforge.delete_subject(home,learner,subject,3)->>'status' IS DISTINCT FROM 'unauthenticated' THEN
+    IF learnforge.sync_snapshot(home,learner,subject)->>'status' IS DISTINCT FROM 'unauthenticated'
+        OR learnforge.sync_scope_epoch(home,learner,subject,fresh_epoch,epoch_op,5,changed)->>'status' IS DISTINCT FROM 'unauthenticated' THEN
+        RAISE EXCEPTION 'Revoked epoch access accepted';
+    END IF;
+    IF learnforge.delete_subject(home,learner,subject,5)->>'status' IS DISTINCT FROM 'unauthenticated' THEN
         RAISE EXCEPTION 'Revoked deletion accepted';
     END IF;
     RESET ROLE;

@@ -4,6 +4,7 @@ import { createDataAccess } from '../server/data-access.js';
 import { sessionDigest } from '../server/identity.js';
 
 const token = 'a'.repeat(43);
+const epoch = '50000000-0000-0000-0000-000000000005';
 function fixture({ active = true, fail = false, rollbackFail = false, visible = true, payload = null, revision = payload === null ? '0' : '1', syncResult = { status: 'ok', revision: 1 }, deleteResult = { status: 'deleted' } } = {}) {
     const queries = [];
     const released = [];
@@ -38,9 +39,9 @@ function fixture({ active = true, fail = false, rollbackFail = false, visible = 
                 if (fail) throw new Error('query failed');
                 return { rows: [{ result: 'revoked' }] };
             }
-            if (sql.includes('FROM learnforge.learning_scopes')) {
+            if (sql.includes('sync_snapshot')) {
                 if (fail) throw new Error('query failed');
-                return { rows: [{ active, visible, payload, revision }] };
+                return { rows: [{ result: !active ? { status: 'unauthenticated' } : !visible ? { status: 'not_found' } : { status: 'ok', payload, revision: Number(revision), epoch } }] };
             }
             if (sql.includes('is_session_active')) {
                 if (fail) throw new Error('query failed');
@@ -172,17 +173,17 @@ test('household import binds JSON and rolls back failures', async () => {
     assert.equal(failure.queries.at(-1)[0], 'ROLLBACK');
 });
 
-test('scope data is selected by three bound identifiers in one read-only transaction', async () => {
+test('scope snapshot binds three identifiers and permits epoch rotation', async () => {
     const ids = ['10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000002', '30000000-0000-0000-0000-000000000003'];
     const payload = { attempts: [] };
     const { data, queries } = fixture({ payload, revision: '7' });
-    assert.deepEqual(await data.readScope(token, ...ids), { status: 'ok', payload, revision: 7 });
-    assert.equal(queries[0][0], 'BEGIN READ ONLY');
+    assert.deepEqual(await data.readScope(token, ...ids), { status: 'ok', payload, revision: 7, epoch });
+    assert.equal(queries[0][0], 'BEGIN');
     assert.equal(queries[1][0], 'SET LOCAL ROLE learnforge_app');
     assert.deepEqual(queries[3][1], ids);
-    assert.match(queries[3][0], /household_id=\$1::uuid AND learner_id=\$2::uuid AND subject_id=\$3::uuid/);
+    assert.match(queries[3][0], /sync_snapshot/);
     assert.equal(queries[4][0], 'COMMIT');
-    assert.deepEqual(await fixture().data.readScope(token, ...ids), { status: 'ok', payload: null, revision: 0 });
+    assert.deepEqual(await fixture().data.readScope(token, ...ids), { status: 'ok', payload: null, revision: 0, epoch });
     await assert.rejects(fixture({ revision: '9007199254740992' }).data.readScope(token, ...ids), /Invalid scope revision/);
     assert.deepEqual(await fixture({ visible: false }).data.readScope(token, ...ids), { status: 'not_found' });
     assert.deepEqual(await fixture({ active: false }).data.readScope(token, ...ids), { status: 'unauthenticated' });
@@ -193,14 +194,14 @@ test('scope data is selected by three bound identifiers in one read-only transac
 
 
 test('scope synchronization binds identity, revision and JSON in a scoped write transaction', async () => {
-    const ids = Array.from({ length: 4 }, (_, i) => `10000000-0000-0000-0000-00000000000${i + 1}`);
+    const ids = Array.from({ length: 5 }, (_, i) => `10000000-0000-0000-0000-00000000000${i + 1}`);
     const payload = { subject: { id: ids[2], learnerId: ids[1] }, versions: [], attempts: [] };
     const { data, queries, released } = fixture();
     assert.deepEqual(await data.syncScope(token, ...ids, 0, payload), { status: 'ok', revision: 1 });
     assert.equal(queries[0][0], 'BEGIN');
     assert.equal(queries[1][0], 'SET LOCAL ROLE learnforge_app');
     assert.deepEqual(queries[2][1], [sessionDigest(token).toString('hex')]);
-    assert.match(queries[3][0], /sync_scope/);
+    assert.match(queries[3][0], /sync_scope_epoch/);
     assert.deepEqual(queries[3][1], [...ids, 0, JSON.stringify(payload)]);
     assert.equal(queries[4][0], 'COMMIT');
     assert.deepEqual(released, [undefined]);
@@ -212,6 +213,7 @@ test('scope synchronization binds identity, revision and JSON in a scoped write 
         await assert.rejects(failure.data.syncScope(token, ...ids, 0, payload));
         assert.equal(failure.queries.at(-1)[0], 'ROLLBACK');
     }
+    assert.deepEqual(await fixture({ syncResult: { status: 'resnapshot_required' } }).data.syncScope(token, ...ids, 0, payload), { status: 'resnapshot_required' });
     const conflict = fixture({ syncResult: { status: 'conflict', revision: 2, payload } });
     assert.deepEqual(await conflict.data.syncScope(token, ...ids, 0, payload), { status: 'conflict', revision: 2, payload });
 });
