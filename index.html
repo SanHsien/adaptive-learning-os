@@ -34,6 +34,19 @@
           <div><span>尚未作答</span><strong id="dashboard-unseen">0</strong></div>
         </div>
       </section>
+      <section class="panel" aria-labelledby="cloudTitle">
+        <h3 id="cloudTitle">科目雲端同步</h3>
+        <p class="muted">手動同步目前科目。僅可選取與本機學習者及科目識別碼相符的授權家庭。</p>
+        <button id="cloudLoad" class="button secondary" type="button">讀取授權家庭</button>
+        <label for="cloudHousehold">目的家庭</label><select id="cloudHousehold" disabled></select>
+        <button id="cloudPreviewButton" class="button secondary" type="button" disabled>讀取快照並預覽</button>
+        <label for="cloudRemote">雲端目前資料</label><textarea id="cloudRemote" rows="4" readonly></textarea>
+        <label for="cloudPreview">完整送出資料</label><textarea id="cloudPreview" rows="6" readonly></textarea>
+        <label><input id="cloudConsent" type="checkbox" disabled> 我已核對目的家庭與完整資料，同意本次送出</label>
+        <button id="cloudSubmit" class="button" type="button" disabled>同步至雲端</button>
+        <button id="cloudDiscard" class="button secondary" type="button">清除預覽</button>
+        <p id="cloudStatus" role="status" aria-live="polite"></p>
+      </section>
       <div class="grid">
         <section class="panel"><div class="section-heading"><div><p class="eyebrow">01 / MATERIAL</p><h3>專屬教材</h3></div></div><p class="muted">可貼上文字或匯入 TXT、Markdown、CSV、SRT、VTT、PDF、DOCX；圖片可本機 OCR 並人工校對。影音可暫時播放；語音自動轉錄請先在自己的電腦執行 tools/transcribe_local.py，再匯入輸出的 SRT。文字須確認後才儲存。</p><label for="materialFile">選擇教材檔案</label><input id="materialFile" type="file" accept=".txt,.md,.markdown,.csv,.srt,.vtt,.pdf,.docx,.png,.jpg,.jpeg,.webp,.mp3,.wav,.m4a,.mp4,.webm"><div id="imagePanel" hidden><p class="muted">圖片僅供本機預覽及 OCR，不保存原圖。辨識結果可能有誤，請先校對。</p><img id="imagePreview" alt="待辨識的教材圖片" style="max-width:100%;max-height:360px;object-fit:contain"><button type="button" class="button secondary" id="runOcr">本機 OCR 辨識繁體中文</button></div><div id="mediaPanel" hidden><p class="muted">影音僅供本次播放，切換科目即移除；瀏覽器尚無自動語音辨識。可人工輸入，或使用本機轉錄工具產生 SRT 後重新選取檔案匯入。</p><video id="mediaPreview" controls preload="metadata" playsinline style="max-width:100%;max-height:300px"></video></div><p class="muted" id="materialOrigin"></p><form id="materialForm"><label for="material">教材內容／逐字稿</label><textarea id="material" rows="9" placeholder="貼上這位家人在此科目的教材、課綱、逐字稿或學習目標"></textarea><button class="button" type="submit">儲存教材</button></form><label for="materialVersions">教材版本歷程</label><select id="materialVersions" aria-label="選擇舊版教材"></select><button type="button" class="button secondary" id="viewMaterialVersion">檢視所選版本</button></section>
         <section class="panel">
@@ -54,6 +67,6 @@
     <section class="panel importbox"><div><h3>完整備份與還原</h3><p class="muted">完整備份包含所有學習者與科目。建議使用加密備份；請妥善保管密碼，遺失無法還原。原始資料上限 32 MB，還原會建立獨立副本。</p></div><div class="actions"><button id="exportEncrypted" type="button" class="button">匯出加密備份</button><button id="exportFull" type="button" class="button secondary">匯出未加密備份</button><label class="button secondary upload" for="importFullFile">還原完整備份<input id="importFullFile" type="file" accept=".json,application/json" hidden></label></div><dialog id="backupDialog"><form id="backupPasswordForm" method="dialog"><h3 id="backupDialogTitle">備份密碼</h3><label for="backupPassword">密碼</label><input id="backupPassword" type="password" autocomplete="off" maxlength="1024" required><div id="backupConfirmField"><label for="backupConfirm">再次輸入密碼</label><input id="backupConfirm" type="password" autocomplete="off" maxlength="1024"></div><p id="backupPasswordError" role="alert"></p><div class="actions"><button class="button" type="submit">繼續</button><button id="backupCancel" class="button secondary" type="button">取消</button></div></form></dialog></section>
     <p id="message" role="status" aria-live="polite"></p>
   </main>
-  <footer>LearnForge · 本機原型 v0.1 · 資料只保存在此瀏覽器，請定期匯出備份。</footer>
+  <footer>LearnForge · 本機原型 v0.1 · 資料預設保存在此瀏覽器；僅在確認後才送出雲端同步，請定期匯出備份。</footer>
 </body>
 </html>

@@ -52,7 +52,7 @@ Windows 可直接執行 `python tools/local_server.py` 啟動同一服務。可�
 
 ## 部署
 
-目前禁止啟用 GitHub Pages 或公開部署；GitHub Pages 不提供家人的私人登入權限。若要實際讓多位家人各自在不同裝置操作、彼此不可查看學習資料，目前已提供本機加密備份、PostgreSQL 身分與授權基礎及開發版 OIDC 登入服務與 RLS 唯讀 scope API，仍需完成同步、寫入授權及安全審查；**不得將本機 IndexedDB 的邏輯隔離誤認為安全隔離**。
+目前禁止啟用 GitHub Pages 或公開部署；GitHub Pages 不提供家人的私人登入權限。若要實際讓多位家人各自在不同裝置操作、彼此不可查看學習資料，目前已提供本機加密備份、PostgreSQL 身分與授權基礎及開發版 OIDC 登入服務與 RLS 唯讀 scope API，已實作開發版科目同步交易與明確預覽／同意的送出介面，仍需完成遠端快照套用、實際操作驗收及安全審查；**不得將本機 IndexedDB 的邏輯隔離誤認為安全隔離**。
 
 ---
 

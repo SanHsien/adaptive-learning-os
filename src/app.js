@@ -4,6 +4,9 @@ import { parseMaterialFile, parseSubtitle, validateImageFile, validateMediaFile 
 import { recognizeImage } from './ocr.js';
 import { encryptBackup, decryptBackup, ENCRYPTED_BACKUP_SCHEMA, ENCRYPTED_BACKUP_MAX_BYTES } from './encrypted-backup.js';
 
+import { createCloudSync } from './cloud-sync.js';
+import { exportSyncScope } from './storage.js';
+
 const $ = id => document.getElementById(id);
 let learnerId = '';
 let subjectId = '';
@@ -106,6 +109,7 @@ async function refreshSubjects(selectId = subjectId) {
 }
 
 async function refreshWorkspace() {
+  if (cloudScopeKey !== JSON.stringify([learnerId, subjectId]) || !cloudSubmitted) resetCloudSync();
   resetTutorPreview();
   resetSemanticSearch();
   importGeneration++;
@@ -302,6 +306,7 @@ $('addLearner').addEventListener('submit', event => { event.preventDefault(); sa
 }); });
 
 $('learner').addEventListener('change', () => safe(async () => {
+  resetCloudSync();
   resetTutorPreview();
   resetSemanticSearch();
   learnerId = $('learner').value;
@@ -827,6 +832,139 @@ $('importFile').addEventListener('change', event => safe(async () => {
     await refreshLearners(learner.id);
     notify('匯入成功：已建立全新學習者與科目，原紀錄不受影響。');
   } finally { event.target.value = ''; }
+}));
+
+let cloudGeneration = 0;
+let cloudClient = null;
+let cloudBusy = false;
+let cloudReady = false;
+let cloudScopeSession = null;
+let cloudScopeKey = null;
+let cloudSubmitted = false;
+
+function resetCloudSync() {
+  cloudGeneration++;
+  cloudClient = null;
+  cloudBusy = false;
+  cloudReady = false;
+  cloudScopeSession = null;
+  cloudScopeKey = null;
+  cloudSubmitted = false;
+  $('cloudHousehold').replaceChildren(new Option('請先讀取授權家庭', ''));
+  $('cloudHousehold').disabled = true;
+  $('cloudRemote').value = '';
+  $('cloudPreview').value = '';
+  $('cloudConsent').checked = false;
+  $('cloudStatus').textContent = '';
+  updateCloudControls();
+}
+
+function updateCloudControls() {
+  $('cloudLoad').disabled = cloudBusy || cloudReady;
+  $('cloudHousehold').disabled = cloudBusy || cloudReady || $('cloudHousehold').options.length < 2;
+  $('cloudPreviewButton').disabled = cloudBusy || cloudReady || !$('cloudHousehold').value;
+  $('cloudConsent').disabled = cloudBusy || !cloudReady;
+  $('cloudSubmit').disabled = cloudBusy || !cloudReady || !$('cloudConsent').checked;
+  $('cloudDiscard').disabled = cloudBusy;
+}
+
+async function cloudAction(action) {
+  if (cloudBusy) return;
+  const generation = cloudGeneration;
+  const current = () => generation === cloudGeneration;
+  cloudBusy = true;
+  updateCloudControls();
+  try {
+    await action(current);
+  } catch {
+    if (current()) $('cloudStatus').textContent = cloudReady
+      ? '送出結果未確認。可重送原操作，或清除並重新取得快照。'
+      : '無法取得同步資料。請確認登入及服務狀態。';
+  } finally {
+    if (current()) {
+      cloudBusy = false;
+      updateCloudControls();
+    }
+  }
+}
+
+async function readCloudScopeSession() {
+  const response = await fetch('/auth/csrf', {credentials: 'same-origin', redirect: 'error', cache: 'no-store'});
+  if (!response.ok) throw new Error('Session unavailable');
+  const {csrfToken} = await response.json();
+  if (typeof csrfToken !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(csrfToken)) throw new Error('Invalid session');
+  return csrfToken;
+}
+
+$('cloudLoad').addEventListener('click', () => cloudAction(async current => {
+  const owner = learnerId;
+  const course = subjectId;
+  $('cloudHousehold').replaceChildren(new Option('請選擇授權家庭', ''));
+  $('cloudRemote').value = '';
+  $('cloudPreview').value = '';
+  cloudScopeSession = null;
+  const token = await readCloudScopeSession();
+  if (!current()) return;
+  const response = await fetch('/api/learning-scope', {credentials: 'same-origin', redirect: 'error', cache: 'no-store'});
+  if (!response.ok) throw new Error('Scope request failed');
+  const scope = await response.json();
+  if (await readCloudScopeSession() !== token) throw new Error('Session changed');
+  if (!current()) return;
+  cloudScopeSession = token;
+  const validId = value => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
+  const households = new Set(scope.subjects.filter(s => s.id === course && s.learner_id === owner && validId(s.household_id) &&
+    scope.learners.some(l => l.id === owner && l.household_id === s.household_id)).map(s => s.household_id));
+  for (const id of households) $('cloudHousehold').add(new Option(id, id));
+  $('cloudStatus').textContent = households.size ? '請選擇目的家庭。' : '目前科目沒有相符的雲端授權。';
+}));
+
+$('cloudHousehold').addEventListener('change', updateCloudControls);
+$('cloudConsent').addEventListener('change', updateCloudControls);
+$('cloudDiscard').addEventListener('click', resetCloudSync);
+$('cloudPreviewButton').addEventListener('click', () => cloudAction(async current => {
+  const owner = learnerId;
+  const course = subjectId;
+  const householdId = $('cloudHousehold').value;
+  if (!cloudScopeSession) throw new Error('Session unavailable');
+  const client = createCloudSync({householdId, learnerId: owner, subjectId: course}, globalThis.fetch, cloudScopeSession);
+  const remote = await client.snapshot();
+  if (!current()) return;
+  if (remote.status !== 'ok') {
+    resetCloudSync();
+    $('cloudStatus').textContent = '授權已失效，請重新讀取授權家庭。';
+    return;
+  }
+  const local = await exportSyncScope(owner, course);
+  if (!current()) return;
+  const operation = await client.prepare(local);
+  if (!current()) return;
+  cloudClient = client;
+  cloudScopeKey = JSON.stringify([owner, course]);
+  cloudReady = true;
+  $('cloudRemote').value = JSON.stringify(remote, null, 2);
+  $('cloudPreview').value = JSON.stringify({destination: {householdId, learnerId: owner, subjectId: course}, operation}, null, 2);
+  $('cloudConsent').checked = false;
+  $('cloudStatus').textContent = '請核對遠端快照及完整送出內容。';
+}));
+
+$('cloudSubmit').addEventListener('click', () => cloudAction(async current => {
+  if (!cloudReady || !$('cloudConsent').checked || !cloudClient) return;
+  cloudSubmitted = true;
+  const outcome = await cloudClient.submit();
+  if (!current()) return;
+  const messages = {
+    ok: '同步成功。', access_lost: '授權已失效，請重新讀取授權家庭。',
+    conflict: '雲端版本已變更。請檢視差異後重新取得快照。',
+    immutable_history: '歷史資料不相容，請檢查雲端資料。',
+    operation_mismatch: '操作識別碼不相容，請重新取得快照。',
+    resnapshot_required: '同步期限已更新，請重新取得快照。'
+  };
+  resetCloudSync();
+  if (outcome.status === 'conflict') {
+    $('cloudRemote').value = JSON.stringify(outcome.remote, null, 2);
+    $('cloudPreview').value = JSON.stringify(outcome.proposal, null, 2);
+  }
+  $('cloudStatus').textContent = messages[outcome.status] || '同步結果未確認。';
 }));
 
 safe(() => refreshLearners(''));

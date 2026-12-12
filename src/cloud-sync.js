@@ -4,7 +4,7 @@ const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-
 const revision = value => Number.isSafeInteger(value) && value >= 0;
 
 // One explicitly selected server scope per instance. No persistent cloud cache.
-export function createCloudSync({ householdId, learnerId, subjectId }, fetcher = globalThis.fetch) {
+export function createCloudSync({ householdId, learnerId, subjectId }, fetcher = globalThis.fetch, expectedSession = null) {
   if (![householdId, learnerId, subjectId].every(uuid)) throw new Error('Invalid scope identity');
   const path = '/api/households/' + householdId + '/learners/' + learnerId + '/subjects/' + subjectId + '/data';
   let base = null;
@@ -48,7 +48,7 @@ export function createCloudSync({ householdId, learnerId, subjectId }, fetcher =
         if (pending) throw new Error('Resolve pending operation before refreshing');
         clear();
         const token = await readSessionToken();
-        if (!token) return { status: 'access_lost' };
+        if (!token || (expectedSession !== null && token !== expectedSession)) return { status: 'access_lost' };
         const result = await request(path);
         if (result.status === 'access_lost') return result;
         const { epoch, revision: current, payload } = result.body;
@@ -89,6 +89,11 @@ export function createCloudSync({ householdId, learnerId, subjectId }, fetcher =
         const result = await request(path, { method: 'POST', headers: { 'Content-Type': 'application/json',
           'X-CSRF-Token': sessionToken }, body: pending });
         if (result.status === 'access_lost') return result;
+        const currentToken = await readSessionToken();
+        if (!currentToken || currentToken !== sessionToken) {
+          clear();
+          return { status: 'access_lost' };
+        }
         const outcome = result.body;
         if (result.status === 200 && outcome.status === 'ok' && revision(outcome.revision)) {
           clear();
