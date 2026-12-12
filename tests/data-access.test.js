@@ -10,6 +10,10 @@ function fixture({ active = true, fail = false, rollbackFail = false } = {}) {
     const client = {
         async query(sql, params) {
             queries.push([sql, params]);
+            if (/learnforge\.(create_household|create_learner|invite_member|accept_invitation)\(/.test(sql)) {
+                if (fail) throw new Error('query failed');
+                return { rows: [{ result: 'created' }] };
+            }
             if (sql.includes('revoke_membership')) {
                 if (fail) throw new Error('query failed');
                 return { rows: [{ result: 'revoked' }] };
@@ -68,4 +72,31 @@ test('membership revocation uses a writable transaction, scoped role and bound t
     const failure = fixture({ fail: true });
     await assert.rejects(failure.data.revokeMembership(token, household, account), /query failed/);
     assert.equal(failure.queries.at(-1)[0], 'ROLLBACK');
+});
+
+test('household provisioning binds parameters and commits or rolls back with the scoped role', async () => {
+    const household = '20000000-0000-0000-0000-000000000001';
+    const account = '10000000-0000-0000-0000-000000000002';
+    const learner = '30000000-0000-0000-0000-000000000003';
+    const invitation = '40000000-0000-0000-0000-000000000004';
+    const cases = [
+        ['createHousehold', 'create_household', []],
+        ['createLearner', 'create_learner', [household]],
+        ['inviteMember', 'invite_member', [household, account, 'guardian', learner]],
+        ['acceptInvitation', 'accept_invitation', [invitation]],
+    ];
+    for (const [method, sqlFunction, args] of cases) {
+        const { data, queries, released } = fixture();
+        assert.equal(await data[method](token, ...args), 'created');
+        assert.equal(queries[0][0], 'BEGIN');
+        assert.equal(queries[1][0], 'SET LOCAL ROLE learnforge_app');
+        assert.deepEqual(queries[2][1], [sessionDigest(token).toString('hex')]);
+        assert.ok(queries[3][0].includes(`learnforge.${sqlFunction}(`));
+        assert.deepEqual(queries[3][1], args);
+        assert.equal(queries[4][0], 'COMMIT');
+        assert.deepEqual(released, [undefined]);
+        const failure = fixture({ fail: true });
+        await assert.rejects(failure.data[method](token, ...args), /query failed/);
+        assert.equal(failure.queries.at(-1)[0], 'ROLLBACK');
+    }
 });

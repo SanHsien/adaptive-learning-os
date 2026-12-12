@@ -2,7 +2,7 @@
 
 ## 2026-12-12｜P4 家庭成員邀請
 
-撤權修復 2846bd7：PostgreSQL CI 48953091014、CodeQL 48953091028、dependency freshness 48953091053 通過。008 migration 修正邀請帳號鎖順序、阻擋重複有效邀請，新增跨家庭及目標帳號接受測試。Node 66/66 通過；PostgreSQL CI 待驗收。
+撤權修復 2846bd7：PostgreSQL CI 48953091014、CodeQL 48953091028、dependency freshness 48953091053 通過。008 migration 修正邀請帳號鎖順序、阻擋重複有效邀請，新增跨家庭及目標帳號接受測試。Node 66/66 通過；141424a 的 PostgreSQL CI 48954673390、CodeQL 48954673406、dependency freshness 48954673356 均通過。補充資料存取交易、參數綁定與回滾回歸。
 
 ## 2026-12-12｜P4 Session 原子輪替
 
