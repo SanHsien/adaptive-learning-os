@@ -23,16 +23,49 @@ def main():
         }''')
         learner = payload['subject']['learnerId']
         subject = payload['subject']['id']
-        snapshot = {'epoch': epoch, 'revision': 1, 'payload': payload}
+        snapshot = {'epoch': epoch, 'revision': 0, 'payload': None}
+        scope = {'learners': [{'id': learner, 'household_id': household}],
+                 'subjects': [{'id': subject, 'learner_id': learner, 'household_id': household}]}
+        posts = []
+
+        def data_response(route):
+            if route.request.method == 'POST':
+                operation = route.request.post_data_json
+                assert route.request.headers['x-csrf-token'] == token[0]
+                assert operation['epoch'] == epoch
+                assert operation['baseRevision'] == snapshot['revision']
+                posts.append(operation)
+                snapshot.update(revision=snapshot['revision'] + 1, payload=operation['payload'])
+                route.fulfill(json={'status': 'ok', 'revision': snapshot['revision']})
+            else:
+                route.fulfill(json=snapshot)
+
+        def routes(page):
+            page.route('**/auth/csrf', lambda route: route.fulfill(json={'csrfToken': token[0]}))
+            page.route('**/api/learning-scope', lambda route: route.fulfill(json=scope))
+            page.route(f'**/api/households/{household}/learners/{learner}/subjects/{subject}/data', data_response)
+
+        def sync_preview(page):
+            page.locator('#cloudLoad').click()
+            expect(page.locator('#cloudHousehold option')).to_have_count(2)
+            page.locator('#cloudHousehold').select_option(household)
+            page.locator('#cloudPreviewButton').click()
+            expect(page.locator('#cloudConsent')).to_be_enabled()
+            expect(page.locator('#cloudSubmit')).to_be_disabled()
+
+        routes(source)
+        source.reload()
+        source.locator('#learner').select_option(learner)
+        source.locator('#subject').select_option(subject)
+        sync_preview(source)
+        assert not posts
+        source.locator('#cloudConsent').check()
+        source.locator('#cloudSubmit').click()
+        expect(source.locator('#cloudStatus')).to_contain_text('同步成功')
+        assert len(posts) == 1 and posts[0]['payload'] == payload
         second = browser.new_context()
         target = second.new_page()
-        target.route('**/auth/csrf', lambda route: route.fulfill(json={'csrfToken': token[0]}))
-        target.route('**/api/learning-scope', lambda route: route.fulfill(json={
-            'learners': [{'id': learner, 'household_id': household}],
-            'subjects': [{'id': subject, 'learner_id': learner, 'household_id': household}],
-        }))
-        target.route(f'**/api/households/{household}/learners/{learner}/subjects/{subject}/data',
-                     lambda route: route.fulfill(json=snapshot))
+        routes(target)
         target.goto(url)
 
         def preview():
@@ -66,10 +99,27 @@ def main():
         restored = target.evaluate('''async ([learner, subject]) =>
             (await import('/src/storage.js')).exportSyncScope(learner, subject)''', [learner, subject])
         assert restored == payload
+        updated = source.evaluate("""async ([learner, subject]) => {
+            const db = await import('/src/storage.js');
+            await db.saveMaterial(learner, subject, 'Third version');
+            return db.exportSyncScope(learner, subject);
+        }""", [learner, subject])
+        sync_preview(source)
+        source.locator('#cloudConsent').check()
+        source.locator('#cloudSubmit').click()
+        expect(source.locator('#cloudStatus')).to_contain_text('同步成功')
+        assert len(posts) == 2 and snapshot['payload'] == updated
+        sync_preview(target)
+        expect(target.locator('#cloudRestore')).to_be_disabled()
+        target.locator('#cloudRestoreConsent').check()
+        target.locator('#cloudRestore').click()
+        expect(target.locator('#cloudStatus')).to_contain_text('已還原雲端快照')
+        assert target.evaluate('''async ([learner, subject]) =>
+            (await import('/src/storage.js')).exportSyncScope(learner, subject)''', [learner, subject]) == updated
         second.close()
         first.close()
         browser.close()
-    print('Synthetic two-device snapshot: consent, changed session, changed revision, stable IDs and material history passed')
+    print('Synthetic two-device snapshot: consent, changed session, changed revision, stable IDs, material history, upload and existing-device restore passed')
 
 
 if __name__ == '__main__':
