@@ -240,3 +240,37 @@ test('household backup import requires owner authorization and remaps empty lear
     outcome = 'unauthenticated';
     assert.equal((await request(path, headers, 'POST', body)).statusCode, 401);
 });
+
+test('scope data endpoint binds session and all selectors, rejects unauthorized or malformed requests', async () => {
+    const ids = ['10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000002', '30000000-0000-0000-0000-000000000003'];
+    const path = '/api/households/' + ids[0] + '/learners/' + ids[1] + '/subjects/' + ids[2] + '/data';
+    const calls = [];
+    let result = { status: 'ok', payload: { attempts: [] } };
+    const handler = createAuthHandler({ identity: {}, data: { async readScope(...args) {
+        calls.push(args);
+        if (result instanceof Error) throw result;
+        return result;
+    } }, origin, csrfSecret: Buffer.alloc(32, 1) });
+    async function request(url, cookie = sessionCookie) {
+        const response = { headers: {}, setHeader(name, value) { this.headers[name] = value; }, end(body) { this.body = body; } };
+        await handler({ url, headers: { cookie }, method: 'GET' }, response);
+        return response;
+    }
+    assert.equal((await request(path, '')).statusCode, 401);
+    assert.equal((await request(path + '?extra=1')).statusCode, 400);
+    assert.equal((await request(path.replace(ids[1], 'bad'))).statusCode, 400);
+    assert.equal(calls.length, 0);
+    const valid = await request(path);
+    assert.equal(valid.statusCode, 200);
+    assert.equal(valid.headers['Cache-Control'], 'no-store');
+    assert.deepEqual(JSON.parse(valid.body), { payload: { attempts: [] } });
+    assert.deepEqual(calls[0], [session, ...ids]);
+    result = { status: 'ok', payload: null };
+    assert.deepEqual(JSON.parse((await request(path)).body), { payload: null });
+    result = { status: 'not_found' };
+    assert.equal((await request(path)).statusCode, 404);
+    result = { status: 'unauthenticated' };
+    assert.equal((await request(path)).statusCode, 401);
+    result = new Error('database unavailable');
+    assert.equal((await request(path)).statusCode, 503);
+});

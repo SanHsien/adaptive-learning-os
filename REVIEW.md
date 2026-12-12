@@ -1,10 +1,14 @@
 # LearnForge repository review
 
+## 2026-12-12｜P4 家庭匯入與授權資料讀取
+
+監護人指派回歸修正（8ad09c3），CI 48957544026、CodeQL 48957543970 通過。家庭匯入（95f8211）驗證 owner 授權、同名隔離、RLS、撤權及交易回滾，CI 48958929580、CodeQL 48958929538 通過。新增指定家庭／學習者／科目的唯讀 API，Node 73/73 通過；此版遠端 CI 待驗證。
+
 ## 2026-12-12｜P4 科目建立
 
 新增 009 migration、科目建立 API 與 HTTP／SQL 授權回歸（5c6aaeb）；CI 48955424377、CodeQL 48955424339、freshness 48955424379 通過。
 
-撤權交易在 010 migration 統一帳號鎖順序並於鎖定後重新檢查 actor session；新增雙連線 stale-owner 回歸，待 PostgreSQL CI。
+撤權交易在 010 migration 統一帳號鎖順序並於鎖定後重新檢查 actor session；新增雙連線 stale-owner 回歸（3b22331，2026-12-12），CI 48955772297、CodeQL 48955772246 通過。
 
 ## 2026-12-12｜P4 家庭成員邀請
 

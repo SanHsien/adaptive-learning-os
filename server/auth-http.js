@@ -85,6 +85,19 @@ export function createAuthHandler({ identity, data, origin, csrfSecret, maxPendi
                 return send(res, 200, JSON.stringify({ csrfToken: csrf(session) }));
             }
             const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+            const scopePath = /^\/api\/households\/([^/]+)\/learners\/([^/]+)\/subjects\/([^/]+)\/data$/.exec(url.pathname);
+            if (req.method === 'GET' && scopePath) {
+                if (!session) return send(res, 401);
+                if (url.search || !scopePath.slice(1).every(id => uuid.test(id))) return send(res, 400);
+                let result;
+                try { result = await data.readScope(session, ...scopePath.slice(1)); }
+                catch { return send(res, 503); }
+                if (result?.status === 'unauthenticated') return send(res, 401);
+                if (result?.status === 'not_found') return send(res, 404);
+                if (result?.status !== 'ok') return send(res, 503);
+                res.setHeader('Content-Type', 'application/json');
+                return send(res, 200, JSON.stringify({ payload: result.payload }));
+            }
             const learnerPath = /^\/api\/households\/([^/]+)\/learners$/.exec(url.pathname);
             const subjectPath = /^\/api\/households\/([^/]+)\/learners\/([^/]+)\/subjects$/.exec(url.pathname);
             const importPath = /^\/api\/households\/([^/]+)\/import$/.exec(url.pathname);

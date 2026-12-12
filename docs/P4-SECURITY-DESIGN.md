@@ -53,6 +53,8 @@
 
 009 migration 新增 session-bound 科目建立：家庭 owner、受指派監護人與學習者可於其授權學習者範圍建立科目；直接資料表寫入禁止，跨家庭、跨學習者及撤權後寫入均納入 SQL 回歸。PostgreSQL CI 48955424377 通過。
 
-010 migration 將撤權操作統一為家庭鎖、依 UUID 排序的帳號鎖及 actor session 鎖；取得鎖後重新驗證，雙連線測試涵蓋 owner session 輪替中舊憑證撤權，確認原成員及其 session 未被異動。CI 待執行。
+010 migration 將撤權操作統一為家庭鎖、依 UUID 排序的帳號鎖及 actor session 鎖；取得鎖後重新驗證，雙連線測試涵蓋 owner session 輪替中舊憑證撤權，確認原成員及其 session 未被異動。CI 48955772297、CodeQL 48955772246 通過（3b22331）。
 
-2026-12-12：012 migration 新增 owner 限定監護人指派與撤權、帳號查詢內的指派範圍及異動稽核；撤銷指派會失效該帳號所有既有 session。API 要求 CSRF、Origin 及 UUID。Node 69/69 通過，PostgreSQL CI 待驗證。
+2026-12-12：012 migration 新增 owner 限定監護人指派與撤權、帳號查詢內的指派範圍及異動稽核；撤銷指派會失效該帳號所有既有 session。API 要求 CSRF、Origin 及 UUID。Node 69/69 通過；修正回歸測試敘述執行順序後，CI 48957544026、CodeQL 48957543970 通過（8ad09c3）。
+
+2026-12-12：013 migration 與家庭匯入 API（95f8211）採 owner 限定、32 MB 上限、備份內容雜湊及引用驗證、重新映射 UUID、原子交易與 RLS。CI 48958929580、CodeQL 48958929538 通過。新增 GET /api/households/:household/learners/:learner/subjects/:subject/data，單一唯讀交易依 RLS 與三個 UUID 查詢，失效 session 回 401、不可見科目回 404、合法空科目回 payload: null；禁止快取。Node 73/73 通過，遠端 CI 待驗證。

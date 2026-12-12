@@ -68,6 +68,20 @@ export function createDataAccess(pool) {
                 return row.result;
             });
         },
+        async readScope(session, householdId, learnerId, subjectId) {
+            return transaction(session, 'BEGIN READ ONLY', async client => {
+                const { rows: [result] } = await client.query(`
+                    SELECT learnforge.is_session_active() AS active,
+                        EXISTS (SELECT 1 FROM learnforge.subjects
+                            WHERE household_id=$1::uuid AND learner_id=$2::uuid AND id=$3::uuid) AS visible,
+                        (SELECT payload FROM learnforge.learning_scopes
+                            WHERE household_id=$1::uuid AND learner_id=$2::uuid AND subject_id=$3::uuid) AS payload
+                `, [householdId, learnerId, subjectId]);
+                if (!result.active) return { status: 'unauthenticated' };
+                if (!result.visible) return { status: 'not_found' };
+                return { status: 'ok', payload: result.payload };
+            });
+        },
         async read(session) {
             return transaction(session, 'BEGIN READ ONLY', async client => {
                 const { rows: [result] } = await client.query(`
