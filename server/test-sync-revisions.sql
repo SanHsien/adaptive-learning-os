@@ -26,7 +26,19 @@ BEGIN
     PERFORM set_config('learnforge.session_digest',repeat('41',32),true);
     original := jsonb_build_object('subject',jsonb_build_object('id',subject,'learnerId',learner,'name','Math'),
         'versions',jsonb_build_array(jsonb_build_object('version',1,'content','original')),
-        'attempts',jsonb_build_array(jsonb_build_object('id',gen_random_uuid(),'answer','original')));
+        'attempts',jsonb_build_array(jsonb_build_object('id',gen_random_uuid(),'learnerId',learner,'subjectId',subject,'answer','original')));
+    IF learnforge.sync_scope(home,learner,subject,gen_random_uuid(),0,
+        jsonb_set(original,'{attempts}',(original->'attempts') || (original->'attempts')))->>'status' IS DISTINCT FROM 'invalid' THEN
+        RAISE EXCEPTION 'Duplicate attempt identity accepted';
+    END IF;
+    IF learnforge.sync_scope(home,learner,subject,gen_random_uuid(),0,
+        jsonb_set(original,'{versions}',(original->'versions') || (original->'versions')))->>'status' IS DISTINCT FROM 'invalid' THEN
+        RAISE EXCEPTION 'Duplicate material version accepted';
+    END IF;
+    IF learnforge.sync_scope(home,learner,subject,gen_random_uuid(),0,
+        jsonb_set(original,'{attempts,0,subjectId}',to_jsonb(gen_random_uuid())))->>'status' IS DISTINCT FROM 'invalid' THEN
+        RAISE EXCEPTION 'Foreign attempt scope accepted';
+    END IF;
     changed := jsonb_set(original,'{subject,name}','"Revised"');
     outcome := learnforge.sync_scope(home,learner,subject,op,0,original);
     IF outcome IS DISTINCT FROM jsonb_build_object('status','ok','revision',1) THEN
