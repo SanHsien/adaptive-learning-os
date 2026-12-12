@@ -10,6 +10,13 @@ export function createCloudSync({ householdId, learnerId, subjectId }, fetcher =
   let base = null;
   let pending = null;
   let busy = false;
+  let sessionToken = null;
+
+  function clear() {
+    base = null;
+    pending = null;
+    sessionToken = null;
+  }
 
   async function exclusive(action) {
     if (busy) throw new Error('Synchronization already in progress');
@@ -20,18 +27,28 @@ export function createCloudSync({ householdId, learnerId, subjectId }, fetcher =
   async function request(url, options = {}) {
     const response = await fetcher(url, { ...options, credentials: 'same-origin', redirect: 'error', cache: 'no-store' });
     if ([401, 403, 404].includes(response.status)) {
-      base = null;
-      pending = null;
+      clear();
       return { status: 'access_lost' };
     }
     if (!response.ok && response.status !== 409) throw new Error('Synchronization request failed: ' + response.status);
     return { status: response.status, body: await response.json() };
   }
 
+  async function readSessionToken() {
+    const result = await request('/auth/csrf');
+    if (result.status === 'access_lost') return null;
+    if (result.status !== 200 || typeof result.body?.csrfToken !== 'string' ||
+        !/^[A-Za-z0-9_-]{43}$/.test(result.body.csrfToken)) throw new Error('Invalid CSRF token');
+    return result.body.csrfToken;
+  }
+
   return {
     snapshot() {
       return exclusive(async () => {
         if (pending) throw new Error('Resolve pending operation before refreshing');
+        clear();
+        const token = await readSessionToken();
+        if (!token) return { status: 'access_lost' };
         const result = await request(path);
         if (result.status === 'access_lost') return result;
         const { epoch, revision: current, payload } = result.body;
@@ -39,6 +56,13 @@ export function createCloudSync({ householdId, learnerId, subjectId }, fetcher =
           throw new Error('Invalid server snapshot');
         }
         const data = payload === null ? null : await validateSyncScope(payload, learnerId, subjectId);
+        const currentToken = await readSessionToken();
+        if (!currentToken) return { status: 'access_lost' };
+        if (currentToken !== token) {
+          clear();
+          return { status: 'access_lost' };
+        }
+        sessionToken = token;
         base = { epoch, revision: current };
         return { status: 'ok', epoch, revision: current, payload: data };
       });
@@ -57,24 +81,27 @@ export function createCloudSync({ householdId, learnerId, subjectId }, fetcher =
     submit() {
       return exclusive(async () => {
         if (!pending) throw new Error('No approved operation');
-        const token = await request('/auth/csrf');
-        if (token.status === 'access_lost') return token;
-        if (token.status !== 200 || !/^[A-Za-z0-9_-]{43}$/.test(token.body.csrfToken)) throw new Error('Invalid CSRF token');
+        const token = await readSessionToken();
+        if (!token || token !== sessionToken) {
+          clear();
+          return { status: 'access_lost' };
+        }
         const result = await request(path, { method: 'POST', headers: { 'Content-Type': 'application/json',
-          'X-CSRF-Token': token.body.csrfToken }, body: pending });
+          'X-CSRF-Token': sessionToken }, body: pending });
         if (result.status === 'access_lost') return result;
         const outcome = result.body;
         if (result.status === 200 && outcome.status === 'ok' && revision(outcome.revision)) {
-          pending = null;
-          base = null;
+          clear();
           return { status: 'ok', revision: outcome.revision };
         }
         if (result.status === 409 && ['conflict', 'immutable_history', 'operation_mismatch', 'resnapshot_required'].includes(outcome.status)) {
+          if (['conflict', 'immutable_history'].includes(outcome.status) && !revision(outcome.revision)) {
+            throw new Error('Invalid synchronization revision');
+          }
           const proposal = JSON.parse(pending).payload;
           const remote = outcome.status === 'conflict' && outcome.payload !== null
             ? await validateSyncScope(outcome.payload, learnerId, subjectId) : null;
-          pending = null;
-          base = null;
+          clear();
           return { status: outcome.status, proposal, remote, revision: outcome.revision };
         }
         throw new Error('Invalid synchronization result');
@@ -82,8 +109,7 @@ export function createCloudSync({ householdId, learnerId, subjectId }, fetcher =
     },
     discard() {
       if (busy) throw new Error('Synchronization already in progress');
-      pending = null;
-      base = null;
+      clear();
     }
   };
 }
