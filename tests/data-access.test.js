@@ -4,7 +4,7 @@ import { createDataAccess } from '../server/data-access.js';
 import { sessionDigest } from '../server/identity.js';
 
 const token = 'a'.repeat(43);
-function fixture({ active = true, fail = false, rollbackFail = false, visible = true, payload = null } = {}) {
+function fixture({ active = true, fail = false, rollbackFail = false, visible = true, payload = null, revision = payload === null ? '0' : '1' } = {}) {
     const queries = [];
     const released = [];
     const client = {
@@ -32,7 +32,7 @@ function fixture({ active = true, fail = false, rollbackFail = false, visible = 
             }
             if (sql.includes('FROM learnforge.learning_scopes')) {
                 if (fail) throw new Error('query failed');
-                return { rows: [{ active, visible, payload }] };
+                return { rows: [{ active, visible, payload, revision }] };
             }
             if (sql.includes('is_session_active')) {
                 if (fail) throw new Error('query failed');
@@ -167,14 +167,15 @@ test('household import binds JSON and rolls back failures', async () => {
 test('scope data is selected by three bound identifiers in one read-only transaction', async () => {
     const ids = ['10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000002', '30000000-0000-0000-0000-000000000003'];
     const payload = { attempts: [] };
-    const { data, queries } = fixture({ payload });
-    assert.deepEqual(await data.readScope(token, ...ids), { status: 'ok', payload });
+    const { data, queries } = fixture({ payload, revision: '7' });
+    assert.deepEqual(await data.readScope(token, ...ids), { status: 'ok', payload, revision: 7 });
     assert.equal(queries[0][0], 'BEGIN READ ONLY');
     assert.equal(queries[1][0], 'SET LOCAL ROLE learnforge_app');
     assert.deepEqual(queries[3][1], ids);
     assert.match(queries[3][0], /household_id=\$1::uuid AND learner_id=\$2::uuid AND subject_id=\$3::uuid/);
     assert.equal(queries[4][0], 'COMMIT');
-    assert.deepEqual(await fixture().data.readScope(token, ...ids), { status: 'ok', payload: null });
+    assert.deepEqual(await fixture().data.readScope(token, ...ids), { status: 'ok', payload: null, revision: 0 });
+    await assert.rejects(fixture({ revision: '9007199254740992' }).data.readScope(token, ...ids), /Invalid scope revision/);
     assert.deepEqual(await fixture({ visible: false }).data.readScope(token, ...ids), { status: 'not_found' });
     assert.deepEqual(await fixture({ active: false }).data.readScope(token, ...ids), { status: 'unauthenticated' });
     const failed = fixture({ fail: true });

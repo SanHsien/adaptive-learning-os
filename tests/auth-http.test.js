@@ -245,7 +245,7 @@ test('scope data endpoint binds session and all selectors, rejects unauthorized 
     const ids = ['10000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000002', '30000000-0000-0000-0000-000000000003'];
     const path = '/api/households/' + ids[0] + '/learners/' + ids[1] + '/subjects/' + ids[2] + '/data';
     const calls = [];
-    let result = { status: 'ok', payload: { attempts: [] } };
+    let result = { status: 'ok', payload: { attempts: [] }, revision: 7 };
     const handler = createAuthHandler({ identity: {}, data: { async readScope(...args) {
         calls.push(args);
         if (result instanceof Error) throw result;
@@ -263,10 +263,10 @@ test('scope data endpoint binds session and all selectors, rejects unauthorized 
     const valid = await request(path);
     assert.equal(valid.statusCode, 200);
     assert.equal(valid.headers['Cache-Control'], 'no-store');
-    assert.deepEqual(JSON.parse(valid.body), { payload: { attempts: [] } });
+    assert.deepEqual(JSON.parse(valid.body), { payload: { attempts: [] }, revision: 7 });
     assert.deepEqual(calls[0], [session, ...ids]);
-    result = { status: 'ok', payload: null };
-    assert.deepEqual(JSON.parse((await request(path)).body), { payload: null });
+    result = { status: 'ok', payload: null, revision: 0 };
+    assert.deepEqual(JSON.parse((await request(path)).body), { payload: null, revision: 0 });
     result = { status: 'not_found' };
     assert.equal((await request(path)).statusCode, 404);
     result = { status: 'unauthenticated' };

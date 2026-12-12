@@ -58,3 +58,5 @@
 2026-12-12：012 migration 新增 owner 限定監護人指派與撤權、帳號查詢內的指派範圍及異動稽核；撤銷指派會失效該帳號所有既有 session。API 要求 CSRF、Origin 及 UUID。Node 69/69 通過；修正回歸測試敘述執行順序後，CI 48957544026、CodeQL 48957543970 通過（8ad09c3）。
 
 2026-12-12：013 migration 與家庭匯入 API（95f8211）採 owner 限定、32 MB 上限、備份內容雜湊及引用驗證、重新映射 UUID、原子交易與 RLS。CI 48958929580、CodeQL 48958929538 通過。新增 GET /api/households/:household/learners/:learner/subjects/:subject/data，單一唯讀交易依 RLS 與三個 UUID 查詢，失效 session 回 401、不可見科目回 404、合法空科目回 payload: null；禁止快取。Node 73/73 通過，遠端 CI 待驗證。
+
+2026-12-12：014 migration 建立私有版本與重送交易；4d8cf66 的 CI 48960184337、CodeQL 48960184293 與 dependency freshness 48960184242 通過。科目 GET 回傳同一讀取快照的 payload 與 revision（空科目為 0），Node 73/73 通過。同步寫入仍須完成穩定 ID 驗證、作答保護與刪除生命週期，私有函式暫不授權應用角色。

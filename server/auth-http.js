@@ -96,7 +96,7 @@ export function createAuthHandler({ identity, data, origin, csrfSecret, maxPendi
                 if (result?.status === 'not_found') return send(res, 404);
                 if (result?.status !== 'ok') return send(res, 503);
                 res.setHeader('Content-Type', 'application/json');
-                return send(res, 200, JSON.stringify({ payload: result.payload }));
+                return send(res, 200, JSON.stringify({ payload: result.payload, revision: result.revision }));
             }
             const learnerPath = /^\/api\/households\/([^/]+)\/learners$/.exec(url.pathname);
             const subjectPath = /^\/api\/households\/([^/]+)\/learners\/([^/]+)\/subjects$/.exec(url.pathname);

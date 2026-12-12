@@ -75,11 +75,15 @@ export function createDataAccess(pool) {
                         EXISTS (SELECT 1 FROM learnforge.subjects
                             WHERE household_id=$1::uuid AND learner_id=$2::uuid AND id=$3::uuid) AS visible,
                         (SELECT payload FROM learnforge.learning_scopes
-                            WHERE household_id=$1::uuid AND learner_id=$2::uuid AND subject_id=$3::uuid) AS payload
+                            WHERE household_id=$1::uuid AND learner_id=$2::uuid AND subject_id=$3::uuid) AS payload,
+                        COALESCE((SELECT revision FROM learnforge.learning_scopes
+                            WHERE household_id=$1::uuid AND learner_id=$2::uuid AND subject_id=$3::uuid), 0)::text AS revision
                 `, [householdId, learnerId, subjectId]);
                 if (!result.active) return { status: 'unauthenticated' };
                 if (!result.visible) return { status: 'not_found' };
-                return { status: 'ok', payload: result.payload };
+                const revision = Number(result.revision);
+                if (!Number.isSafeInteger(revision) || revision < 0) throw new Error('Invalid scope revision');
+                return { status: 'ok', payload: result.payload, revision };
             });
         },
         async read(session) {
