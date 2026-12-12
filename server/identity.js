@@ -8,13 +8,13 @@ export function sessionDigest(token) {
     return createHash('sha256').update(token).digest();
 }
 
-export async function createIdentityService({ issuer, clientId, clientSecret, redirectUri, pool }) {
+export async function createIdentityService({ issuer, clientId, clientSecret, redirectUri, pool, fetcher }) {
     const provider = new URL(issuer);
     const callback = new URL(redirectUri);
     if (provider.protocol !== 'https:' || callback.protocol !== 'https:' || callback.search || callback.hash) {
         throw new Error('HTTPS issuer and callback are required');
     }
-    const config = await oidc.discovery(provider, clientId, clientSecret);
+    const config = await oidc.discovery(provider, clientId, clientSecret, undefined, fetcher ? { [oidc.customFetch]: fetcher } : undefined);
     oidc.enableNonRepudiationChecks(config);
     return {
         async begin() {
