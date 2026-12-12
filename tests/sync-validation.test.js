@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { validateSyncScope, contentHash } from '../src/backup-validation.js';
+import { validateSyncScope, contentHash, prepareFullBackup } from '../src/backup-validation.js';
 
 const learnerId = '00000000-0000-4000-8000-000000000001';
 const subjectId = '00000000-0000-4000-8000-000000000002';
@@ -40,4 +40,21 @@ test('sync validation rejects foreign scope, duplicate IDs and corrupt history',
     mutate(payload);
     await assert.rejects(validateSyncScope(payload, learnerId, subjectId));
   }
+});
+
+test('imported backup history is already canonical for synchronization', async () => {
+  const payload = await fixture();
+  const source = {name: 'lesson.txt', type: 'text/plain', privateMetadata: 'discard'};
+  payload.subject.materialSource = source;
+  payload.versions[0].source = source;
+  payload.versions[0].privateMetadata = 'discard';
+  payload.versions[0].createdAt = '2026-01-01T08:00:00+08:00';
+  const groups = await prepareFullBackup({schema: 'adaptive-learning-os/full-v1', learners: [{
+    name: 'Learner', subjects: [{subject: payload.subject, materialVersions: payload.versions, attempts: payload.attempts}]
+  }]});
+  const scope = groups[0].scopes[0];
+  const canonical = await validateSyncScope(scope, groups[0].learner.id, scope.subject.id);
+  assert.deepEqual(scope, canonical);
+  assert.deepEqual(scope.versions[0].source, {name: 'lesson.txt', type: 'text/plain'});
+  assert.equal(scope.versions[0].createdAt, '2026-01-01T08:00:00+08:00');
 });

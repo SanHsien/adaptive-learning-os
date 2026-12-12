@@ -41,15 +41,24 @@ async function validateScopeHistory(backup) {
   return subjectName;
 }
 
+function canonicalSource(value) {
+  return value == null ? null : {name: value.name, type: value.type};
+}
+
+function canonicalVersion(entry) {
+  return {version: entry.version, content: entry.content, source: canonicalSource(entry.source),
+    contentHash: entry.contentHash, parserStatus: entry.parserStatus, createdAt: entry.createdAt};
+}
+
 export async function prepareScope(backup, learner) {
   const subjectName = await validateScopeHistory(backup);
-  const subject = { id: newId(), learnerId: learner.id, name: subjectName, material: backup.subject.material ?? '', materialVersion: backup.subject.materialVersion || (backup.subject.material ? 1 : 0), materialSource: backup.subject.materialSource || null, createdAt: new Date().toISOString() };
+  const subject = { id: newId(), learnerId: learner.id, name: subjectName, material: backup.subject.material ?? '', materialVersion: backup.subject.materialVersion || (backup.subject.material ? 1 : 0), materialSource: canonicalSource(backup.subject.materialSource), createdAt: new Date().toISOString() };
   const catalog = validateCatalog(backup.subject.concepts, backup.subject.questions);
   const conceptIds = new Map(catalog.concepts.map(c => [c.id, newId()]));
   const questionIds = new Map(catalog.questions.map(q => [q.id, newId()]));
   subject.concepts = catalog.concepts.map(c => ({...c, id: conceptIds.get(c.id)}));
   subject.questions = catalog.questions.map(q => ({...q, id: questionIds.get(q.id), conceptId: conceptIds.get(q.conceptId)}));
-  const versions = backup.materialVersions || (subject.materialVersion ? [{version: subject.materialVersion, content: subject.material, source: subject.materialSource, contentHash: null, parserStatus:'confirmed', createdAt: subject.createdAt}] : []);
+  const versions = backup.materialVersions?.map(canonicalVersion) || (subject.materialVersion ? [{version: subject.materialVersion, content: subject.material, source: subject.materialSource, contentHash: null, parserStatus:'confirmed', createdAt: subject.createdAt}] : []);
   const attempts = backup.attempts.map(a => {
     const fields = validateAttempt(a);
     if (fields.questionId != null) fields.questionId = questionIds.get(fields.questionId);
@@ -86,11 +95,9 @@ export async function validateSyncScope(payload, learnerId, subjectId) {
     return {...validateAttempt(attempt), id: attempt.id, learnerId, subjectId, scope,
       createdAt: attempt.createdAt, materialVersion: attempt.materialVersion};
   });
-  const source = value => value == null ? null : {name: value.name, type: value.type};
-  const versions = payload.versions.map(entry => ({version: entry.version, content: entry.content,
-    source: source(entry.source), contentHash: entry.contentHash, parserStatus: entry.parserStatus, createdAt: entry.createdAt}));
+  const versions = payload.versions.map(canonicalVersion);
   return {subject: {id: subjectId, learnerId, name: subjectName, material: subject.material,
-    materialVersion: subject.materialVersion, materialSource: source(subject.materialSource),
+    materialVersion: subject.materialVersion, materialSource: canonicalSource(subject.materialSource),
     createdAt: subject.createdAt, ...catalog, materialHistoryMigrated: true}, versions, attempts};
 }
 
