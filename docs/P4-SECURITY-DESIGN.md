@@ -35,4 +35,4 @@
 
 2026-12-12 本機加密備份階段：Chrome 合成資料實測涵蓋取消、密碼確認不符、加密下載、錯誤密碼無新增資料、正確密碼還原獨立副本。可重現入口 `python tools/encrypted_backup_browser_smoke.py`。此紀錄不涵蓋雲端帳號授權或獨立安全審查。
 
-2026-12-12：`server/001-identity.sql` 與 `server/002-access.sql` 建立帳號／家庭／成員／學習者／科目／session 資料模型及 session-bound RLS 讀取政策。`server/003-sessions.sql` 加入 32-byte SHA-256 token digest 的 session 核發與撤銷函式，session 有效期暫定 8 小時，函式執行權限預設撤銷，待可信任身分後端角色設定後再授權。`server/test-access.sql` 與 `server/test-sessions.sql` 使用合成資料測試跨家庭、角色、撤權、直接寫入拒絕、issuer 隔離、重複 token digest 回滾及非可信角色不能核發／撤銷；CI 已納入全部 migration 與 SQL 測試。實際 PostgreSQL CI 結果待本次提交後確認；OIDC 登入、應用服務角色、授權寫入與同步 API 尚未完成。
+2026-12-12：`server/001-identity.sql` 至 `server/003-sessions.sql` 建立帳號／家庭／成員／學習者／科目／session 模型、session-bound RLS 讀取政策及 32-byte token digest 核發／撤銷函式，session 有效期暫定 8 小時。`server/004-roles.sql` 將應用角色限制為學習者／科目唯讀，並將 session 管理函式只授權給獨立身分後端角色；兩者均為 NOLOGIN、NOSUPERUSER、NOBYPASSRLS，實際服務登入角色須另行佈署及授予角色成員資格。SQL 測試涵蓋跨家庭、角色、撤權、無效／重複 digest 回滾、非可信角色拒絕及角色最小權限。OIDC 登入、授權寫入與同步 API 尚未完成。
