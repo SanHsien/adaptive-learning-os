@@ -1,7 +1,7 @@
 # LearnForge repository review
 ## 2026-12-12｜P4 Session 原子輪替
 
-修復 OIDC callback 分開核發及撤銷 session 的交易一致性問題（`f571927`，2026-12-12）。PostgreSQL 單一交易輪替，失敗回滾、已撤銷 token 重放拒絕及最小權限回歸；Node 62/62、CI 48942267244、CodeQL 48942267188、dependency freshness 48942267259 通過。實際雙連線並行及完整撤權尚待驗證。
+修復 OIDC callback 分開核發及撤銷 session 的交易一致性問題（`f571927`，2026-12-12）。PostgreSQL 單一交易輪替，失敗回滾、已撤銷 token 重放拒絕及最小權限回歸；Node 62/62、CI 48942267244、CodeQL 48942267188、dependency freshness 48942267259 通過。雙連線競爭測試（`e573270`，2026-12-12）CI 48943791314、CodeQL 48943791343、dependency freshness 48943791395 均成功；完整撤權待驗收。
 
 ## 2026-12-11｜P2 與維護文件
 

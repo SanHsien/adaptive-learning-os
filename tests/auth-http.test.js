@@ -29,7 +29,7 @@ function fixture() {
 
 test('failed login preserves existing session and consumes transaction', async () => {
     const { request, revoked } = fixture();
-    const start = await request('/auth/login');
+    const start = await request('/auth/login', { cookie: sessionCookie });
     assert.equal(start.statusCode, 303);
     const login = start.headers['Set-Cookie'].split(';')[0];
     const headers = { cookie: `${sessionCookie}; ${login}` };
@@ -40,7 +40,7 @@ test('failed login preserves existing session and consumes transaction', async (
 
 test('successful login rotates session and logout requires origin and CSRF', async () => {
     const { request, revoked } = fixture();
-    const start = await request('/auth/login');
+    const start = await request('/auth/login', { cookie: sessionCookie });
     assert.match(start.headers['Set-Cookie'], /Secure; HttpOnly; SameSite=Lax/);
     const login = start.headers['Set-Cookie'].split(';')[0];
     const callback = await request('/auth/callback?code=valid', { cookie: `${sessionCookie}; ${login}` });
@@ -69,4 +69,17 @@ test('learning scope and CSRF reject unknown, revoked and duplicate sessions', a
     revoked.push(session);
     assert.equal((await request('/api/learning-scope', { cookie: sessionCookie })).statusCode, 401);
     assert.equal((await request('/auth/csrf', { cookie: sessionCookie })).statusCode, 401);
+});
+
+test('revoked cookie permits a new login but changed cookies reject callbacks', async () => {
+    const { request, revoked } = fixture();
+    revoked.push(session);
+    const start = await request('/auth/login', { cookie: sessionCookie });
+    const login = start.headers['Set-Cookie'].split(';')[0];
+    const callback = await request('/auth/callback?code=valid', { cookie: login + '; ' + sessionCookie });
+    assert.equal(callback.statusCode, 303);
+    assert.deepEqual(revoked, [session]);
+    const next = await request('/auth/login', { cookie: sessionCookie });
+    const nextLogin = next.headers['Set-Cookie'].split(';')[0];
+    assert.equal((await request('/auth/callback?code=valid', { cookie: nextLogin })).statusCode, 400);
 });

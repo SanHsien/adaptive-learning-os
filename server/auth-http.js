@@ -30,10 +30,16 @@ export function createAuthHandler({ identity, data, origin, csrfSecret, maxPendi
             if (req.method === 'GET' && url.pathname === '/auth/login') {
                 for (const [id, entry] of pending) if (entry.expires <= Date.now()) pending.delete(id);
                 if (pending.size >= maxPending) return send(res, 503);
+                let predecessor = session;
+                if (session) {
+                    try { if (!await data.read(session)) predecessor = null; }
+                    catch { return send(res, 503); }
+                }
+                if (pending.size >= maxPending) return send(res, 503);
                 const id = token();
                 const previous = readCookie(req, LOGIN);
                 if (previous) pending.delete(previous);
-                const entry = { expires: Date.now() + TTL * 1000 };
+                const entry = { expires: Date.now() + TTL * 1000, predecessor, browserSession: session };
                 pending.set(id, entry);
                 try { Object.assign(entry, await identity.begin()); } catch (error) { pending.delete(id); throw error; }
                 res.setHeader('Set-Cookie', cookie(LOGIN, id, TTL));
@@ -46,7 +52,8 @@ export function createAuthHandler({ identity, data, origin, csrfSecret, maxPendi
                 pending.delete(id);
                 res.setHeader('Set-Cookie', cookie(LOGIN, '', 0));
                 if (!entry?.transaction || entry.expires <= Date.now()) return send(res, 400);
-                const fresh = await identity.finish(url.href, entry.transaction, session);
+                if (session !== entry.browserSession) return send(res, 400);
+                const fresh = await identity.finish(url.href, entry.transaction, entry.predecessor);
                 sessionDigest(fresh);
                 res.setHeader('Set-Cookie', [cookie(LOGIN, '', 0), cookie(SESSION, fresh, 28800)]);
                 res.setHeader('Location', '/');
