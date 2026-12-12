@@ -101,6 +101,8 @@ BEGIN
     IF learnforge.sync_scope(home,learner,subject,op,0,original)->>'status' IS DISTINCT FROM 'not_found' THEN
         RAISE EXCEPTION 'Unauthorized replay accepted';
     END IF;
+    SET LOCAL ROLE learnforge_app;
+    IF current_user <> 'learnforge_app' THEN RAISE EXCEPTION 'Application role not active'; END IF;
     IF learnforge.delete_subject(home,learner,subject,3)->>'status' IS DISTINCT FROM 'not_found' THEN
         RAISE EXCEPTION 'Unauthorized deletion accepted';
     END IF;
@@ -113,6 +115,7 @@ BEGIN
         OR learnforge.delete_subject(home,learner,subject,3)->>'status' IS DISTINCT FROM 'deleted' THEN
         RAISE EXCEPTION 'Deletion or repeat deletion failed';
     END IF;
+    RESET ROLE;
     IF EXISTS (SELECT 1 FROM learnforge.learning_scopes WHERE subject_id=subject)
         OR EXISTS (SELECT 1 FROM learnforge.sync_operations WHERE subject_id=subject)
         OR EXISTS (SELECT 1 FROM learnforge.subjects WHERE id=subject)
@@ -129,14 +132,21 @@ BEGIN
     EXCEPTION WHEN check_violation THEN NULL;
     END;
     IF has_table_privilege('learnforge_app','learnforge.subject_tombstones','SELECT,INSERT,UPDATE,DELETE')
-        OR has_function_privilege('learnforge_app','learnforge.delete_subject(uuid,uuid,uuid,bigint)','EXECUTE') THEN
-        RAISE EXCEPTION 'Premature deletion privilege';
+        OR NOT has_function_privilege('learnforge_app','learnforge.delete_subject(uuid,uuid,uuid,bigint)','EXECUTE')
+        OR has_function_privilege('learnforge_identity_backend','learnforge.delete_subject(uuid,uuid,uuid,bigint)','EXECUTE') THEN
+        RAISE EXCEPTION 'Unexpected deletion privileges';
     END IF;
     UPDATE learnforge.sessions SET revoked_at=now() WHERE token_digest=decode(repeat('41',32),'hex');
     PERFORM set_config('learnforge.session_digest',repeat('41',32),true);
     IF learnforge.sync_scope(home,learner,subject,op,0,original)->>'status' IS DISTINCT FROM 'unauthenticated' THEN
         RAISE EXCEPTION 'Revoked replay accepted';
     END IF;
+    SET LOCAL ROLE learnforge_app;
+    IF current_user <> 'learnforge_app' THEN RAISE EXCEPTION 'Application role not active'; END IF;
+    IF learnforge.delete_subject(home,learner,subject,3)->>'status' IS DISTINCT FROM 'unauthenticated' THEN
+        RAISE EXCEPTION 'Revoked deletion accepted';
+    END IF;
+    RESET ROLE;
     IF has_table_privilege('learnforge_app','learnforge.sync_operations','SELECT,INSERT,UPDATE,DELETE') THEN
         RAISE EXCEPTION 'Direct ledger privilege';
     END IF;
