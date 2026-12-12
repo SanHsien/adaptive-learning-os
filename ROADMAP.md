@@ -20,7 +20,7 @@
 | 項目 | 為什麼 | 驗收方式 | 建議執行者 | 證據 |
 | --- | --- | --- | --- | --- |
 | P3 AI 自適應診斷、語意搜尋與家教 | 本機診斷、搜尋、儀表板及多模型家教已實作；合成搜尋匹配 47/62，品質與真實供應商教學評量仍待完成；Qwen3 0.6B／4B 未採納為預設 | 依 [P3 評量規準](docs/P3-EVALUATION.md)；第三方 AI 傳輸須逐次預覽並同意 | 開發代理 | [P3 評量](docs/P3-EVALUATION.md) |
-| P4 帳號、授權、雲端同步與加密備份 | 本機加密備份完成；PostgreSQL 身分模型、RLS 讀取政策、session 函式及角色隔離已加入 CI；OIDC HTTP 登入流程與 RSA 簽章／PKCE 負向測試已加入，僅為合成供應商驗證 | 完成真實 OIDC／TLS 瀏覽器整合、session 生命週期與輪替、授權讀寫、同步及獨立安全與隱私審查 | 開發代理 | [P4 安全設計](docs/P4-SECURITY-DESIGN.md) |
+| P4 帳號、授權、雲端同步與加密備份 | 本機加密備份完成；PostgreSQL 身分模型、RLS 讀取政策、session 函式及角色隔離已加入 CI；OIDC HTTP 登入流程與 RSA 簽章／PKCE 負向測試已加入，僅為合成供應商驗證；session 原子輪替及回歸測試已實作，PostgreSQL 實測待 CI | 完成真實 OIDC／TLS 瀏覽器整合、session 生命週期與撤權、授權讀寫、同步及獨立安全與隱私審查 | 開發代理 | [P4 安全設計](docs/P4-SECURITY-DESIGN.md) |
 
 ## 中期：等條件成立再做
 

@@ -46,14 +46,8 @@ export function createAuthHandler({ identity, data, origin, csrfSecret, maxPendi
                 pending.delete(id);
                 res.setHeader('Set-Cookie', cookie(LOGIN, '', 0));
                 if (!entry?.transaction || entry.expires <= Date.now()) return send(res, 400);
-                const fresh = await identity.finish(url.href, entry.transaction);
+                const fresh = await identity.finish(url.href, entry.transaction, session);
                 sessionDigest(fresh);
-                if (session) {
-                    try { await identity.revoke(session); } catch (error) {
-                        await identity.revoke(fresh);
-                        throw error;
-                    }
-                }
                 res.setHeader('Set-Cookie', [cookie(LOGIN, '', 0), cookie(SESSION, fresh, 28800)]);
                 res.setHeader('Location', '/');
                 return send(res, 303);

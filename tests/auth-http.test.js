@@ -11,8 +11,9 @@ function fixture() {
     const revoked = [];
     const identity = {
         async begin() { return { url: new URL('https://issuer.example/authorize'), transaction: {} }; },
-        async finish(url) {
+        async finish(url, transaction, previousSession) {
             if (!new URL(url).searchParams.has('code')) throw new Error('Invalid callback');
+            if (previousSession) revoked.push(previousSession);
             return fresh;
         },
         async revoke(value) { revoked.push(value); },

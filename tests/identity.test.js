@@ -57,7 +57,7 @@ test('OIDC signed identity issues only an opaque session digest and rejects a re
     assert.equal(authorization.url.searchParams.get('nonce'), authorization.transaction.nonce);
     const token = await service.finish(callback, authorization.transaction);
     assert.match(token, /^[A-Za-z0-9_-]{43}$/);
-    assert.deepEqual(queries, [['SELECT learnforge.issue_session($1, $2, $3)', [issuer, 'synthetic-account', sessionDigest(token)]]]);
+    assert.deepEqual(queries, [['SELECT learnforge.rotate_session($1, $2, $3, $4)', [issuer, 'synthetic-account', sessionDigest(token), null]]]);
     await assert.rejects(service.finish(callback, authorization.transaction));
     assert.equal(queries.length, 1);
 });

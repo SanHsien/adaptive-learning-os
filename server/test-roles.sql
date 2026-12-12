@@ -40,8 +40,10 @@ BEGIN
         RAISE EXCEPTION 'Application can administer sessions';
     END IF;
 
-    IF NOT has_function_privilege('learnforge_identity_backend',
+    IF has_function_privilege('learnforge_identity_backend',
         'learnforge.issue_session(text, text, bytea)', 'EXECUTE')
+       OR NOT has_function_privilege('learnforge_identity_backend', 'learnforge.rotate_session(text, text, bytea, bytea)', 'EXECUTE')
+       OR has_function_privilege('learnforge_app', 'learnforge.rotate_session(text, text, bytea, bytea)', 'EXECUTE')
        OR NOT has_function_privilege('learnforge_identity_backend',
         'learnforge.revoke_session(bytea)', 'EXECUTE') THEN
         RAISE EXCEPTION 'Identity backend cannot administer sessions';

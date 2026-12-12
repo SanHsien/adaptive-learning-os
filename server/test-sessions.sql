@@ -43,6 +43,41 @@ BEGIN
     END IF;
 END
 $$;
+DO $$
+DECLARE
+    old_digest bytea := decode(repeat('b1',32),'hex');
+    new_digest bytea := decode(repeat('b2',32),'hex');
+    account uuid;
+BEGIN
+    account := learnforge.rotate_session('rotation-issuer','rotation-user',old_digest,NULL);
+    PERFORM learnforge.rotate_session('rotation-issuer','rotation-user',new_digest,NULL);
+    BEGIN
+        PERFORM learnforge.rotate_session('rotation-issuer','rotation-user',new_digest,old_digest);
+        RAISE EXCEPTION 'Duplicate successor accepted';
+    EXCEPTION WHEN unique_violation THEN NULL;
+    END;
+    IF NOT EXISTS (SELECT 1 FROM learnforge.sessions WHERE token_digest = old_digest AND revoked_at IS NULL) THEN
+        RAISE EXCEPTION 'Rotation rollback failed';
+    END IF;
+    new_digest := decode(repeat('b3',32),'hex');
+    IF learnforge.rotate_session('rotation-issuer','rotation-user',new_digest,old_digest) <> account THEN
+        RAISE EXCEPTION 'Rotation changed account';
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM learnforge.sessions WHERE token_digest = old_digest AND revoked_at IS NOT NULL)
+       OR NOT EXISTS (SELECT 1 FROM learnforge.sessions WHERE token_digest = new_digest AND revoked_at IS NULL) THEN
+        RAISE EXCEPTION 'Rotation state incorrect';
+    END IF;
+    BEGIN
+        PERFORM learnforge.rotate_session('rotation-issuer','rotation-user',decode(repeat('b4',32),'hex'),old_digest);
+        RAISE EXCEPTION 'Replay accepted';
+    EXCEPTION WHEN OTHERS THEN
+        IF SQLERRM <> 'Previous session was revoked' THEN RAISE; END IF;
+    END;
+    IF EXISTS (SELECT 1 FROM learnforge.sessions WHERE token_digest = decode(repeat('b4',32),'hex')) THEN
+        RAISE EXCEPTION 'Replay left a successor';
+    END IF;
+END
+$$;
 CREATE ROLE learnforge_test_session_reader NOLOGIN NOSUPERUSER NOBYPASSRLS;
 GRANT USAGE ON SCHEMA learnforge TO learnforge_test_session_reader;
 SET LOCAL ROLE learnforge_test_session_reader;

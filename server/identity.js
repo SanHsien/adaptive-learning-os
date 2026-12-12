@@ -31,7 +31,7 @@ export async function createIdentityService({ issuer, clientId, clientSecret, re
             });
             return { url, transaction: { verifier, state, nonce } };
         },
-        async finish(currentUrl, transaction) {
+        async finish(currentUrl, transaction, previousSession = null) {
             const actual = new URL(currentUrl);
             if (actual.origin !== callback.origin || actual.pathname !== callback.pathname || actual.hash) {
                 throw new Error('Invalid callback URL');
@@ -50,7 +50,7 @@ export async function createIdentityService({ issuer, clientId, clientSecret, re
                 throw new Error('Invalid identity');
             }
             const token = randomBytes(32).toString('base64url');
-            await pool.query('SELECT learnforge.issue_session($1, $2, $3)', [claims.iss, claims.sub, sessionDigest(token)]);
+            await pool.query('SELECT learnforge.rotate_session($1, $2, $3, $4)', [claims.iss, claims.sub, sessionDigest(token), previousSession === null ? null : sessionDigest(previousSession)]);
             return token;
         },
         async revoke(token) {
