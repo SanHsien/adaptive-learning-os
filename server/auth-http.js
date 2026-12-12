@@ -1,0 +1,80 @@
+import { randomBytes, createHmac, timingSafeEqual } from 'node:crypto';
+import { sessionDigest } from './identity.js';
+
+const SESSION = '__Host-learnforge-session';
+const LOGIN = '__Host-learnforge-login';
+const TTL = 300;
+const cookie = (name, value, age) => `${name}=${value}; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=${age}`;
+const token = () => randomBytes(32).toString('base64url');
+function readCookie(req, name) {
+    const matches = (req.headers.cookie ?? '').split(';').map(x => x.trim()).filter(x => x.startsWith(`${name}=`));
+    const value = matches.length === 1 ? matches[0].slice(name.length + 1) : '';
+    return /^[A-Za-z0-9_-]{43}$/.test(value) ? value : null;
+}
+
+export function createAuthHandler({ identity, origin, csrfSecret, maxPending = 1000 }) {
+    if (new URL(origin).origin !== origin || !origin.startsWith('https://') || !Buffer.isBuffer(csrfSecret) || csrfSecret.length < 32) {
+        throw new Error('HTTPS origin and a 32-byte CSRF secret are required');
+    }
+    const pending = new Map();
+    const csrf = session => createHmac('sha256', csrfSecret).update(session).digest('base64url');
+    const send = (res, status, body = '') => { res.statusCode = status; res.end(body); };
+    return async (req, res) => {
+        res.setHeader('Cache-Control', 'no-store');
+        res.setHeader('Referrer-Policy', 'no-referrer');
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        try {
+            const url = new URL(req.url, origin);
+            if (url.origin !== origin) return send(res, 400);
+            const session = readCookie(req, SESSION);
+            if (req.method === 'GET' && url.pathname === '/auth/login') {
+                for (const [id, entry] of pending) if (entry.expires <= Date.now()) pending.delete(id);
+                if (pending.size >= maxPending) return send(res, 503);
+                const id = token();
+                const previous = readCookie(req, LOGIN);
+                if (previous) pending.delete(previous);
+                const entry = { expires: Date.now() + TTL * 1000 };
+                pending.set(id, entry);
+                try { Object.assign(entry, await identity.begin()); } catch (error) { pending.delete(id); throw error; }
+                res.setHeader('Set-Cookie', cookie(LOGIN, id, TTL));
+                res.setHeader('Location', entry.url.href);
+                return send(res, 303);
+            }
+            if (req.method === 'GET' && url.pathname === '/auth/callback') {
+                const id = readCookie(req, LOGIN);
+                const entry = pending.get(id);
+                pending.delete(id);
+                res.setHeader('Set-Cookie', cookie(LOGIN, '', 0));
+                if (!entry?.transaction || entry.expires <= Date.now()) return send(res, 400);
+                const fresh = await identity.finish(url.href, entry.transaction);
+                sessionDigest(fresh);
+                if (session) {
+                    try { await identity.revoke(session); } catch (error) {
+                        await identity.revoke(fresh);
+                        throw error;
+                    }
+                }
+                res.setHeader('Set-Cookie', [cookie(LOGIN, '', 0), cookie(SESSION, fresh, 28800)]);
+                res.setHeader('Location', '/');
+                return send(res, 303);
+            }
+            if (req.method === 'GET' && url.pathname === '/auth/csrf') {
+                if (!session) return send(res, 401);
+                res.setHeader('Content-Type', 'application/json');
+                return send(res, 200, JSON.stringify({ csrfToken: csrf(session) }));
+            }
+            if (req.method === 'POST' && url.pathname === '/auth/logout') {
+                if (!session) return send(res, 401);
+                const supplied = req.headers['x-csrf-token'];
+                const expected = csrf(session);
+                if (req.headers.origin !== origin || typeof supplied !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(supplied) || !timingSafeEqual(Buffer.from(supplied), Buffer.from(expected))) return send(res, 403);
+                await identity.revoke(session);
+                res.setHeader('Set-Cookie', cookie(SESSION, '', 0));
+                return send(res, 204);
+            }
+            return send(res, 404);
+        } catch {
+            return send(res, 400);
+        }
+    };
+}

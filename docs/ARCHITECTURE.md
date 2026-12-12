@@ -121,7 +121,7 @@ CI（`.github/workflows/ci.yml`）在 push／PR 到 `main` 或手動觸發（`wo
 匯入單一 scope JSON -> 格式檢查 -> 建立新家人/科目與作答副本
 ```
 
-目前沒有帳號級後端或自動 AI 傳輸；subject 的 `material`、`materialVersion`、`materialSource` 保留目前最新版供舊程式使用。IndexedDB v2 新增 `materials` store，以 `learnerId:subjectId` scope 索引保存每版全文、來源、SHA-256、確認狀態、建立時間；作答紀錄保留當時 `materialVersion`。升級舊資料庫後，第一次更新舊科目會保留既有最新版；無法憑空還原升級前已被覆蓋的更早版本。單科 JSON 備份沿用 v1 schema 並相容舊資料。完整備份 `adaptive-learning-os/full-v1` 以一筆唯讀交易取得四個 stores 的一致快照，包含無科目的學習者；匯入先驗證格式、所有教材雜湊及引用，再以一筆寫入交易新增學習者、科目及重映射的題庫 ID。完整備份上限 32 MiB、1,000 位學習者、1,000 科、100,000 筆作答，並沿用單科限制。未加密。最早保留版本若為舊版遷移的空雜湊，允許引用更早的未保存版本，但不重建缺失全文。固定複習間隔不代表已校準的個人化模型。
+目前瀏覽器仍以本機資料庫運作，尚未接上開發中的帳號後端，也沒有自動 AI 傳輸；subject 的 `material`、`materialVersion`、`materialSource` 保留目前最新版供舊程式使用。IndexedDB v2 新增 `materials` store，以 `learnerId:subjectId` scope 索引保存每版全文、來源、SHA-256、確認狀態、建立時間；作答紀錄保留當時 `materialVersion`。升級舊資料庫後，第一次更新舊科目會保留既有最新版；無法憑空還原升級前已被覆蓋的更早版本。單科 JSON 備份沿用 v1 schema 並相容舊資料。完整備份 `adaptive-learning-os/full-v1` 以一筆唯讀交易取得四個 stores 的一致快照，包含無科目的學習者；匯入先驗證格式、所有教材雜湊及引用，再以一筆寫入交易新增學習者、科目及重映射的題庫 ID。完整備份上限 32 MiB、1,000 位學習者、1,000 科、100,000 筆作答，並沿用單科限制。可選用加密完整備份，明文 JSON 仍可明示匯出。最早保留版本若為舊版遷移的空雜湊，允許引用更早的未保存版本，但不重建缺失全文。固定複習間隔不代表已校準的個人化模型。
 
 ## 後續資料模型設計限制
 

@@ -34,7 +34,7 @@ jobs:
         run: npm test
       - name: JavaScript syntax
         run: |
-          for file in src/*.js tests/*.js; do node --check "$file"; done
+          for file in src/*.js server/*.js tests/*.js; do node --check "$file"; done
       - name: PostgreSQL authorization
         run: |
           sudo systemctl start postgresql

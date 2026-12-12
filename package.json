@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "test": "node --test",
-    "serve": "python tools/local_server.py"
+    "serve": "python tools/local_server.py",
+    "serve:auth": "node server/start-auth.js"
   },
   "devDependencies": {
     "@tesseract.js-data/chi_tra": "^1.0.0",
@@ -13,5 +14,9 @@
     "mammoth": "^1.13.1",
     "pdfjs-dist": "^6.5.438",
     "tesseract.js": "^7.0.0"
+  },
+  "dependencies": {
+    "openid-client": "6.9.1",
+    "pg": "8.23.1"
   }
 }
