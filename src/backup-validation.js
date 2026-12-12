@@ -9,7 +9,7 @@ export async function contentHash(content) {
   return [...new Uint8Array(hash)].map(b => b.toString(16).padStart(2, '0')).join('');
 }
 
-export async function prepareScope(backup, learner) {
+async function validateScopeHistory(backup) {
   const { subjectName } = validateBackup(backup);
   // Check content integrity before opening a write transaction. Legacy hashes may be null.
   if (backup.materialVersions) {
@@ -38,6 +38,11 @@ export async function prepareScope(backup, learner) {
       throw new Error('作答引用不存在的教材版本');
     }
   }
+  return subjectName;
+}
+
+export async function prepareScope(backup, learner) {
+  const subjectName = await validateScopeHistory(backup);
   const subject = { id: newId(), learnerId: learner.id, name: subjectName, material: backup.subject.material ?? '', materialVersion: backup.subject.materialVersion || (backup.subject.material ? 1 : 0), materialSource: backup.subject.materialSource || null, createdAt: new Date().toISOString() };
   const catalog = validateCatalog(backup.subject.concepts, backup.subject.questions);
   const conceptIds = new Map(catalog.concepts.map(c => [c.id, newId()]));
@@ -55,6 +60,38 @@ export async function prepareScope(backup, learner) {
     };
   });
   return { subject: {...subject, materialHistoryMigrated: true}, versions, attempts };
+}
+
+// Synchronization must preserve existing identifiers, unlike a backup import.
+export async function validateSyncScope(payload, learnerId, subjectId) {
+  const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
+  const timestamp = value => typeof value === 'string' && value.length <= 40 && Number.isFinite(Date.parse(value));
+  if (!uuid(learnerId) || !uuid(subjectId) || !payload || !payload.subject ||
+      payload.subject.id !== subjectId || payload.subject.learnerId !== learnerId ||
+      !Array.isArray(payload.versions) || !Array.isArray(payload.attempts) ||
+      !timestamp(payload.subject.createdAt) || typeof payload.subject.name !== 'string' ||
+      !Number.isInteger(payload.subject.materialVersion) || typeof payload.subject.material !== 'string') {
+    throw new Error('Invalid synchronization scope');
+  }
+  const subject = payload.subject;
+  const subjectName = await validateScopeHistory({schema: 'adaptive-learning-os/v1', learner: {name: 'Sync'}, subject, materialVersions: payload.versions, attempts: payload.attempts});
+  const catalog = validateCatalog(subject.concepts, subject.questions);
+  const scope = scopedKey(learnerId, subjectId);
+  const ids = new Set();
+  const attempts = payload.attempts.map(attempt => {
+    if (!uuid(attempt.id) || ids.has(attempt.id) || attempt.learnerId !== learnerId ||
+        attempt.subjectId !== subjectId || attempt.scope !== scope || !timestamp(attempt.createdAt) ||
+        !Number.isInteger(attempt.materialVersion)) throw new Error('Invalid synchronization attempt identity');
+    ids.add(attempt.id);
+    return {...validateAttempt(attempt), id: attempt.id, learnerId, subjectId, scope,
+      createdAt: attempt.createdAt, materialVersion: attempt.materialVersion};
+  });
+  const source = value => value == null ? null : {name: value.name, type: value.type};
+  const versions = payload.versions.map(entry => ({version: entry.version, content: entry.content,
+    source: source(entry.source), contentHash: entry.contentHash, parserStatus: entry.parserStatus, createdAt: entry.createdAt}));
+  return {subject: {id: subjectId, learnerId, name: subjectName, material: subject.material,
+    materialVersion: subject.materialVersion, materialSource: source(subject.materialSource),
+    createdAt: subject.createdAt, ...catalog, materialHistoryMigrated: true}, versions, attempts};
 }
 
 export function validateFullShape(backup) {
