@@ -4,7 +4,7 @@ import { createDataAccess } from '../server/data-access.js';
 import { sessionDigest } from '../server/identity.js';
 
 const token = 'a'.repeat(43);
-function fixture({ active = true, fail = false, rollbackFail = false, visible = true, payload = null, revision = payload === null ? '0' : '1' } = {}) {
+function fixture({ active = true, fail = false, rollbackFail = false, visible = true, payload = null, revision = payload === null ? '0' : '1', syncResult = { status: 'ok', revision: 1 } } = {}) {
     const queries = [];
     const released = [];
     const client = {
@@ -13,6 +13,10 @@ function fixture({ active = true, fail = false, rollbackFail = false, visible = 
             if (/learnforge\.(create_household|create_learner|create_subject|invite_member|accept_invitation)\(/.test(sql)) {
                 if (fail) throw new Error('query failed');
                 return { rows: [{ result: 'created' }] };
+            }
+            if (sql.includes('sync_scope')) {
+                if (fail) throw new Error('query failed');
+                return { rows: [{ result: syncResult }] };
             }
             if (sql.includes('import_household')) {
                 if (fail) throw new Error('query failed');
@@ -181,4 +185,29 @@ test('scope data is selected by three bound identifiers in one read-only transac
     const failed = fixture({ fail: true });
     await assert.rejects(failed.data.readScope(token, ...ids), /query failed/);
     assert.equal(failed.queries.at(-1)[0], 'ROLLBACK');
+});
+
+
+test('scope synchronization binds identity, revision and JSON in a scoped write transaction', async () => {
+    const ids = Array.from({ length: 4 }, (_, i) => `10000000-0000-0000-0000-00000000000${i + 1}`);
+    const payload = { subject: { id: ids[2], learnerId: ids[1] }, versions: [], attempts: [] };
+    const { data, queries, released } = fixture();
+    assert.deepEqual(await data.syncScope(token, ...ids, 0, payload), { status: 'ok', revision: 1 });
+    assert.equal(queries[0][0], 'BEGIN');
+    assert.equal(queries[1][0], 'SET LOCAL ROLE learnforge_app');
+    assert.deepEqual(queries[2][1], [sessionDigest(token).toString('hex')]);
+    assert.match(queries[3][0], /sync_scope/);
+    assert.deepEqual(queries[3][1], [...ids, 0, JSON.stringify(payload)]);
+    assert.equal(queries[4][0], 'COMMIT');
+    assert.deepEqual(released, [undefined]);
+    const invalid = fixture();
+    await assert.rejects(invalid.data.syncScope(token, ...ids, -1, payload), /Invalid base revision/);
+    assert.equal(invalid.queries.length, 0);
+    for (const options of [{ fail: true }, { syncResult: { status: 'unknown' } }, { syncResult: { status: 'ok', revision: Number.MAX_SAFE_INTEGER + 1 } }]) {
+        const failure = fixture(options);
+        await assert.rejects(failure.data.syncScope(token, ...ids, 0, payload));
+        assert.equal(failure.queries.at(-1)[0], 'ROLLBACK');
+    }
+    const conflict = fixture({ syncResult: { status: 'conflict', revision: 2, payload } });
+    assert.deepEqual(await conflict.data.syncScope(token, ...ids, 0, payload), { status: 'conflict', revision: 2, payload });
 });

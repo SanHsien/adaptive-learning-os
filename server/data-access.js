@@ -68,6 +68,24 @@ export function createDataAccess(pool) {
                 return row.result;
             });
         },
+        async syncScope(session, householdId, learnerId, subjectId, operationId, baseRevision, payload) {
+            if (!Number.isSafeInteger(baseRevision) || baseRevision < 0) throw new Error('Invalid base revision');
+            return transaction(session, 'BEGIN', async client => {
+                const { rows: [row] } = await client.query(
+                    'SELECT learnforge.sync_scope($1::uuid, $2::uuid, $3::uuid, $4::uuid, $5::bigint, $6::jsonb) AS result',
+                    [householdId, learnerId, subjectId, operationId, baseRevision, JSON.stringify(payload)]
+                );
+                const result = row.result;
+                if (!['unauthenticated', 'not_found', 'invalid', 'operation_mismatch', 'conflict', 'immutable_history', 'ok'].includes(result?.status)) {
+                    throw new Error('Invalid sync result');
+                }
+                if (['conflict', 'immutable_history', 'ok'].includes(result.status) &&
+                    (!Number.isSafeInteger(result.revision) || result.revision < 0)) {
+                    throw new Error('Invalid sync revision');
+                }
+                return result;
+            });
+        },
         async readScope(session, householdId, learnerId, subjectId) {
             return transaction(session, 'BEGIN READ ONLY', async client => {
                 const { rows: [result] } = await client.query(`
