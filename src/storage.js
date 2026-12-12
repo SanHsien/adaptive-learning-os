@@ -356,3 +356,30 @@ export async function restoreSyncScope(learnerId, subjectId, remote, expectedLoc
     });
   } finally { db.close(); }
 }
+
+// Import a reviewed cloud scope without merging identities from unrelated households.
+export async function bootstrapSyncScope(householdId, learnerId, learnerName, subjectId, payload) {
+  if (typeof householdId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(householdId)) {
+    throw new Error('Invalid household identity');
+  }
+  const incoming = await validateSyncScope(payload, learnerId, subjectId);
+  const name = normalizeName(learnerName, '學習者名稱');
+  await transaction(BACKUP_STORES, 'readwrite', tx => {
+    const learners = tx.objectStore('learners');
+    const request = learners.get(learnerId);
+    request.onsuccess = () => {
+      const existing = request.result;
+      if (existing && existing.cloudHouseholdId !== householdId) {
+        tx.abort();
+        return;
+      }
+      if (!existing) learners.add({id: learnerId, name, createdAt: new Date().toISOString(), cloudHouseholdId: householdId});
+      const latest = incoming.versions.find(entry => entry.version === incoming.subject.materialVersion);
+      tx.objectStore('subjects').add({...incoming.subject, ...(latest ? {materialUpdatedAt: latest.createdAt} : {})});
+      for (const entry of incoming.versions) {
+        tx.objectStore('materials').add(versionRecord(incoming.subject, entry.version, entry.content, entry.source, entry.createdAt, entry.contentHash));
+      }
+      for (const attempt of incoming.attempts) tx.objectStore('attempts').add(attempt);
+    };
+  });
+}

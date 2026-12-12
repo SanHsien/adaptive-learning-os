@@ -5,7 +5,7 @@ import { recognizeImage } from './ocr.js';
 import { encryptBackup, decryptBackup, ENCRYPTED_BACKUP_SCHEMA, ENCRYPTED_BACKUP_MAX_BYTES } from './encrypted-backup.js';
 
 import { createCloudSync } from './cloud-sync.js';
-import { exportSyncScope, restoreSyncScope } from './storage.js';
+import { exportSyncScope, restoreSyncScope, bootstrapSyncScope } from './storage.js';
 
 const $ = id => document.getElementById(id);
 let learnerId = '';
@@ -917,7 +917,9 @@ $('cloudLoad').addEventListener('click', () => cloudAction(async current => {
   if (!current()) return;
   cloudScopeSession = token;
   const validId = value => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
-  const households = new Set(scope.subjects.filter(s => s.id === course && s.learner_id === owner && validId(s.household_id) &&
+  const localLearner = await getLearner(owner);
+  if (!current()) return;
+  const households = new Set(scope.subjects.filter(s => (!localLearner?.cloudHouseholdId || s.household_id === localLearner.cloudHouseholdId) && s.id === course && s.learner_id === owner && validId(s.household_id) &&
     scope.learners.some(l => l.id === owner && l.household_id === s.household_id)).map(s => s.household_id));
   for (const id of households) $('cloudHousehold').add(new Option(id, id));
   $('cloudStatus').textContent = households.size ? '請選擇目的家庭。' : '目前科目沒有相符的雲端授權。';
@@ -998,5 +1000,105 @@ $('cloudSubmit').addEventListener('click', () => cloudAction(async current => {
   }
   $('cloudStatus').textContent = messages[outcome.status] || '同步結果未確認。';
 }));
+
+let bootstrapBusy = false;
+let bootstrapSession = null;
+let bootstrapPreview = null;
+
+function updateBootstrapControls() {
+  const selected = Boolean($('bootstrapScope').value);
+  $('bootstrapLoad').disabled = bootstrapBusy;
+  $('bootstrapScope').disabled = bootstrapBusy || !bootstrapSession;
+  $('bootstrapName').disabled = bootstrapBusy || !selected;
+  $('bootstrapPreview').disabled = bootstrapBusy || !selected || !$('bootstrapName').value.trim();
+  $('bootstrapConsent').disabled = bootstrapBusy || !bootstrapPreview;
+  $('bootstrapApply').disabled = bootstrapBusy || !bootstrapPreview || !$('bootstrapConsent').checked;
+  $('bootstrapDiscard').disabled = bootstrapBusy;
+}
+
+function clearBootstrapPreview() {
+  bootstrapPreview = null;
+  $('bootstrapRemote').value = '';
+  $('bootstrapConsent').checked = false;
+  $('bootstrapStatus').textContent = '';
+  updateBootstrapControls();
+}
+
+async function bootstrapAction(action) {
+  if (bootstrapBusy) return;
+  bootstrapBusy = true;
+  updateBootstrapControls();
+  try {
+    await action();
+  } catch {
+    clearBootstrapPreview();
+    $('bootstrapStatus').textContent = '操作未完成。請重新讀取授權科目，確認快照與本機識別碼。';
+  } finally {
+    bootstrapBusy = false;
+    updateBootstrapControls();
+  }
+}
+
+$('bootstrapLoad').addEventListener('click', () => bootstrapAction(async () => {
+  clearBootstrapPreview();
+  bootstrapSession = null;
+  $('bootstrapScope').replaceChildren(new Option('請選擇來源科目', ''));
+  $('bootstrapName').value = '';
+  const token = await readCloudScopeSession();
+  const response = await fetch('/api/learning-scope', {credentials: 'same-origin', redirect: 'error', cache: 'no-store'});
+  if (!response.ok) throw new Error('Scope request failed');
+  const scope = await response.json();
+  if (await readCloudScopeSession() !== token) throw new Error('Session changed');
+  const validId = value => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(value);
+  for (const subject of scope.subjects) {
+    const {household_id: householdId, learner_id: learnerId, id: subjectId} = subject;
+    if (![householdId, learnerId, subjectId].every(validId) ||
+        !scope.learners.some(l => l.id === learnerId && l.household_id === householdId)) continue;
+    const key = {householdId, learnerId, subjectId};
+    $('bootstrapScope').add(new Option([householdId, learnerId, subjectId].join(' / '), JSON.stringify(key)));
+  }
+  bootstrapSession = token;
+  $('bootstrapStatus').textContent = '請選擇來源科目並輸入本機名稱。';
+}));
+$('bootstrapScope').addEventListener('change', () => {
+  $('bootstrapName').value = '';
+  clearBootstrapPreview();
+});
+$('bootstrapName').addEventListener('input', clearBootstrapPreview);
+$('bootstrapConsent').addEventListener('change', updateBootstrapControls);
+$('bootstrapDiscard').addEventListener('click', () => {
+  bootstrapSession = null;
+  $('bootstrapScope').replaceChildren();
+  $('bootstrapName').value = '';
+  clearBootstrapPreview();
+});
+$('bootstrapPreview').addEventListener('click', () => bootstrapAction(async () => {
+  clearBootstrapPreview();
+  const key = JSON.parse($('bootstrapScope').value);
+  const existing = await getLearner(key.learnerId);
+  if (existing && existing.cloudHouseholdId !== key.householdId) throw new Error('Local identity conflict');
+  const name = existing ? existing.name : normalizeName($('bootstrapName').value, '學習者名稱');
+  $('bootstrapName').value = name;
+  const session = bootstrapSession;
+  const remote = await createCloudSync(key, globalThis.fetch, session).snapshot();
+  if (remote.status !== 'ok' || !remote.payload || await readCloudScopeSession() !== session) throw new Error('Snapshot unavailable');
+  bootstrapPreview = {key, name, remote, session};
+  $('bootstrapRemote').value = JSON.stringify({source: key, localLearnerName: name, ...remote}, null, 2);
+  $('bootstrapStatus').textContent = '請核對完整快照並勾選同意。';
+}));
+$('bootstrapApply').addEventListener('click', () => bootstrapAction(async () => {
+  if (!bootstrapPreview || !$('bootstrapConsent').checked) return;
+  const {key, name, remote, session} = bootstrapPreview;
+  const fresh = await createCloudSync(key, globalThis.fetch, session).snapshot();
+  if (fresh.status !== 'ok' || JSON.stringify(fresh) !== JSON.stringify(remote) ||
+      await readCloudScopeSession() !== session) throw new Error('Snapshot changed');
+  await bootstrapSyncScope(key.householdId, key.learnerId, name, key.subjectId, fresh.payload);
+  clearBootstrapPreview();
+  await refreshLearners(key.learnerId);
+  await refreshSubjects(key.subjectId);
+  $('bootstrapStatus').textContent = '已建立本機學習空間。';
+}));
+updateBootstrapControls();
+
 
 safe(() => refreshLearners(''));
