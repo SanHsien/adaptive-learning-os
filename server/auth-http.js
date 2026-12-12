@@ -74,6 +74,23 @@ export function createAuthHandler({ identity, data, origin, csrfSecret, maxPendi
                 res.setHeader('Content-Type', 'application/json');
                 return send(res, 200, JSON.stringify({ csrfToken: csrf(session) }));
             }
+            // IDs are target selectors only; the database derives the actor from the session.
+            const revokePath = /^\/api\/households\/([0-9a-f-]{36})\/members\/([0-9a-f-]{36})\/revoke$/i.exec(url.pathname);
+            if (req.method === 'POST' && revokePath) {
+                if (!session) return send(res, 401);
+                const supplied = req.headers['x-csrf-token'];
+                const expected = csrf(session);
+                if (req.headers.origin !== origin || typeof supplied !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(supplied) || !timingSafeEqual(Buffer.from(supplied), Buffer.from(expected))) return send(res, 403);
+                const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+                if (url.search || !uuid.test(revokePath[1]) || !uuid.test(revokePath[2])) return send(res, 400);
+                let result;
+                try { result = await data.revokeMembership(session, revokePath[1], revokePath[2]); }
+                catch { return send(res, 503); }
+                if (result === 'revoked') return send(res, 204);
+                if (result === 'unauthenticated') return send(res, 401);
+                if (result === 'forbidden') return send(res, 403);
+                return send(res, 503);
+            }
             if (req.method === 'POST' && url.pathname === '/auth/logout') {
                 if (!session) return send(res, 401);
                 const supplied = req.headers['x-csrf-token'];

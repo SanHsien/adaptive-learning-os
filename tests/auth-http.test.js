@@ -7,8 +7,9 @@ const session = 'a'.repeat(43);
 const fresh = 'b'.repeat(43);
 const sessionCookie = `__Host-learnforge-session=${session}`;
 
-function fixture() {
+function fixture({ membershipResult = 'revoked' } = {}) {
     const revoked = [];
+    const membershipCalls = [];
     const identity = {
         async begin() { return { url: new URL('https://issuer.example/authorize'), transaction: {} }; },
         async finish(url, transaction, previousSession) {
@@ -18,13 +19,13 @@ function fixture() {
         },
         async revoke(value) { revoked.push(value); },
     };
-    const handler = createAuthHandler({ identity, data: { async read(value) { return [session, fresh].includes(value) && !revoked.includes(value) ? { learners: [], subjects: [] } : null; } }, origin, csrfSecret: Buffer.alloc(32, 1) });
+    const handler = createAuthHandler({ identity, data: { async revokeMembership(...args) { membershipCalls.push(args); if (membershipResult instanceof Error) throw membershipResult; return membershipResult; }, async read(value) { return [session, fresh].includes(value) && !revoked.includes(value) ? { learners: [], subjects: [] } : null; } }, origin, csrfSecret: Buffer.alloc(32, 1) });
     async function request(url, headers = {}, method = 'GET') {
         const response = { headers: {}, setHeader(name, value) { this.headers[name] = value; }, end(body) { this.body = body; } };
         await handler({ url, headers, method }, response);
         return response;
     }
-    return { request, revoked };
+    return { request, revoked, membershipCalls };
 }
 
 test('failed login preserves existing session and consumes transaction', async () => {
@@ -82,4 +83,22 @@ test('revoked cookie permits a new login but changed cookies reject callbacks', 
     const next = await request('/auth/login', { cookie: sessionCookie });
     const nextLogin = next.headers['Set-Cookie'].split(';')[0];
     assert.equal((await request('/auth/callback?code=valid', { cookie: nextLogin })).statusCode, 400);
+});
+
+test('membership revocation requires a session, Origin and CSRF and maps database decisions', async () => {
+    const household = '20000000-0000-0000-0000-000000000001';
+    const account = '10000000-0000-0000-0000-000000000002';
+    const path = '/api/households/' + household + '/members/' + account + '/revoke';
+    for (const [result, status] of [['revoked', 204], ['forbidden', 403], ['unauthenticated', 401], [new Error('database unavailable'), 503]]) {
+        const { request, membershipCalls } = fixture({ membershipResult: result });
+        const csrf = JSON.parse((await request('/auth/csrf', { cookie: sessionCookie })).body).csrfToken;
+        const headers = { cookie: sessionCookie, origin, 'x-csrf-token': csrf };
+        assert.equal((await request(path, {}, 'POST')).statusCode, 401);
+        assert.equal((await request(path, { ...headers, origin: 'https://evil.example' }, 'POST')).statusCode, 403);
+        assert.equal((await request(path, { cookie: sessionCookie, origin }, 'POST')).statusCode, 403);
+        assert.equal((await request(path + '?actor=other', headers, 'POST')).statusCode, 400);
+        assert.deepEqual(membershipCalls, []);
+        assert.equal((await request(path, headers, 'POST')).statusCode, status);
+        assert.deepEqual(membershipCalls, [[session, household, account]]);
+    }
 });

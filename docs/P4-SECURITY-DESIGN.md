@@ -46,3 +46,5 @@
 2026-12-12 OIDC 合成供應商回歸：`tests/identity.test.js` 以注入 fetcher 模擬 discovery、token 與 JWKS 端點，使用 RSA-2048／RS256 簽署 ID token，驗證 issuer、audience、expiry、nonce、簽章、S256 PKCE、state 與 callback origin；有效登入只將隨機 session token 的 SHA-256 digest 傳給 `issue_session`，拒絕情境不呼叫資料庫。`node --test tests/identity.test.js` 3/3 通過。此測試不連接真實 OIDC 供應商，也不驗證真實 TLS、瀏覽器 cookie、部署代理或多實例交易；正式啟動入口未注入測試 fetcher。session 原子輪替及完整撤權流程仍待驗收。
 
 2026-12-12：006 migration 以單一資料庫交易撤銷舊 session 並核發新 session，核發失敗回滾舊 session 的撤銷，拒絕已撤銷 token 的重放。OIDC callback 呼叫 rotate_session；身分角色僅可透過輪替函式核發。JavaScript 全套 62/62 通過，PostgreSQL 回滾、重放及角色測試CI 48942267244 通過；雙連線競爭實測 CI 48943791314 成功；完整撤權仍待驗證。失效 cookie 登入復原：登入開始查核現有 session，callback 綁定原始 cookie，活躍 predecessor 仍須原子輪替；資料庫錯誤時回傳 503。
+
+2026-12-12：007 migration 新增 owner 限定撤權及最小稽核，原子撤銷目標帳號現有 session、移除該家庭指派並標記 membership。POST /api/households/:household/members/:account/revoke 要求有效 cookie、Origin 及 CSRF，應用角色僅能執行指定函式。輪替與撤權採帳號優先鎖定；Node 65/65 通過，PostgreSQL 撤權與並行回歸待 CI。

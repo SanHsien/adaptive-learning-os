@@ -10,6 +10,10 @@ function fixture({ active = true, fail = false, rollbackFail = false } = {}) {
     const client = {
         async query(sql, params) {
             queries.push([sql, params]);
+            if (sql.includes('revoke_membership')) {
+                if (fail) throw new Error('query failed');
+                return { rows: [{ result: 'revoked' }] };
+            }
             if (sql.includes('is_session_active')) {
                 if (fail) throw new Error('query failed');
                 return { rows: [{ active, learners: [], subjects: [] }] };
@@ -47,4 +51,21 @@ test('query failures roll back and failed rollback discards the connection', asy
         assert.equal(queries.at(-1)[0], 'ROLLBACK');
         assert.equal(Boolean(released[0]), rollbackFail);
     }
+});
+
+test('membership revocation uses a writable transaction, scoped role and bound target IDs', async () => {
+    const { queries, data, released } = fixture();
+    const household = '20000000-0000-0000-0000-000000000001';
+    const account = '10000000-0000-0000-0000-000000000002';
+    assert.equal(await data.revokeMembership(token, household, account), 'revoked');
+    assert.equal(queries[0][0], 'BEGIN');
+    assert.equal(queries[1][0], 'SET LOCAL ROLE learnforge_app');
+    assert.deepEqual(queries[2][1], [sessionDigest(token).toString('hex')]);
+    assert.match(queries[3][0], /revoke_membership/);
+    assert.deepEqual(queries[3][1], [household, account]);
+    assert.equal(queries[4][0], 'COMMIT');
+    assert.deepEqual(released, [undefined]);
+    const failure = fixture({ fail: true });
+    await assert.rejects(failure.data.revokeMembership(token, household, account), /query failed/);
+    assert.equal(failure.queries.at(-1)[0], 'ROLLBACK');
 });
