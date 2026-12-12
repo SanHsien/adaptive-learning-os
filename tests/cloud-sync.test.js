@@ -104,3 +104,29 @@ test('snapshot rejects a session switch during read and invalidates stale base a
   assert.deepEqual(await client.snapshot(), {status: 'access_lost'});
   await assert.rejects(client.prepare(await payload()), /Snapshot required/);
 });
+
+
+test('session rotation during upload hides the previous session conflict response', async () => {
+  let csrfToken = 'a'.repeat(43);
+  const remote = await payload();
+  const client = createCloudSync(scope, async (path, options) => {
+    if (path === '/auth/csrf') return response(200, {csrfToken});
+    if (!options.method) return response(200, {epoch, revision: 0, payload: null});
+    csrfToken = 'b'.repeat(43);
+    return response(409, {status: 'conflict', revision: 1, payload: remote});
+  });
+  await client.snapshot();
+  await client.prepare(await payload());
+  assert.deepEqual(await client.submit(), {status: 'access_lost'});
+  await assert.rejects(client.submit(), /No approved/);
+});
+
+
+test('a scope selected under another session cannot fetch a snapshot', async () => {
+  const client = createCloudSync(scope, async path => {
+    assert.equal(path, '/auth/csrf');
+    return response(200, {csrfToken: 'b'.repeat(43)});
+  }, 'a'.repeat(43));
+  assert.deepEqual(await client.snapshot(), {status: 'access_lost'});
+  await assert.rejects(client.prepare(await payload()), /Snapshot required/);
+});
