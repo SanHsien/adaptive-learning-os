@@ -97,6 +97,37 @@ BEGIN
     IF learnforge.sync_scope(home,learner,subject,op,0,original)->>'status' IS DISTINCT FROM 'not_found' THEN
         RAISE EXCEPTION 'Unauthorized replay accepted';
     END IF;
+    IF learnforge.delete_subject(home,learner,subject,3)->>'status' IS DISTINCT FROM 'not_found' THEN
+        RAISE EXCEPTION 'Unauthorized deletion accepted';
+    END IF;
+    PERFORM set_config('learnforge.session_digest',repeat('41',32),true);
+    IF learnforge.delete_subject(home,learner,subject,2)
+        IS DISTINCT FROM jsonb_build_object('status','conflict','revision',3) THEN
+        RAISE EXCEPTION 'Stale deletion accepted';
+    END IF;
+    IF learnforge.delete_subject(home,learner,subject,3)->>'status' IS DISTINCT FROM 'deleted'
+        OR learnforge.delete_subject(home,learner,subject,3)->>'status' IS DISTINCT FROM 'deleted' THEN
+        RAISE EXCEPTION 'Deletion or repeat deletion failed';
+    END IF;
+    IF EXISTS (SELECT 1 FROM learnforge.learning_scopes WHERE subject_id=subject)
+        OR EXISTS (SELECT 1 FROM learnforge.sync_operations WHERE subject_id=subject)
+        OR EXISTS (SELECT 1 FROM learnforge.subjects WHERE id=subject)
+        OR NOT EXISTS (SELECT 1 FROM learnforge.subject_tombstones WHERE subject_id=subject) THEN
+        RAISE EXCEPTION 'Deletion state inconsistent';
+    END IF;
+    IF learnforge.sync_scope(home,learner,subject,op,0,original)->>'status' IS DISTINCT FROM 'not_found'
+        OR learnforge.sync_scope(home,learner,subject,gen_random_uuid(),0,original)->>'status' IS DISTINCT FROM 'not_found' THEN
+        RAISE EXCEPTION 'Deleted scope synchronized';
+    END IF;
+    BEGIN
+        INSERT INTO learnforge.subjects(household_id,learner_id,id) VALUES(home,learner,subject);
+        RAISE EXCEPTION 'Deleted subject resurrected';
+    EXCEPTION WHEN check_violation THEN NULL;
+    END;
+    IF has_table_privilege('learnforge_app','learnforge.subject_tombstones','SELECT,INSERT,UPDATE,DELETE')
+        OR has_function_privilege('learnforge_app','learnforge.delete_subject(uuid,uuid,uuid,bigint)','EXECUTE') THEN
+        RAISE EXCEPTION 'Premature deletion privilege';
+    END IF;
     UPDATE learnforge.sessions SET revoked_at=now() WHERE token_digest=decode(repeat('41',32),'hex');
     PERFORM set_config('learnforge.session_digest',repeat('41',32),true);
     IF learnforge.sync_scope(home,learner,subject,op,0,original)->>'status' IS DISTINCT FROM 'unauthenticated' THEN
