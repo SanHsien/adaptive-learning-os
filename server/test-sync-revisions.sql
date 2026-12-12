@@ -125,6 +125,19 @@ BEGIN
     IF (SELECT epoch FROM learnforge.sync_epochs WHERE household_id=home) IS DISTINCT FROM old_epoch THEN
         RAISE EXCEPTION 'Unauthorized access rotated epoch';
     END IF;
+    IF learnforge.purge_expired_sync_epochs(1) IS DISTINCT FROM 1 THEN
+        RAISE EXCEPTION 'Expected one expired household to be purged';
+    END IF;
+    IF EXISTS (SELECT 1 FROM learnforge.sync_epochs WHERE household_id=home)
+        OR EXISTS (SELECT 1 FROM learnforge.sync_operations WHERE household_id=home)
+        OR (SELECT revision FROM learnforge.learning_scopes WHERE subject_id=subject) IS DISTINCT FROM 4::bigint THEN
+        RAISE EXCEPTION 'Expired maintenance cleanup failed';
+    END IF;
+    IF learnforge.purge_expired_sync_epochs(1) <> 0
+        OR has_function_privilege('learnforge_app','learnforge.purge_expired_sync_epochs(integer)','EXECUTE')
+        OR has_function_privilege('learnforge_identity_backend','learnforge.purge_expired_sync_epochs(integer)','EXECUTE') THEN
+        RAISE EXCEPTION 'Unexpected maintenance replay or privilege';
+    END IF;
     PERFORM set_config('learnforge.session_digest',repeat('41',32),true);
     SET LOCAL ROLE learnforge_app;
     IF learnforge.sync_scope_epoch(home,learner,subject,old_epoch,future_op,4,changed)
@@ -148,6 +161,11 @@ BEGIN
         RAISE EXCEPTION 'Fresh epoch write or replay failed';
     END IF;
     RESET ROLE;
+    IF learnforge.purge_expired_sync_epochs(1) <> 0
+        OR (SELECT epoch FROM learnforge.sync_epochs WHERE household_id=home) IS DISTINCT FROM fresh_epoch
+        OR NOT EXISTS (SELECT 1 FROM learnforge.sync_operations WHERE household_id=home) THEN
+        RAISE EXCEPTION 'Maintenance affected unexpired epoch';
+    END IF;
     IF has_table_privilege('learnforge_app','learnforge.sync_epochs','SELECT,INSERT,UPDATE,DELETE')
         OR has_function_privilege('learnforge_app','learnforge.current_sync_epoch(uuid)','EXECUTE')
         OR NOT has_function_privilege('learnforge_app','learnforge.sync_snapshot(uuid,uuid,uuid)','EXECUTE')
