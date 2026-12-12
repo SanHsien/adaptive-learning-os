@@ -45,6 +45,7 @@ jobs:
           bash server/test-session-concurrency.sh
           bash server/test-revocation-concurrency.sh
           bash server/test-restore-drill.sh
+          bash server/test-epoch-maintenance.sh
       - name: Install pinned media decoding dependencies
         run: |
           python3 -m venv "$RUNNER_TEMP/media-venv"
